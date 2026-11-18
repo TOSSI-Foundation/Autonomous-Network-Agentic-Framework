@@ -251,7 +251,7 @@ def _facts(s: Signals) -> list[dict]:
     # what the core runs and whom it serves, in one fact each (the answers to "how many NFs / UEs")
     inventory = [core_nfs_fact(s.nf_ready, tools._READY_DETAIL, tools.readiness("upf"), tools.workloads()),
                  amf_ues_fact(live.amf_ues())]
-    return [n4, watched, *_intent_facts(), *_mongo_facts(s), *_store_sessions(s, live.facts()), *churn,
+    return [n4, watched, *_intent_facts(), *_mongo_facts(s), *_store_sessions(s, _heartbeats_from_db(s, live.facts())), *churn,
             *_address_facts(s), *_expiry_fact(s), *_notify_fact(s), *_n2_endpoint_fact(), *_nwdaf_facts(), *inventory]
 
 
@@ -298,6 +298,32 @@ def _n2_endpoint_fact() -> list[dict]:
 
 
 SM_ACTIVE = 2       # the SMF's SMContextState: Init 0, ActivePending 1, Active 2, ...
+
+
+def _heartbeats_from_db(s: Signals, facts: list[dict]) -> list[dict]:
+    """An nrf-heartbeat:<NF> the NRF log cannot answer is answered from the NRF's own store. Since 2026-11-18 the NRF
+    writes its heartbeat lines at DEBUG, so at the default INFO level its log has none; but every heartbeat moves the
+    registration's expireAt forward, so a REGISTERED profile of that NF type whose expireAt is not older than two
+    keep-alives is alive. Only when the NRF expires registrations (else expireAt is not kept): otherwise unknown."""
+    prof, cfg = s.probes.get("nrf_profiles"), _nrf_config()
+    if prof is None or not cfg.get("nfProfileExpiryEnable"):
+        return facts
+    keep, now = int(cfg.get("nfKeepAliveTime") or 60), time.time()
+    out = []
+    for f in facts:
+        typ = str(f.get("id") or "").partition("nrf-heartbeat:")[2]
+        mine = [p["expire_at"] for p in prof if typ and p.get("type") == typ and p.get("status") == "REGISTERED"
+                and p.get("expire_at")]
+        if typ and f.get("status") == "unknown" and mine:
+            newest = max(mine)
+            ok = newest >= now - 2 * keep
+            f = fact(f["id"], ok, "cp",
+                     f"{typ} registration renewed until {time.strftime('%H:%M:%S', time.gmtime(newest))} UTC "
+                     f"(each heartbeat renews it; keep-alive {keep} s)" if ok else
+                     f"{typ} registration expired {int(now - newest)} s ago: no heartbeat since",
+                     source="NRF NfProfile expireAt (MongoDB)", scope=f.get("scope") or f"NRF nf profile [{typ}]")
+        out.append(f)
+    return out
 
 
 def _store_sessions(s: Signals, facts: list[dict]) -> list[dict]:

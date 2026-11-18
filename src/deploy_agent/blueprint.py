@@ -111,7 +111,15 @@ def lmf_vars(bp: dict) -> dict:
     the deployed PLMN for its NRF profile (left to the release's default when the blueprint has none)."""
     site = bp.get("lmf") or {}
     plmn = (bp.get("network") or {}).get("plmn") or {}
-    lmf: dict = {"enabled": bool(site.get("enabled", True)), "cells": [dict(c) for c in site.get("cells") or []]}
+    cells = [dict(c) for c in site.get("cells") or []]
+    # and the cells the deploy agent read from the gNBs connected to this core (api.sync_lmf): the site file's own
+    # entry for a cell wins; with an NTN cell, Multi-RTT over its satellite (ConfigMap lmf-ntn, written by sync_lmf)
+    found = site.get("discovered") or {}
+    have = {str(c.get("nrCellId") or "").lower() for c in cells}
+    cells += [dict(c) for c in found.get("cells") or [] if str(c.get("nrCellId") or "").lower() not in have]
+    lmf: dict = {"enabled": bool(site.get("enabled", True)), "cells": cells}
+    if (found.get("ntn") or {}).get("enabled"):
+        lmf["ntn"] = dict(found["ntn"])
     if plmn.get("mcc") and plmn.get("mnc"):
         lmf["plmns"] = [{"mcc": str(plmn["mcc"]), "mnc": str(plmn["mnc"])}]
     return lmf

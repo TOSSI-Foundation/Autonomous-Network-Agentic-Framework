@@ -50,6 +50,7 @@ class Service:
         self._linker: ranlink.Linker | None = None
         self._kb = None                                     # TossiKB on this server (kb_local), made on first use
         self._links_seen: tuple[float, dict] | None = None   # the last read of the cores and RAN stacks (20 s)
+        self._lmf_notes: set[str] = set()                    # why a cell is not placed: said once (sync_lmf)
 
     def _target(self, name: str | None) -> dict:
         return targets.find(name) if name and name != "host" else dict(targets.HOST)
@@ -75,6 +76,14 @@ class Service:
             gnbs = []
         if gnbs:
             bp.setdefault("upf", {})["ran_n3"] = gnbs
+        # the LMF's cells and NTN satellites read from the gNBs connected to this core (sync_lmf): its next Helm deploy
+        # renders the same LMF config instead of undoing them
+        d = self.dir if t.get("host") else os.path.join(self.dir, "targets", str(t.get("name") or ""))
+        try:
+            with open(os.path.join(d, "lmf.json")) as fh:
+                bp.setdefault("lmf", {})["discovered"] = json.load(fh)
+        except (OSError, ValueError):
+            pass
         return bp
 
     def _deployer(self, bp: dict, prepare: bool, t: dict | None = None, answers: dict | None = None) -> engine.Deployer:
@@ -398,6 +407,117 @@ class Service:
         self._links_seen = None
         return code, body
 
+    LMF_NTN_WAIT_S = 90          # how long the LMF pod may take to see a new satellite file (kubelet volume refresh)
+
+    def sync_lmf(self, say=print, sleep=time.sleep) -> dict:
+        """Every deployed TossiCore's LMF knows the cells of the gNBs connected to it (lmfsite): where each cell is,
+        and for an NTN cell its satellite. Runs every minute (_follow): the RAN deploy stamps a new ephemeris epoch at
+        every deploy, and a stale one puts every Multi-RTT fix tens of km off. Changes the LMF only: its satellite file
+        (ConfigMap lmf-ntn, which it reads again when it changes) and, when its cells or positioning change, its config
+        (read at start: the LMF alone restarts). What was applied is kept per core (lmf.json) for its next Helm deploy.
+        A gNB's settings are never changed here; the site file's lmf.follow_ran: false turns this off."""
+        from deploy_agent import lmfsite
+        errors: list[str] = []
+        lk = self.linker()
+        ts = lk.targets_fn()
+        host = next((t for t in ts if t.get("host")), dict(targets.HOST))
+        try:
+            rans = lk.rans(self._bp(None, host), errors)
+            cores = lk.cores(ts, errors)
+        except Exception as e:  # noqa: BLE001 — not read this round: nothing changes
+            return {"ok": False, "why": f"RAN or cores not read: {type(e).__name__}"}
+        done: dict[str, str] = {}
+        for core in cores:
+            t = next((x for x in ts if x.get("name") == core["server"]), None)
+            if not t:
+                continue
+            bp = self._bp(None, t)
+            site = bp.get("lmf") or {}
+            if site.get("enabled") is False or site.get("follow_ran") is False:
+                continue
+            mine = [r for r in rans if r.get("now") and not r.get("ue_only") and ranlink.matches(r["now"], core)]
+            configs = [cfg for r in mine for rel in r.get("releases") or []
+                       for cfg in lmfsite.gnb_configs((lk.manifests.get(r["server"]) or {}).get(rel, ""))]
+            if not configs:
+                continue                              # no gNB connected: the LMF keeps what it has
+            p = (bp.get("network") or {}).get("plmn") or {}
+            plmn = ({"mcc": str(p["mcc"]), "mnc": str(p["mnc"])} if p.get("mcc") and p.get("mnc") else
+                    {"mcc": core["plmn"][:3], "mnc": core["plmn"][3:]})
+            try:
+                done[core["server"]] = self._apply_lmf(t, bp, lmfsite.plan(configs, plmn, site), site, say, sleep)
+            except Exception as e:  # noqa: BLE001 — said; the next round tries again
+                done[core["server"]] = f"not applied: {type(e).__name__}: {str(e)[:160]}"
+                say(f"LMF on {core['server']}: {done[core['server']]}")
+        return {"ok": True, "cores": done, "errors": errors}
+
+    def _apply_lmf(self, t: dict, bp: dict, pl: dict, site: dict, say, sleep) -> str:
+        import base64
+
+        import yaml
+
+        from deploy_agent import lmfsite
+        run, _, d = self._where(t)
+        k = f"{bp.get('kube') or 'kubectl'} -n {ranlink._q(bp.get('namespace') or ranlink.CORE_NS)}"
+        path = os.path.join(d, "lmf.json")
+        try:
+            with open(path) as fh:
+                prev = json.load(fh)
+        except (OSError, ValueError):
+            prev = {}
+
+        def put(text: str, dest: str) -> str:            # a file on the core's server, its text never in the shell
+            return f"echo {base64.b64encode(text.encode()).decode()} | base64 -d > {dest}"
+
+        said: list[str] = []
+        # 1. the satellites first: an LMF that starts with NTN on reads them at once
+        sats = lmfsite.satellites_yaml(pl["satellites"]) if pl["satellites"] else ""
+        sats_dg = lmfsite.digest(sats) if sats else prev.get("satellites", "")
+        if sats and sats_dg != prev.get("satellites"):
+            tmp = "/tmp/tossi-lmf-ntn.yaml"
+            rc, out = run(f"{put(sats, tmp)} && {k} create configmap lmf-ntn --from-file=satellites.yaml={tmp} "
+                          f"--dry-run=client -o yaml | {k} apply -f - ; rc=$?; rm -f {tmp}; exit $rc", 60)
+            if rc != 0:
+                raise RuntimeError(f"the satellite file (ConfigMap lmf-ntn) not written: {out.strip()[-160:]}")
+            # an annotation makes the kubelet refresh the pod's ConfigMap volume now, not up to a minute later
+            run(f"{k} annotate pod -l app=lmf --overwrite tossi.org/lmf-ntn={sats_dg}", 30)
+            epoch = pl["satellites"][0]["epoch"].rstrip("Z")
+            seen = False
+            for _ in range(max(1, self.LMF_NTN_WAIT_S // 5)):
+                rc, out = run(f"{k} exec deploy/lmf -- cat {lmfsite.SATELLITES_FILE}", 30)
+                if rc == 0 and epoch in out:
+                    seen = True
+                    break
+                sleep(5)
+            said.append(f"satellite file for epoch {epoch}Z written"
+                        + ("" if seen else f", not seen in the LMF pod after {self.LMF_NTN_WAIT_S} s"))
+        # 2. its config: cells and positioning (read at start, so the LMF restarts — the LMF alone)
+        rc, cur = run(f"{k} get configmap lmf -o jsonpath='{{.data.lmfcfg\\.yaml}}'", 30)
+        if rc != 0 or not cur.strip():
+            raise RuntimeError("the LMF's config (ConfigMap lmf) not read")
+        new = lmfsite.render_lmfcfg(cur, pl, site)
+        if yaml.safe_load(new) != yaml.safe_load(cur):
+            tmp = "/tmp/tossi-lmf-patch.json"
+            rc, out = run(f"{put(json.dumps({'data': {'lmfcfg.yaml': new}}), tmp)} && {k} patch configmap lmf "
+                          f"--type merge --patch-file {tmp}; rc=$?; rm -f {tmp}; exit $rc", 60)
+            if rc != 0:
+                raise RuntimeError(f"the LMF's config not changed: {out.strip()[-160:]}")
+            rc, out = run(f"{k} rollout restart deployment/lmf && {k} rollout status deployment/lmf --timeout=180s", 240)
+            said.append(f"{len(pl['cells'])} cell(s), Multi-RTT over NTN {'on' if pl['ntn'] else 'off'}: LMF restarted"
+                        + ("" if rc == 0 else f", not ready yet ({out.strip()[-120:]})"))
+        # 3. kept for the core's next Helm deploy (core.lmf), so an upgrade renders the same config instead of undoing it
+        rec = {"cells": pl["cells"], "ntn": lmfsite.positioning(pl["ntn"], site)["ntn"], "satellites": sats_dg}
+        if {x: prev.get(x) for x in rec} != rec:
+            os.makedirs(d, exist_ok=True)
+            with open(path, "w") as fh:
+                json.dump({**rec, "at": int(time.time())}, fh, indent=1)
+        for n in pl["notes"]:
+            if n not in self._lmf_notes:
+                self._lmf_notes.add(n)
+                say(f"LMF on {t.get('name')}: {n}")
+        if said:
+            say(f"LMF on {t.get('name')}: " + "; ".join(said))
+        return "; ".join(said) or "up to date"
+
     def sync_ran_watch(self, say=print, deployed=None) -> dict:
         """A TossiRAN stack running on a server is watched there, so its CU and DU agents start; a server whose TossiRAN
         stacks are all gone is not watched any more — only what this agent reported itself is ever withdrawn (operator
@@ -632,6 +752,10 @@ def _follow(svc: Service, every: float = 60.0) -> None:
         rounds += 1
         if rounds % 10 == 1:                            # every ten minutes: servers added or deployed meanwhile
             ran_servers(say=lambda m: print(m, flush=True))
+        try:                                            # every minute: the LMF knows the connected gNBs' cells
+            svc.sync_lmf(say=lambda m: print(m, flush=True))
+        except Exception as e:  # noqa: BLE001 — the next round tries again
+            print(f"LMF not synced: {type(e).__name__}", flush=True)
         if rounds % 2 == 1:                             # every two minutes: TossiRAN stacks watched where they run
             try:
                 svc.sync_ran_watch(say=lambda m: print(m, flush=True))

@@ -301,9 +301,54 @@ def _sbi_prim(a, authz, dry):
                 pass
             # a returned HTTP error (4xx/5xx) IS a real NF answer -> surface it, don't fall through
             if "HTTP Error" in str(e) and "HTTPS server" not in body and "HTTPS server" not in str(e):
-                return ActionResult(False, f"SBI {method} {sc}://{nf}.{tools.NS}:{port}{path} -> {e}{body}")
+                return ActionResult(False, f"SBI {method} {sc}://{nf}.{tools.NS}:{port}{path} -> {e}{body}"
+                                           f"{_not_served_hint(nf, path) if 'Error 404' in str(e) else ''}")
             last = f"{type(e).__name__}: {e}{body}"
     return ActionResult(False, f"SBI {method} {nf}{path} -> {last}")
+
+
+_NF_SERVICES: dict[str, tuple[float, list[str]]] = {}
+NF_SERVICES_TTL_S = 600
+
+
+def nf_services(nf: str) -> list[str]:
+    """The SBI service roots an NF type serves, from its NRF profile (NF discovery): ['/namf-comm/v1', ...].
+    [] when the NRF cannot say. Cached NF_SERVICES_TTL_S."""
+    nf = nf.lower()
+    hit = _NF_SERVICES.get(nf)
+    if hit and time.time() - hit[0] < NF_SERVICES_TTL_S:
+        return hit[1]
+    out: set[str] = set()
+    r = _sbi_prim({"nf": "nrf", "method": "GET",
+                   "path": f"/nnrf-disc/v1/nf-instances?target-nf-type={nf.upper()}&requester-nf-type=NEF"}, True, False)
+    try:
+        profiles = []
+        if r.ok:
+            profiles = json.loads(r.detail.split("\n", 1)[1]).get("nfInstances") or []
+        for p in profiles:
+            for s in p.get("nfServices") or []:
+                name = str(s.get("serviceName") or "").strip("/")
+                vers = [str(v.get("apiVersionInUri") or "") for v in s.get("versions") or [] if isinstance(v, dict)]
+                if name:
+                    out |= {f"/{name}/{v}" for v in vers if v} or {f"/{name}"}
+    except (IndexError, ValueError, AttributeError):
+        pass
+    _NF_SERVICES[nf] = (time.time(), sorted(out))
+    return _NF_SERVICES[nf][1]
+
+
+def _not_served_hint(nf: str, path: str) -> str:
+    """After a 404: the service roots this NF really serves, so the next call is not another guess (live 2026-11-18:
+    the model asked UDR and UDM for /nnrf-nfm/..., an NRF API, and the AMF for /namf-comm/v1/ue-contexts — all 404)."""
+    if nf.lower() == "nrf":                          # the NRF does not discover itself
+        return ""
+    roots = nf_services(nf)
+    if not roots:
+        return ""
+    served = any(path.startswith(r + "/") or path == r for r in roots)
+    return (f"\n{nf.upper()} serves (its NRF profile): {', '.join(roots)}. "
+            + ("This service exists but has no such resource: ask `knowledge` for its resource paths."
+               if served else "That path is not one of them: an NF answers only its own services."))
 
 
 _SUPI = re.compile(r"^(?:imsi-)?(\d{5,15})$")
@@ -4029,6 +4074,8 @@ def _remediate(diag: Diagnosis, domain: Domain, dry_run: bool, runbook_only: boo
             refs.note_replayed(diag.fault_id)
         res: ActionResult = fn(step.args, True, dry_run)
         if not dry_run and destructive:
+            toolgateway.report_outcome(domain.name, destructive, bool(res.ok), res.detail or "",   # once, by the caller
+                                       changed=not getattr(res, "noop", False))                      # a no-op is refunded
             config.report_action("execute", domain.name, f"{step.action} {json.dumps(step.args)[:60]} -> ok={res.ok}: "
                                  f"{(res.detail or '')[:80].strip()}",
                                  {"agent": domain.name, "fault_id": diag.fault_id, "root": actgate.root_of(diag) or "",

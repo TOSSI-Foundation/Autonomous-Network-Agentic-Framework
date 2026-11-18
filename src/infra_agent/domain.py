@@ -21,7 +21,7 @@ import os
 import re
 import time
 
-from TossiAN_core import config, datapath, gnb_state, node_tools, pfcp, scaleops, target, toolbox, toolgateway, tools
+from TossiAN_core import config, datapath, gnb_state, node_tools, pfcp, scaleops, target, toolbox, tools
 from TossiAN_core.model import ActionResult, Domain, FaultSignature, Kpi, Match, Runbook, Signals, Step, fact
 from TossiAN_core.names import CORE, CP_AGENT, TAG, UPF_AGENT
 
@@ -115,11 +115,7 @@ def _restart_host_service(a, authz, dry):   # {"unit": "<name>.service"} — ONE
     q = _sh.quote(unit)
     if "LoadState=loaded" not in (run(f"systemctl show -p LoadState {q}") or ""):
         return ActionResult(False, f"{unit} does not exist on this server", dry)
-    gw = toolgateway.check(principal=_ME, tool="restart-host-service", args={"unit": unit}, resource=unit,
-                           attrs=toolbox.attrs("restart-host-service", True, False), approved=False, confidence=0.9,
-                           fault_id=str(a.get("fault_id") or named[unit]), has_evidence=True)
-    if not gw.allowed:
-        return ActionResult(False, f"[tool-gateway: {gw.decision}] {gw.reason}", dry)
+    # the caller authorised this restart with the tool-gateway (authz=True) and reports its outcome: no second check
     if dry:
         return ActionResult(True, f"[dry-run] systemctl restart {unit} (named by {named[unit]})", True)
     before = (run(f"systemctl show -p MainPID --value {q}") or "").strip()
@@ -134,28 +130,19 @@ def _restart_host_service(a, authz, dry):   # {"unit": "<name>.service"} — ONE
     ok = state in ("active", "activating") and pid not in ("", "0", before)
     detail = (f"restarted {unit} (named by {named[unit]}): {state}, main pid {before} -> {pid}" if ok else
               f"{unit} did not come back after a restart: {state or 'unknown'}, main pid {before} -> {pid or '?'}")
-    toolgateway.report_outcome(_ME, True, ok, detail)
-    config.report_action("execute", _ME, f"restart-host-service: {detail[:200]}", {"agent": _ME})
     return ActionResult(ok, detail, dry)
 
 
 # --- datapath fix primitives (host side of the user plane) ------------------ #
-# Deterministic + idempotent (datapath.FIXERS re-derive the correct values live), and — like every other
-# action — authorised by the tool-gateway FIRST, then reported to the portal and to the gateway's
-# outcome tracking. The invariant re-check inside each fixer is the verification.
+# Deterministic + idempotent (datapath.FIXERS re-derive the correct values live). Like every other action, the
+# CALLER authorises it with the tool-gateway (authz=True) and reports its outcome and the portal entry — once. A
+# second check here charged the blast-radius budget twice per fix (live 2026-11-18 05:25: the caller's allow took
+# the 6th slot and this check denied the same fix-upf-gateway-neighbor). The fixer's invariant re-check verifies it.
 def _gated_fix(name: str):
     def prim(a, authz, dry):
         if not authz:
             return ActionResult(False, "BLOCKED (authz)", dry)
-        gw = toolgateway.check(principal=_ME, tool="node", args={"fix": name}, resource=name,
-                               attrs=toolbox.attrs("node", True, False), approved=False, confidence=0.95,
-                               fault_id=str(a.get("fault_id") or name), has_evidence=True)
-        if not gw.allowed:
-            return ActionResult(False, f"[tool-gateway: {gw.decision}] {gw.reason}", dry)
         ok, detail = datapath.FIXERS[name](dry=dry)
-        if not dry:
-            toolgateway.report_outcome(_ME, True, ok, detail)
-            config.report_action("execute", _ME, f"{name}: {detail[:200]}", {"agent": _ME})
         # the fixers re-derive the correct state live and say "(no-op)" when it already was
         return ActionResult(ok, detail, dry, noop=ok and not dry and "(no-op)" in detail)
     prim.__name__ = name.replace("-", "_")

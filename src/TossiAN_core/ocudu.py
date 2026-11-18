@@ -226,7 +226,7 @@ class NFConfig:
         for path in self.runtime_paths if pod else []:
             out = tools._pod_exec(pod, ["cat", path], pod=pod)
             try:
-                doc = None if out.startswith("[") else yaml.safe_load(out)
+                doc = None if out.startswith("[") else load_config(out)
             except Exception:  # noqa: BLE001
                 doc = None
             if isinstance(doc, dict):
@@ -250,7 +250,7 @@ class NFConfig:
                 if not k.endswith((".yml", ".yaml")):
                     continue
                 try:
-                    doc = yaml.safe_load(data[k])
+                    doc = load_config(data[k])
                 except Exception:  # noqa: BLE001 — an unparsable file is reported by its absence from `used`
                     continue
                 if isinstance(doc, dict):
@@ -917,6 +917,37 @@ def _cfg_store() -> dict:
     return _NF_CFG
 
 
+def _first_wins(a, b):
+    """Two values of one repeated key, as OCUDU reads them: mappings merge key by key, any other value keeps the first."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return {**b, **{k: (_first_wins(v, b[k]) if k in b else v) for k, v in a.items()}}
+    return a
+
+
+def load_config(text: str):
+    """An OCUDU config as OCUDU reads it. A key that appears twice in one mapping is merged, and for a setting given
+    twice the FIRST value counts; yaml.safe_load keeps only the last. The TOSSI RAN entrypoint writes its overrides as
+    a block BEFORE the original one (live 2026-11-18, ntn-pos: cu_cp.amf.bind_addr 192.168.1.113 first and
+    192.168.70.129 later, cu_cp.amf.addr only in the later block). The gNB bound .113 and reached the AMF; the agents
+    read .70.129 and kept two false incidents open for an hour."""
+    import yaml
+
+    class _Loader(yaml.SafeLoader):
+        pass
+
+    def _mapping(loader, node):
+        loader.flatten_mapping(node)
+        out: dict = {}
+        for k_node, v_node in node.value:
+            k = loader.construct_object(k_node, deep=True)
+            v = loader.construct_object(v_node, deep=True)
+            out[k] = _first_wins(out[k], v) if k in out else v
+        return out
+
+    _Loader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _mapping)
+    return yaml.load(text, Loader=_Loader)   # noqa: S506 — a SafeLoader subclass: no arbitrary objects
+
+
 def flat_config(d, pre: str = "") -> dict[str, str]:
     """A YAML document as {dotted.path: value} (list items by index) — the unit a config diff is told in."""
     out: dict[str, str] = {}
@@ -927,7 +958,9 @@ def flat_config(d, pre: str = "") -> dict[str, str]:
         for i, v in enumerate(d):
             out.update(flat_config(v, f"{pre}{i}."))
     elif pre:
-        out[pre[:-1]] = d if isinstance(d, str) else json.dumps(d)
+        # YAML reads an unquoted 2026-11-18T06:00:00 as a datetime, which json cannot encode: written as text instead
+        # (live 2026-11-18: an NTN gNB's orbit epoch crashed every DU/CU fact, so the agents never saw the UE's RLF)
+        out[pre[:-1]] = d if isinstance(d, str) else json.dumps(d, default=str)
     return out
 
 
@@ -1093,7 +1126,7 @@ def discover_ran(kubectl, kinds: set[str] | frozenset[str]) -> list[tuple[str, l
         for n in names:
             for text in (cms.get(n) or {}).values():
                 try:
-                    y = yaml.safe_load(text)
+                    y = load_config(text)
                 except Exception:  # noqa: BLE001 — a script or other file in the ConfigMap: not a config
                     continue
                 if isinstance(y, dict):

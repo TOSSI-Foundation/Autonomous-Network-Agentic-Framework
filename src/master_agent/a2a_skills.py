@@ -187,6 +187,16 @@ def _outage_first(root: str, merged: dict) -> str:
                                                            "session", "host-datapath", "upf-bess", "user-plane"))
     if on_path:
         return ""
+    # the master's own judge names the first failure of each service in dependency order: a root it names IS the
+    # outage's path, whatever its layer (live 2026-11-18: the judge blamed du-cell:? for registration, PDU session and
+    # internet; the gate held du-cell:? back as "not on the path" and no agent reached a conclusion for 14 min)
+    try:
+        from master_agent import status_api
+        services = status_api.verdict().get("services") or {}
+        if any(((s or {}).get("first_failure") or {}).get("id") == root for s in services.values()):
+            return ""
+    except Exception:  # noqa: BLE001 — no verdict yet: the causality check below decides
+        pass
     ca = causality.analyze([dict(f) for f in merged.values()])
     fx = next((r.get("explains") or [] for r in ca.get("roots") or [] if r["fact"]["id"] == root), [])
     if any(service_truth.is_user_level(e) for e in fx):

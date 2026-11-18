@@ -306,7 +306,7 @@ def _du_f1_targets() -> list[tuple[str, int, int, list[str]]]:
         for cm in ranscale.configmaps_of(dj):
             for text in (tools.configmap_data(cm) or {}).values():
                 try:
-                    f1 = (yaml.safe_load(text) or {}).get("f1ap") or {}
+                    f1 = (ocudu.load_config(text) or {}).get("f1ap") or {}
                 except Exception:  # noqa: BLE001
                     continue
                 for k in ("addrs", "cu_cp_addr", "cu_cp_addrs"):

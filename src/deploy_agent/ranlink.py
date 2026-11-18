@@ -608,6 +608,9 @@ class Linker:
         self.ctx_err: dict[str, str] = {}
         self._added_now = False
         self.job: dict | None = None
+        # the rendered manifests rans() read, per server context and release ("ns/name"): the LMF sync reads each
+        # connected gNB's own config from them (lmfsite), without asking the servers again
+        self.manifests: dict[str, dict[str, str]] = {}
 
     # -- what is there --
     def catalog(self, bp: dict) -> tuple[list[dict], dict]:
@@ -669,6 +672,7 @@ class Linker:
                                              f"-n {_q(r.get('namespace') or 'default')}", 60)
                     rels.append({"name": r["name"], "namespace": r.get("namespace"), "chart": r.get("chart"),
                                  "manifest": man if rc == 0 else ""})
+                self.manifests[ctx] = {f"{r.get('namespace')}/{r['name']}": r["manifest"] for r in rels}   # as ran_items names them
                 out += ran_items(ctx, rels, catalog, knobs, jobs)
             except Exception as e:  # noqa: BLE001
                 errors.append(f"RAN on {ctx}: not read ({type(e).__name__})")

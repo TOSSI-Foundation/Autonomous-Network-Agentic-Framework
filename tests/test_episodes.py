@@ -173,6 +173,20 @@ def test_during_an_outage_model_time_goes_to_the_outage(monkeypatch):
     assert a2a_skills._outage_first("kpi:ul_bler", merged) == ""          # served: side issues get their turn
 
 
+def test_a_root_the_judge_names_for_a_failing_service_gets_model_time(monkeypatch):
+    """Live 2026-11-18 (ntn-pos): the judge named du-cell:? the first failure of registration, PDU session and internet;
+    the gate held it back as a side issue (layer ran-radio is not in its list) and no agent concluded for 14 min."""
+    from master_agent import a2a_skills, known_good, status_api
+    monkeypatch.setattr(known_good, "now_view", lambda: {"serving": False})
+    monkeypatch.setattr(status_api, "verdict", lambda: {"services": {
+        "registration": {"health": "fail", "first_failure": {"id": "du-cell:?", "agent": "du-agent"}},
+        "ran-n2": {"health": "ok", "first_failure": None}}})
+    merged = {"du-cell:?": {"id": "du-cell:?", "status": "fail", "owner": "du", "evidence": "no cell on air"},
+              "kpi:ul_bler": {"id": "kpi:ul_bler", "status": "fail", "owner": "du", "evidence": "BLER 12%"}}
+    assert a2a_skills._outage_first("du-cell:?", merged) == ""
+    assert "outage first" in a2a_skills._outage_first("kpi:ul_bler", merged)     # not named: still waits
+
+
 def test_radio_quality_alone_never_reads_as_f1_failing():
     """Live 2026-10-22: during a core outage the phone's retries raised HARQ/BLER; the dashboard tile 'CU-DU link (F1)'
     read failing while F1, N2 and the cell were up."""
