@@ -30,6 +30,7 @@ DEFAULT_BITS = 22                                   # OCUDU's gnb_id_bit_length 
 DEFAULT_PCI = 1                                     # OCUDU's pci when its config does not set it
 # OCUDU answers an E-CID measurement with sS-RSRP; asked for rSRP it declines the whole request
 ECID_QUANTITIES = ["cell-ID", "sS-RSRP"]
+TRP_REFRESH_S = 60                                  # the LMF asks a gNB for its TRPs again after this long
 # how long and how often the LMF collects round trips before it gives a Multi-RTT fix
 NTN = {"minRounds": 10, "minSpanSeconds": 120, "roundIntervalMs": 1000, "historySeconds": 900, "granularity": 0,
        "rangeSigma": 30}
@@ -188,7 +189,10 @@ def positioning(ntn_on: bool, site: dict | None = None) -> dict:
     quantities = list((site or {}).get("ecid_quantities") or ECID_QUANTITIES)   # an older OCUDU: the site says rSRP
     return {"ellipseConfidence": 68, "maxResponseSeconds": 30,
             "ecid": {"enabled": True, "quantities": quantities},
-            "uplink": {"enabled": False},
+            # trpRefreshSeconds: how long the LMF keeps a gNB's TRP answer, and a missing one. Unset, a TRP request sent
+            # while the gNB was still starting was remembered as "no TRPs" for good and Multi-RTT never ran (live
+            # 2026-11-18); with it the LMF asks again a minute later
+            "uplink": {"enabled": False, "trpRefreshSeconds": TRP_REFRESH_S},
             "ntn": {"enabled": True, "satellitesFile": SATELLITES_FILE, **solver} if ntn_on else {"enabled": False}}
 
 

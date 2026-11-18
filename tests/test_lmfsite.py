@@ -106,6 +106,8 @@ def test_the_lmf_config_keeps_its_own_settings_and_gets_cells_and_positioning():
     assert new["positioning"]["ecid"]["quantities"] == ["cell-ID", "sS-RSRP"]
     ntn = new["positioning"]["ntn"]
     assert ntn["enabled"] and ntn["satellitesFile"] == "/etc/lmf/ntn/satellites.yaml" and ntn["minRounds"] == 10
+    # a TRP answer missed while the gNB starts is asked again (live 2026-11-18: kept for good, Multi-RTT never ran)
+    assert new["positioning"]["uplink"] == {"enabled": False, "trpRefreshSeconds": 60}
 
 
 class FakeCore:
