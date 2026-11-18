@@ -436,7 +436,11 @@ class Service:
             site = bp.get("lmf") or {}
             if site.get("enabled") is False or site.get("follow_ran") is False:
                 continue
-            mine = [r for r in rans if r.get("now") and not r.get("ue_only") and ranlink.matches(r["now"], core)]
+            # the gNBs whose N2 goes to this core's AMF: their cells are where this core's UEs are. ranlink.status
+            # compares a gNB's running config the way the NMS page does (live 2026-11-18: matches(), which is for a
+            # stack's saved settings, compared SD 010203 from the gNB with 66051 from the core and found no gNB)
+            mine = [r for r in rans if r.get("now") and not r.get("ue_only")
+                    and ranlink.status(core, r) in ("linked", "differs")]
             configs = [cfg for r in mine for rel in r.get("releases") or []
                        for cfg in lmfsite.gnb_configs((lk.manifests.get(r["server"]) or {}).get(rel, ""))]
             if not configs:

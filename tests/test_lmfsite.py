@@ -181,3 +181,26 @@ def test_a_new_epoch_rewrites_the_satellites_without_restarting_the_lmf():
     (kept,) = [f for f in os.listdir(os.path.join(tmp, "lmf-backup")) if f.endswith("satellites.yaml")]
     assert "2026-11-18T05:17:46Z" in open(os.path.join(tmp, "lmf-backup", kept)).read()   # the old epoch kept
     assert not any("rollout restart" in c for c in core.cmds)          # the LMF reads the file again by itself
+
+
+def test_sync_finds_the_gnb_on_this_cores_amf_whatever_the_sd_notation():
+    """Live 2026-11-18: the gNB's running config gave SD 010203 (hex), the core's settings 66051 (decimal); the first
+    sync compared them as text and applied nothing."""
+    from types import SimpleNamespace
+    tmp = tempfile.mkdtemp()
+    s, _ = _service(tmp)
+    core = {"server": "host", "host": True, "amf": "10.0.0.1", "plmn": "00101", "tac": "1", "sst": "1", "sd": "010203",
+            "dnn": "internet"}
+    mine = {"server": "ctx-ran", "stack": "ntn-pos", "releases": ["default/ntn"], "ue_only": False,
+            "now": {"AMF": "10.0.0.1", "PLMN": "00101", "TAC": "1", "SST": "1", "SD": "010203"}}
+    other = {**mine, "releases": ["default/other"], "now": {**mine["now"], "AMF": "10.9.9.9"}}
+    lk = SimpleNamespace(targets_fn=lambda: [{"name": "host", "host": True, "deployed": True}],
+                         rans=lambda bp, errors: [mine, other], cores=lambda ts, errors: [core],
+                         manifests={"ctx-ran": {"default/ntn": _manifest(), "default/other": _manifest()}})
+    s.linker = lambda: lk
+    got = []
+    s._apply_lmf = lambda t, bp, pl, site, say, sleep: got.append(pl) or "applied"
+    out = s.sync_lmf(say=lambda _: None, sleep=lambda _: None)
+    assert out["cores"] == {"host": "applied"}
+    (pl,) = got
+    assert [c["nrCellId"] for c in pl["cells"]] == ["0000066c0"] and len(pl["satellites"]) == 1   # only this AMF's gNB
