@@ -408,6 +408,7 @@ class Service:
         return code, body
 
     LMF_NTN_WAIT_S = 90          # how long the LMF pod may take to see a new satellite file (kubelet volume refresh)
+    LMF_BACKUPS = 40             # replaced LMF configs kept in the core's state folder (lmf-backup/)
 
     def sync_lmf(self, say=print, sleep=time.sleep) -> dict:
         """Every deployed TossiCore's LMF knows the cells of the gNBs connected to it (lmfsite): where each cell is,
@@ -469,10 +470,24 @@ class Service:
             return f"echo {base64.b64encode(text.encode()).decode()} | base64 -d > {dest}"
 
         said: list[str] = []
+        stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+
+        def keep(name: str, text: str) -> None:          # a copy of every config replaced, to roll it back by hand
+            if not text.strip():
+                return
+            bdir = os.path.join(d, "lmf-backup")
+            os.makedirs(bdir, exist_ok=True)
+            with open(os.path.join(bdir, f"{stamp}-{name}"), "w") as fh:
+                fh.write(text)
+            for old in sorted(os.listdir(bdir))[:-self.LMF_BACKUPS]:   # the newest LMF_BACKUPS files stay
+                os.remove(os.path.join(bdir, old))
+
         # 1. the satellites first: an LMF that starts with NTN on reads them at once
         sats = lmfsite.satellites_yaml(pl["satellites"]) if pl["satellites"] else ""
         sats_dg = lmfsite.digest(sats) if sats else prev.get("satellites", "")
         if sats and sats_dg != prev.get("satellites"):
+            rc, old = run(f"{k} get configmap lmf-ntn -o jsonpath='{{.data.satellites\\.yaml}}'", 30)
+            keep("satellites.yaml", old if rc == 0 else "")
             tmp = "/tmp/tossi-lmf-ntn.yaml"
             rc, out = run(f"{put(sats, tmp)} && {k} create configmap lmf-ntn --from-file=satellites.yaml={tmp} "
                           f"--dry-run=client -o yaml | {k} apply -f - ; rc=$?; rm -f {tmp}; exit $rc", 60)
@@ -496,6 +511,7 @@ class Service:
             raise RuntimeError("the LMF's config (ConfigMap lmf) not read")
         new = lmfsite.render_lmfcfg(cur, pl, site)
         if yaml.safe_load(new) != yaml.safe_load(cur):
+            keep("lmfcfg.yaml", cur)
             tmp = "/tmp/tossi-lmf-patch.json"
             rc, out = run(f"{put(json.dumps({'data': {'lmfcfg.yaml': new}}), tmp)} && {k} patch configmap lmf "
                           f"--type merge --patch-file {tmp}; rc=$?; rm -f {tmp}; exit $rc", 60)

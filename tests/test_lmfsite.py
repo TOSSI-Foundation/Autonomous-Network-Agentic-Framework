@@ -125,7 +125,7 @@ class FakeCore:
             self.ntn = text
         elif "patch configmap lmf " in cmd:
             self.cfg = json.loads(text)["data"]["lmfcfg.yaml"]
-        elif "exec deploy/lmf -- cat" in cmd:
+        elif "exec deploy/lmf -- cat" in cmd or "get configmap lmf-ntn" in cmd:
             return 0, self.ntn
         elif "get configmap lmf " in cmd:
             return 0, self.cfg
@@ -147,13 +147,17 @@ def test_apply_writes_satellites_first_then_restarts_only_the_lmf_and_keeps_it_f
     pl = lmfsite.plan(lmfsite.gnb_configs(_manifest()), PLMN)
     said = []
     s._apply_lmf({"name": "host", "host": True}, {}, pl, {}, said.append, lambda _: None)
-    order = [c for c in core.cmds if any(w in c for w in ("lmf-ntn", "annotate", "patch configmap", "rollout"))]
+    order = [c for c in core.cmds                       # the commands that change something, in their order
+             if any(w in c for w in ("create configmap lmf-ntn", "annotate", "patch configmap", "rollout"))]
     assert "create configmap lmf-ntn" in order[0] and "annotate pod -l app=lmf" in order[1]
     assert "patch configmap lmf " in order[2] and "rollout restart deployment/lmf" in order[3]
     assert not any("rollout restart" in c and "lmf" not in c for c in core.cmds)   # the LMF alone
     assert "2026-11-18T05:17:46Z" in core.ntn and yaml.safe_load(core.cfg)["cells"][0]["nrCellId"] == "0000066c0"
     rec = json.load(open(os.path.join(tmp, "lmf.json")))
     assert rec["cells"] == pl["cells"] and rec["ntn"]["enabled"]
+    # the config it replaced is kept, to roll back by hand (the NTN prompt's rule)
+    (kept,) = [f for f in os.listdir(os.path.join(tmp, "lmf-backup")) if f.endswith("lmfcfg.yaml")]
+    assert yaml.safe_load(open(os.path.join(tmp, "lmf-backup", kept))) == {"nfInstanceId": "x", "cells": [], "positioning": {}}
     # the next Helm deploy renders the same: the record reaches core.lmf through the blueprint
     lmf = blueprint.lmf_vars({"lmf": {"discovered": rec}})
     assert lmf["cells"] == pl["cells"] and lmf["ntn"]["satellitesFile"] == lmfsite.SATELLITES_FILE
@@ -174,4 +178,6 @@ def test_a_new_epoch_rewrites_the_satellites_without_restarting_the_lmf():
     s._apply_lmf({"name": "host", "host": True}, {}, lmfsite.plan(lmfsite.gnb_configs(_manifest(later)), PLMN), {},
                  lambda _: None, lambda _: None)
     assert any("create configmap lmf-ntn" in c for c in core.cmds) and "2026-11-18T09:01:02Z" in core.ntn
+    (kept,) = [f for f in os.listdir(os.path.join(tmp, "lmf-backup")) if f.endswith("satellites.yaml")]
+    assert "2026-11-18T05:17:46Z" in open(os.path.join(tmp, "lmf-backup", kept)).read()   # the old epoch kept
     assert not any("rollout restart" in c for c in core.cmds)          # the LMF reads the file again by itself
