@@ -1,0 +1,35 @@
+{
+  "name": "restore_upf_datapath",
+  "description": "SD-Core user-plane self-healing: diagnose datapath -> apply proven fix (downlink route) -> verify traffic flows -> escalate config-level fixes (gtppsc) to NOC.",
+  "user_intent": "UE has 5G but no/low internet — restore the UPF datapath",
+  "source": "template",
+  "tags": ["5gc", "user-plane", "self-healing"],
+  "steps": [
+    {
+      "name": "step1", "type": "AllSuccess", "layer": 0,
+      "subtasks": [{"description": "Diagnose the UPF datapath fault (bessctl + upf_* KPIs + logs)",
+                    "agent": "sdcore-upf-agent", "skill": "diagnose-core"}],
+      "next": [{"step": "step2", "condition": "a datapath fault was identified"},
+               {"step": "end", "condition": "no fault"}]
+    },
+    {
+      "name": "step2", "type": "AllSuccess", "layer": 0,
+      "subtasks": [{"description": "Apply the proven UPF remediation (downlink-route hotfix) or escalate config-level fixes",
+                    "agent": "sdcore-upf-agent", "skill": "remediate"}],
+      "next": [{"step": "step3", "condition": ""}]
+    },
+    {
+      "name": "step3", "type": "AllSuccess", "layer": 0,
+      "subtasks": [{"description": "Verify downlink flows and drops cleared",
+                    "agent": "sdcore-upf-agent", "skill": "verify-core"}],
+      "next": [{"step": "end", "condition": "resolved"},
+               {"step": "step4", "condition": "still unresolved"}]
+    },
+    {
+      "name": "step4", "type": "SelfLoop", "layer": 1, "context_from": ["*"],
+      "subtasks": [{"description": "Expert handoff to NOC with evidence + recommended config change",
+                    "agent": "sdcore-upf-agent", "skill": "remediate"}],
+      "next": [{"step": "end", "condition": ""}]
+    }
+  ]
+}

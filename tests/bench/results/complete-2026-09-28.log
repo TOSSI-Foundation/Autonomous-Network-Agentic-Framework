@@ -1,0 +1,27 @@
+gtppsc-off-uplink-pdr-miss             primary  yes   probable     yes    OK     5    172    1
+[INVESTIGATE] sdcore-cp-agent mongo-primary round 1: probable (H1 The webui pod is crashing repeatedly due to a failure to connect to MongoDB, likely becaus) | support is thin (['mongo-primary']; needs >= 2 incl. an executed check)
+[INVESTIGATE] sdcore-cp-agent mongo-primary round 2: probable (H1 The MongoDB replica set has no PRIMARY because mongodb-0 and mongodb-1 both entered SECOND) | alternatives not ruled out: ['H2', 'H3']; support is thin (['mongo-primary']; needs >= 2 incl. an executed check)
+[INVESTIGATE] sdcore-cp-agent mongo-primary round 3: probable (H1 The MongoDB replica set has no PRIMARY because mongodb-0 and mongodb-1 both entered SECOND) | alternatives not ruled out: ['H2', 'H3']; support is thin (['mongo-primary']; needs >= 2 incl. an executed check)
+[INVESTIGATE] sdcore-cp-agent mongo-primary round 4: probable (H1 The MongoDB replica set has no PRIMARY because mongodb-0 and mongodb-1 both entered SECOND) | alternatives not ruled out: ['H2', 'H3']; support is thin (['mongo-primary']; needs >= 2 incl. an executed check)
+[INVESTIGATE] sdcore-cp-agent mongo-primary FINISHED PROBABLE in 95.0s: The MongoDB replica set has no PRIMARY because mongodb-0 and mongodb-1 both entered SECONDARY state without electing a PRIMARY, likely due to a split-brain or network partition preventing quorum, causing dependent services like webui to fail on startup when attempting to connect to MongoDB. | alternatives not ruled out: ['H2', 'H3']; support is thin (['mongo-primary']; needs >= 2 incl. an executed check); stopped: the ledger did not change in 3 round
+mongo-no-primary                       primary  yes   probable     yes    OK     4     95    2
+negative-amf-retry-recovers            primary  yes   probable     yes    OK     3    255    1
+negative-drops-for-released-session    primary  yes   probable     yes    OK     4    111    1
+[INVESTIGATE] sdcore-cp-agent proof review: 15 citation(s) rejected -> probable | ["review: H1 [sbi-dead-peer] contradiction rejected — The quote 'no NF called a dead address in 10 min' only shows no *dial tcp* errors occurred, but H1 claims AUSF is unreachable *due to transient network/DNS*, not that any NF attemp", 'review: H1 [nf-ready:ausf] contradiction rejected — H1 claims AUSF is unreachable *due to transient network/DNS triggered by UPF bessd instability*, not that the AUSF pod is unhealthy; pod Ready status is irrelevant to network/DNS r']
+nrf-stale-ausf-old-plmn                primary  yes   probable     yes    OK     8    372    0
+real-subscriber-not-provisioned        primary  yes   probable     yes    FAIL   3    371    0
+    -> root=subscriber:001010100007489 cause='the database the UDR reads (authentication) holds no authenticationSubscription record for imsi-001010100007489, while it holds them for registered su' | support is thin (['check:3']; needs >= 2 incl. an executed check); the LLM has no further check that could separate the hypotheses
+route-to-gnb-via-eth0                  primary  yes   undetermined NO     FAIL   3     77    0
+    -> root=upf-route-to-gnb cause='' | no hypothesis has verified support without a verified contradiction; the LLM has no further check that could separate the hypotheses
+smf-counter-ip-outside-pool            primary  yes   undetermined NO     FAIL   4    139    2
+    -> root=ue-ip-pool cause='' | no hypothesis has verified support without a verified contradiction; stopped: the ledger did not change in 3 rounds (the checks add nothing new)
+[INVESTIGATE] sdcore-cp-agent falsification (primary): alternative-revived -> probable
+smf-stale-upf-pod-ip                   primary  yes   probable     NO     FAIL   3    118    0
+    -> root=n4-association-stable cause="the SMF sends N4 to an address no UPF listens on (predicts: the SMF's log/config names a UPF address different from the address the UPF's pfcp-agent l" | alternatives not ruled out: ['H2', 'H3']; the LLM has no further check that could separate the hypotheses
+upf-no-net-admin                       primary  yes   probable     yes    OK     3     58    1
+  "errors": 0,
+  "accuracy": 0.6,
+  "root_accuracy": 1.0,
+  "cause_accuracy": 0.625,
+  "proven_rate": 0.0,
+  "false_proof_rate": 0.0,

@@ -1,0 +1,10 @@
+# N2 + N3 on a dedicated RAN network (Multus) — the CU gets its own address next to the UPF's access side.
+# Combine with any radio file:  -f multus-ran.yaml -f zmq-soft-ue.yaml
+ranNetwork:
+  type: multus
+  multus:
+    cni: macvlan
+    master: <host interface on the RAN network>
+    address: <CU address/prefix, e.g. 10.0.0.10/24>
+    gateway: <router to the AMF / UPF, if not on-link>
+    routes: []                 # e.g. ["<AMF network>/24"]

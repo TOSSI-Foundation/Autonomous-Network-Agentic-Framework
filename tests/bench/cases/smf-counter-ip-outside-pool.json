@@ -1,0 +1,1257 @@
+{
+ "id": "smf-counter-ip-outside-pool",
+ "agent": "cp",
+ "title": "UEs get addresses outside the configured pool",
+ "source": "CONSTRUCTED from the infra agent's reset-smf-ip-allocator runbook evidence: omec SMF derives UE addresses from the smfCount instance counter, which grows on every SMF start",
+ "facts": [
+  {
+   "id": "gnb-n2",
+   "ok": true,
+   "status": "ok",
+   "owner": "ran",
+   "source": "AMF kernel SCTP associations",
+   "scope": "AMF N2 SCTP (38412)",
+   "confidence": "high",
+   "evidence": "gNB 192.168.1.119 holds an N2 SCTP association to the AMF (1 association)",
+   "fix": null,
+   "collected_at": 1790513417.5872138,
+   "max_age_s": 150,
+   "first_failed_at": 1790502167.035151
+  },
+  {
+   "id": "pfcp-association",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "UPF pfcp_messages_total (prometheus)",
+   "scope": "PFCP heartbeats SMF->UPF, 3 min",
+   "confidence": "medium",
+   "evidence": "19 heartbeats received, 19 answered in 3 min",
+   "fix": null,
+   "collected_at": 1790513417.5914555,
+   "max_age_s": 150
+  },
+  {
+   "id": "host-upf-route-n3",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host ip route get + ip addr",
+   "scope": "192.168.252.0/24 dev access",
+   "confidence": "high",
+   "evidence": "host routes UPF n3 192.168.252.3 via on-link dev access; its 192.168.252.0/24 address 192.168.252.1 is on access",
+   "fix": null,
+   "collected_at": 1790513405.9794393,
+   "max_age_s": 150,
+   "subnet": "192.168.252.0/24",
+   "dev": "access",
+   "host_ip": "192.168.252.1"
+  },
+  {
+   "id": "host-upf-route-n6",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host ip route get + ip addr",
+   "scope": "192.168.250.0/24 dev core",
+   "confidence": "high",
+   "evidence": "host routes UPF n6 192.168.250.3 via on-link dev core; its 192.168.250.0/24 address 192.168.250.1 is on core",
+   "fix": null,
+   "collected_at": 1790513406.0007715,
+   "max_age_s": 150,
+   "subnet": "192.168.250.0/24",
+   "dev": "core",
+   "host_ip": "192.168.250.1"
+  },
+  {
+   "id": "l2-adjacency-n3",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host ip -d link + pod ip -d addr",
+   "scope": "UPF pod access 192.168.252.3 vs host subnet interface access",
+   "confidence": "high",
+   "evidence": "UPF pod access and host access are bridge-mode macvlans on the same NIC enp24s0f0",
+   "fix": null,
+   "collected_at": 1790513406.0008113,
+   "max_age_s": 150,
+   "nad": "aether-5gc/access-net",
+   "pod": "upf-0",
+   "pod_parent": "enp24s0f0",
+   "target_parent": "enp24s0f0",
+   "route_dev": "access"
+  },
+  {
+   "id": "l2-adjacency-n6",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host ip -d link + pod ip -d addr",
+   "scope": "UPF pod core 192.168.250.3 vs host subnet interface core",
+   "confidence": "high",
+   "evidence": "UPF pod core and host core are bridge-mode macvlans on the same NIC enp24s0f0",
+   "fix": null,
+   "collected_at": 1790513406.0008283,
+   "max_age_s": 150,
+   "nad": "aether-5gc/core-net",
+   "pod": "upf-0",
+   "pod_parent": "enp24s0f0",
+   "target_parent": "enp24s0f0",
+   "route_dev": "core"
+  },
+  {
+   "id": "host-neighbor-n3",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host ip neigh",
+   "scope": "192.168.252.3 dev access",
+   "confidence": "high",
+   "evidence": "UPF n3 192.168.252.3 is reached on access; host neighbour entries: access:6e:a9:db:2c:be:70(PERMANENT); UPF's actual n3 MAC is 6e:a9:db:2c:be:70",
+   "fix": null,
+   "collected_at": 1790513406.0216594,
+   "max_age_s": 150,
+   "route_dev": "access",
+   "upf_ip": "192.168.252.3",
+   "upf_mac": "6e:a9:db:2c:be:70",
+   "stray_entries": []
+  },
+  {
+   "id": "host-neighbor-n6",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host ip neigh",
+   "scope": "192.168.250.3 dev core",
+   "confidence": "high",
+   "evidence": "UPF n6 192.168.250.3 is reached on core; host neighbour entries: core:da:24:51:87:31:bb(PERMANENT); UPF's actual n6 MAC is da:24:51:87:31:bb",
+   "fix": null,
+   "collected_at": 1790513406.0470028,
+   "max_age_s": 150,
+   "route_dev": "core",
+   "upf_ip": "192.168.250.3",
+   "upf_mac": "da:24:51:87:31:bb",
+   "stray_entries": []
+  },
+  {
+   "id": "host-ue-pool-route",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host ip route",
+   "scope": "192.168.100.0/24",
+   "confidence": "high",
+   "evidence": "route 192.168.100.0/24 -> [('192.168.250.3', 'core')] (expected via UPF N6 192.168.250.3)",
+   "fix": null,
+   "collected_at": 1790513406.0719302,
+   "max_age_s": 150
+  },
+  {
+   "id": "host-ue-pool-nat",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host iptables -t nat -S",
+   "scope": "POSTROUTING -s 192.168.100.0/24",
+   "confidence": "high",
+   "evidence": "MASQUERADE for 192.168.100.0/24 present (internet egress dev eno1)",
+   "fix": null,
+   "collected_at": 1790513406.1148322,
+   "max_age_s": 150,
+   "wan_dev": "eno1"
+  },
+  {
+   "id": "host-ip-forward",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host sysctl",
+   "scope": "net.ipv4.ip_forward",
+   "confidence": "high",
+   "evidence": "net.ipv4.ip_forward=1",
+   "fix": null,
+   "collected_at": 1790513406.1356227,
+   "max_age_s": 150
+  },
+  {
+   "id": "nf-ready:amf",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "k8s pod Ready condition",
+   "scope": "aether-5gc/amf",
+   "confidence": "high",
+   "evidence": "amf pod Ready",
+   "fix": null,
+   "collected_at": 1790513417.5932221,
+   "max_age_s": 150
+  },
+  {
+   "id": "nf-ready:smf",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "k8s pod Ready condition",
+   "scope": "aether-5gc/smf",
+   "confidence": "high",
+   "evidence": "smf pod Ready",
+   "fix": null,
+   "collected_at": 1790513417.5932248,
+   "max_age_s": 150
+  },
+  {
+   "id": "nf-ready:nrf",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "k8s pod Ready condition",
+   "scope": "aether-5gc/nrf",
+   "confidence": "high",
+   "evidence": "nrf pod Ready",
+   "fix": null,
+   "collected_at": 1790513417.5932262,
+   "max_age_s": 150
+  },
+  {
+   "id": "nf-ready:ausf",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "k8s pod Ready condition",
+   "scope": "aether-5gc/ausf",
+   "confidence": "high",
+   "evidence": "ausf pod Ready",
+   "fix": null,
+   "collected_at": 1790513417.593228,
+   "max_age_s": 150
+  },
+  {
+   "id": "nf-ready:udm",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "k8s pod Ready condition",
+   "scope": "aether-5gc/udm",
+   "confidence": "high",
+   "evidence": "udm pod Ready",
+   "fix": null,
+   "collected_at": 1790513417.5932298,
+   "max_age_s": 150
+  },
+  {
+   "id": "nf-ready:udr",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "k8s pod Ready condition",
+   "scope": "aether-5gc/udr",
+   "confidence": "high",
+   "evidence": "udr pod Ready",
+   "fix": null,
+   "collected_at": 1790513417.5932314,
+   "max_age_s": 150
+  },
+  {
+   "id": "nf-ready:pcf",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "k8s pod Ready condition",
+   "scope": "aether-5gc/pcf",
+   "confidence": "high",
+   "evidence": "pcf pod Ready",
+   "fix": null,
+   "collected_at": 1790513417.5932329,
+   "max_age_s": 150
+  },
+  {
+   "id": "nf-ready:nssf",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "k8s pod Ready condition",
+   "scope": "aether-5gc/nssf",
+   "confidence": "high",
+   "evidence": "nssf pod Ready",
+   "fix": null,
+   "collected_at": 1790513417.593234,
+   "max_age_s": 150
+  },
+  {
+   "id": "nf-ready:webui",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "k8s pod Ready condition",
+   "scope": "aether-5gc/webui",
+   "confidence": "high",
+   "evidence": "webui pod Ready",
+   "fix": null,
+   "collected_at": 1790513417.593236,
+   "max_age_s": 150
+  },
+  {
+   "id": "nf-ready:mongodb",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "k8s pod Ready condition",
+   "scope": "aether-5gc/mongodb",
+   "confidence": "high",
+   "evidence": "mongodb pod Ready",
+   "fix": null,
+   "collected_at": 1790513417.5932379,
+   "max_age_s": 150
+  },
+  {
+   "id": "nf-ready:upf-adapter",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "k8s pod Ready condition",
+   "scope": "aether-5gc/upf-adapter",
+   "confidence": "high",
+   "evidence": "upf-adapter pod Ready",
+   "fix": null,
+   "collected_at": 1790513417.5932393,
+   "max_age_s": 150
+  },
+  {
+   "id": "n4-association-stable",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "SMF log",
+   "scope": "PFCP Association Requests SMF->UPF, last 30s",
+   "confidence": "medium",
+   "evidence": "PFCP Association Requests sent by the SMF in 30s ('recovery timestamp changed' x0): 0 \u2014 association stable",
+   "fix": null,
+   "collected_at": 1790513417.5932536,
+   "max_age_s": 150
+  },
+  {
+   "id": "smf-upf-adapter-intent",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "SMF configmap smfcfg.yaml",
+   "scope": "aether-5gc/configmap smf: enableUPFAdapter",
+   "confidence": "high",
+   "evidence": "SMF enableUPFAdapter=True (intent True)",
+   "fix": null,
+   "collected_at": 1790513419.8518453,
+   "max_age_s": 150
+  },
+  {
+   "id": "mongo-primary",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "MongoDB replSetGetStatus",
+   "scope": "mongodb replica set",
+   "confidence": "high",
+   "evidence": "replica-set members: ['mongodb-0.mongodb-headless.aether-5gc.svc.cluster.local:27017=PRIMARY', 'mongodb-arbiter-0.mongodb-arbiter-headless.aether-5gc.svc.cluster.local:27017=ARBITER', 'mongodb-1.mongodb-headless.aether-5gc.svc.cluster.local:27017=SECONDARY']",
+   "fix": null,
+   "collected_at": 1790513419.8518643,
+   "max_age_s": 150
+  },
+  {
+   "id": "mongo-context",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "MongoDB countDocuments",
+   "scope": "subscriptionData.contextData.amf3gppAccess",
+   "confidence": "high",
+   "evidence": "1 UE contextData documents (threshold 500; stale build-up makes registered UEs get no network)",
+   "fix": null,
+   "collected_at": 1790513419.8518674,
+   "max_age_s": 150
+  },
+  {
+   "id": "log:amf",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "amf log (every line, as templates)",
+   "scope": "amf log since 2026-09-26T04:43:09.717522051Z",
+   "confidence": "low",
+   "evidence": "no new, spiking or silenced pattern (184 patterns learned from its log since 2026-09-26T04:43:09.717522051Z)",
+   "fix": null,
+   "collected_at": 1790513419.8546588,
+   "max_age_s": 150,
+   "error_lines": [],
+   "anomalies": [],
+   "pod": "amf-55566dc759-7kwvc",
+   "container": "amf"
+  },
+  {
+   "id": "sbi:amf",
+   "ok": null,
+   "status": "n/a",
+   "owner": "cp",
+   "source": "amf SBI access log",
+   "scope": "amf log, last 5 min",
+   "confidence": "medium",
+   "evidence": "n/a \u2014 no SBI requests in the window. 0 SBI request(s), 0 5xx, 0 4xx",
+   "fix": null,
+   "collected_at": 1790513419.8547077,
+   "max_age_s": 150,
+   "window_s": 300
+  },
+  {
+   "id": "log:smf",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "smf log (every line, as templates)",
+   "scope": "smf log since 2026-09-26T07:48:20.744947866Z",
+   "confidence": "low",
+   "evidence": "no new, spiking or silenced pattern (156 patterns learned from its log since 2026-09-26T07:48:20.744947866Z)",
+   "fix": null,
+   "collected_at": 1790513419.8639922,
+   "max_age_s": 150,
+   "error_lines": [],
+   "anomalies": [],
+   "pod": "smf-cf5fb657b-v754h",
+   "container": "smf"
+  },
+  {
+   "id": "sbi:smf",
+   "ok": null,
+   "status": "n/a",
+   "owner": "cp",
+   "source": "smf SBI access log",
+   "scope": "smf log, last 5 min",
+   "confidence": "medium",
+   "evidence": "n/a \u2014 no SBI requests in the window. 0 SBI request(s), 0 5xx, 0 4xx",
+   "fix": null,
+   "collected_at": 1790513419.8640826,
+   "max_age_s": 150,
+   "window_s": 300
+  },
+  {
+   "id": "log:ausf",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "ausf log (every line, as templates)",
+   "scope": "ausf log since 2026-09-23T14:19:41.322231872Z",
+   "confidence": "low",
+   "evidence": "no new, spiking or silenced pattern (70 patterns learned from its log since 2026-09-23T14:19:41.322231872Z)",
+   "fix": null,
+   "collected_at": 1790513419.8647099,
+   "max_age_s": 150,
+   "error_lines": [],
+   "anomalies": [],
+   "pod": "ausf-58549886d9-gcplv",
+   "container": "ausf"
+  },
+  {
+   "id": "sbi:ausf",
+   "ok": null,
+   "status": "n/a",
+   "owner": "cp",
+   "source": "ausf SBI access log",
+   "scope": "ausf log, last 5 min",
+   "confidence": "medium",
+   "evidence": "n/a \u2014 no SBI requests in the window. 0 SBI request(s), 0 5xx, 0 4xx",
+   "fix": null,
+   "collected_at": 1790513419.8647351,
+   "max_age_s": 150,
+   "window_s": 300
+  },
+  {
+   "id": "log:udm",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "udm log (every line, as templates)",
+   "scope": "udm log since 2026-09-23T14:19:42.306086631Z",
+   "confidence": "low",
+   "evidence": "no new, spiking or silenced pattern (77 patterns learned from its log since 2026-09-23T14:19:42.306086631Z)",
+   "fix": null,
+   "collected_at": 1790513419.8658838,
+   "max_age_s": 150,
+   "error_lines": [],
+   "anomalies": [],
+   "pod": "udm-769c6ff8b6-sfg8l",
+   "container": "udm"
+  },
+  {
+   "id": "sbi:udm",
+   "ok": null,
+   "status": "n/a",
+   "owner": "cp",
+   "source": "udm SBI access log",
+   "scope": "udm log, last 5 min",
+   "confidence": "medium",
+   "evidence": "n/a \u2014 no SBI requests in the window. 0 SBI request(s), 0 5xx, 0 4xx",
+   "fix": null,
+   "collected_at": 1790513419.8660722,
+   "max_age_s": 150,
+   "window_s": 300
+  },
+  {
+   "id": "log:udr",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "udr log (every line, as templates)",
+   "scope": "udr log since 2026-09-23T16:23:16.229998658Z",
+   "confidence": "low",
+   "evidence": "no new, spiking or silenced pattern (57 patterns learned from its log since 2026-09-23T16:23:16.229998658Z)",
+   "fix": null,
+   "collected_at": 1790513419.8666124,
+   "max_age_s": 150,
+   "error_lines": [],
+   "anomalies": [],
+   "pod": "udr-646d9df8d-fkl7n",
+   "container": "udr"
+  },
+  {
+   "id": "sbi:udr",
+   "ok": null,
+   "status": "n/a",
+   "owner": "cp",
+   "source": "udr SBI access log",
+   "scope": "udr log, last 5 min",
+   "confidence": "medium",
+   "evidence": "n/a \u2014 no SBI requests in the window. 0 SBI request(s), 0 5xx, 0 4xx",
+   "fix": null,
+   "collected_at": 1790513419.866842,
+   "max_age_s": 150,
+   "window_s": 300
+  },
+  {
+   "id": "log:pcf",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "pcf log (every line, as templates)",
+   "scope": "pcf log since 2026-09-24T05:20:44.457175764Z",
+   "confidence": "low",
+   "evidence": "no new, spiking or silenced pattern (77 patterns learned from its log since 2026-09-24T05:20:44.457175764Z)",
+   "fix": null,
+   "collected_at": 1790513419.868223,
+   "max_age_s": 150,
+   "error_lines": [],
+   "anomalies": [],
+   "pod": "pcf-8564cd8f76-rgpdg",
+   "container": "pcf"
+  },
+  {
+   "id": "sbi:pcf",
+   "ok": null,
+   "status": "n/a",
+   "owner": "cp",
+   "source": "pcf SBI access log",
+   "scope": "pcf log, last 5 min",
+   "confidence": "medium",
+   "evidence": "n/a \u2014 no SBI requests in the window. 0 SBI request(s), 0 5xx, 0 4xx",
+   "fix": null,
+   "collected_at": 1790513419.8683143,
+   "max_age_s": 150,
+   "window_s": 300
+  },
+  {
+   "id": "log:nrf",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "nrf log (every line, as templates)",
+   "scope": "nrf log since 2026-09-26T23:09:03.416929865Z",
+   "confidence": "low",
+   "evidence": "no new, spiking or silenced pattern (3 patterns learned from its log since 2026-09-26T23:09:03.416929865Z)",
+   "fix": null,
+   "collected_at": 1790513419.868668,
+   "max_age_s": 150,
+   "error_lines": [],
+   "anomalies": [],
+   "pod": "nrf-5654979d9c-j95hp",
+   "container": "nrf"
+  },
+  {
+   "id": "sbi:nrf",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "nrf SBI access log",
+   "scope": "nrf log, last 5 min",
+   "confidence": "medium",
+   "evidence": "35 SBI request(s), 0 5xx, 0 4xx",
+   "fix": null,
+   "collected_at": 1790513419.8689885,
+   "max_age_s": 150,
+   "window_s": 300
+  },
+  {
+   "id": "log:nssf",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "nssf log (every line, as templates)",
+   "scope": "nssf log since 2026-09-23T14:19:42.252366969Z",
+   "confidence": "low",
+   "evidence": "no new, spiking or silenced pattern (59 patterns learned from its log since 2026-09-23T14:19:42.252366969Z)",
+   "fix": null,
+   "collected_at": 1790513419.8695343,
+   "max_age_s": 150,
+   "error_lines": [],
+   "anomalies": [],
+   "pod": "nssf-647dbcf746-fccpl",
+   "container": "nssf"
+  },
+  {
+   "id": "sbi:nssf",
+   "ok": null,
+   "status": "n/a",
+   "owner": "cp",
+   "source": "nssf SBI access log",
+   "scope": "nssf log, last 5 min",
+   "confidence": "medium",
+   "evidence": "n/a \u2014 no SBI requests in the window. 0 SBI request(s), 0 5xx, 0 4xx",
+   "fix": null,
+   "collected_at": 1790513419.8696926,
+   "max_age_s": 150,
+   "window_s": 300
+  },
+  {
+   "id": "log:webui",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "webui log (every line, as templates)",
+   "scope": "webui log since 2026-09-24T00:21:34.614811682Z",
+   "confidence": "low",
+   "evidence": "no new, spiking or silenced pattern (89 patterns learned from its log since 2026-09-24T00:21:34.614811682Z)",
+   "fix": null,
+   "collected_at": 1790513419.870352,
+   "max_age_s": 150,
+   "error_lines": [],
+   "anomalies": [],
+   "pod": "webui-6d8896b5cb-n7clh",
+   "container": "webui"
+  },
+  {
+   "id": "sbi:webui",
+   "ok": null,
+   "status": "n/a",
+   "owner": "cp",
+   "source": "webui SBI access log",
+   "scope": "webui log, last 5 min",
+   "confidence": "medium",
+   "evidence": "n/a \u2014 no SBI requests in the window. 0 SBI request(s), 0 5xx, 0 4xx",
+   "fix": null,
+   "collected_at": 1790513419.8703578,
+   "max_age_s": 150,
+   "window_s": 300
+  },
+  {
+   "id": "log:upf-adapter",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "upf-adapter log (every line, as templates)",
+   "scope": "upf-adapter log since 2026-09-26T05:40:29.717905056Z",
+   "confidence": "low",
+   "evidence": "no new, spiking or silenced pattern (22 patterns learned from its log since 2026-09-26T05:40:29.717905056Z)",
+   "fix": null,
+   "collected_at": 1790513419.8704891,
+   "max_age_s": 150,
+   "error_lines": [],
+   "anomalies": [],
+   "pod": "upf-adapter-5bd6cb5d97-8bp9p",
+   "container": "upf-adapter"
+  },
+  {
+   "id": "ue-service:001010100007488",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "AMF registrations + SMF sessions + webui DNN pools",
+   "scope": "UE 001010100007488",
+   "confidence": "high",
+   "evidence": "UE 001010100007488 has a session for every configured DNN ['ims', 'internet']",
+   "fix": null,
+   "collected_at": 1790513419.870616,
+   "max_age_s": 150
+  },
+  {
+   "id": "ue-ip-pool",
+   "ok": false,
+   "status": "fail",
+   "owner": "cp",
+   "source": "SMF ip_allocator log + webui UE pools",
+   "scope": "UE addresses assigned by the running SMF",
+   "confidence": "high",
+   "evidence": "3 of 5 UE address(es) this SMF instance assigned are outside {'internet': '192.168.100.0/24', 'ims': '192.168.101.0/24'}: ['192.168.102.4', '192.168.102.5', '192.168.103.2']",
+   "fix": null,
+   "collected_at": 1790513419.8713422,
+   "max_age_s": 150
+  },
+  {
+   "id": "amf-panics",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "AMF log",
+   "scope": "AMF log, last 30 min",
+   "confidence": "high",
+   "evidence": "no panic in the AMF in 30 min (log since 2026-09-26T04:43:09.717522051Z)",
+   "fix": null,
+   "collected_at": 1790513419.8713467,
+   "max_age_s": 150,
+   "window_s": 1800
+  },
+  {
+   "id": "amf-stale-ue-context",
+   "ok": null,
+   "status": "n/a",
+   "owner": "cp",
+   "source": "AMF log",
+   "scope": "AMF log, last 10 min",
+   "confidence": "high",
+   "evidence": "n/a \u2014 no gNB connected (AMF kernel SCTP). no stale UE context use in 10 min",
+   "fix": null,
+   "collected_at": 1790513419.871353,
+   "max_age_s": 150,
+   "window_s": 600
+  },
+  {
+   "id": "ng-setup",
+   "ok": null,
+   "status": "n/a",
+   "owner": "cp",
+   "source": "AMF log",
+   "scope": "NG Setup",
+   "confidence": "high",
+   "evidence": "n/a \u2014 no gNB connected (AMF kernel SCTP).",
+   "fix": null,
+   "collected_at": 1790513419.8713562,
+   "max_age_s": 150
+  },
+  {
+   "id": "ue:001010100007488",
+   "ok": null,
+   "status": "n/a",
+   "owner": "cp",
+   "source": "AMF log",
+   "scope": "UE imsi-001010100007488 (AMF log)",
+   "confidence": "medium",
+   "evidence": "n/a \u2014 no gNB connected (AMF kernel SCTP) \u2014 registered (CM-IDLE) but unreachable. registered since 2026-09-26T11:01:37.865Z",
+   "fix": null,
+   "collected_at": 1790513419.8713636,
+   "max_age_s": 150
+  },
+  {
+   "id": "subscriber:001010100007488",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "UDR SBI access log",
+   "scope": "UDR subscription-data imsi-001010100007488",
+   "confidence": "medium",
+   "evidence": "auth keys: HTTP 204 at 07:06:47; AM data: HTTP 200 at 11:01:37; SM data: HTTP 200 at 11:03:09",
+   "fix": null,
+   "collected_at": 1790513419.8713908,
+   "max_age_s": 150
+  },
+  {
+   "id": "smf-sessions",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "SMF log + smf_pdu_sessions",
+   "scope": "SMF log since 2026-09-26T07:48:20.744947866Z + smf_pdu_sessions",
+   "confidence": "medium",
+   "evidence": "2 active PDU session(s): imsi-001010100007488 pdu 2 ip 192.168.100.37 since 2026-09-26T11:01:38.471Z; imsi-001010100007488 pdu 1 ip 192.168.101.209 since 2026-09-26T11:03:10.039Z",
+   "fix": null,
+   "collected_at": 1790513419.8732507,
+   "max_age_s": 150,
+   "sessions": 2,
+   "ue_ips": [
+    "192.168.100.37",
+    "192.168.101.209"
+   ],
+   "list": [
+    {
+     "imsi": "001010100007488",
+     "pdu": 2,
+     "ip": "192.168.100.37",
+     "since": "2026-09-26T11:01:38.471Z"
+    },
+    {
+     "imsi": "001010100007488",
+     "pdu": 1,
+     "ip": "192.168.101.209",
+     "since": "2026-09-26T11:03:10.039Z"
+    }
+   ]
+  },
+  {
+   "id": "pdu:001010100007488",
+   "ok": null,
+   "status": "n/a",
+   "owner": "cp",
+   "source": "SMF log",
+   "scope": "UE imsi-001010100007488 PDU sessions (SMF log)",
+   "confidence": "medium",
+   "evidence": "n/a \u2014 no PDU-session attempt in the last 30 min. PDU session established at 2026-09-26T11:03:10.039Z",
+   "fix": null,
+   "collected_at": 1790513419.8732793,
+   "max_age_s": 150,
+   "at": 1790420590.040067,
+   "cause": ""
+  },
+  {
+   "id": "gnb-n3",
+   "ok": true,
+   "status": "ok",
+   "owner": "ran",
+   "source": "SMF log",
+   "scope": "SMF datapath AN tunnel endpoints",
+   "confidence": "medium",
+   "evidence": "gNB N3 (downlink GTP-U) address(es) from the SMF's datapath: 192.168.1.119 (last 11:02:05)",
+   "fix": null,
+   "collected_at": 1790513419.8732915,
+   "max_age_s": 150,
+   "addrs": [
+    "192.168.1.119"
+   ]
+  },
+  {
+   "id": "nrf-heartbeat:AMF",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "NRF log",
+   "scope": "NRF nf profile [AMF] updates",
+   "confidence": "high",
+   "evidence": "last AMF profile update 35s ago",
+   "fix": null,
+   "collected_at": 1790513419.8732967,
+   "max_age_s": 150
+  },
+  {
+   "id": "nrf-heartbeat:SMF",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "NRF log",
+   "scope": "NRF nf profile [SMF] updates",
+   "confidence": "high",
+   "evidence": "last SMF profile update 1s ago",
+   "fix": null,
+   "collected_at": 1790513419.8732991,
+   "max_age_s": 150
+  },
+  {
+   "id": "nrf-heartbeat:AUSF",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "NRF log",
+   "scope": "NRF nf profile [AUSF] updates",
+   "confidence": "high",
+   "evidence": "last AUSF profile update 9s ago",
+   "fix": null,
+   "collected_at": 1790513419.8733013,
+   "max_age_s": 150
+  },
+  {
+   "id": "nrf-heartbeat:UDM",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "NRF log",
+   "scope": "NRF nf profile [UDM] updates",
+   "confidence": "high",
+   "evidence": "last UDM profile update 58s ago",
+   "fix": null,
+   "collected_at": 1790513419.8733046,
+   "max_age_s": 150
+  },
+  {
+   "id": "nrf-heartbeat:UDR",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "NRF log",
+   "scope": "NRF nf profile [UDR] updates",
+   "confidence": "high",
+   "evidence": "last UDR profile update 3s ago",
+   "fix": null,
+   "collected_at": 1790513419.8733065,
+   "max_age_s": 150
+  },
+  {
+   "id": "nrf-heartbeat:PCF",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "NRF log",
+   "scope": "NRF nf profile [PCF] updates",
+   "confidence": "high",
+   "evidence": "last PCF profile update 51s ago",
+   "fix": null,
+   "collected_at": 1790513419.873309,
+   "max_age_s": 150
+  },
+  {
+   "id": "nrf-heartbeat:NSSF",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "NRF log",
+   "scope": "NRF nf profile [NSSF] updates",
+   "confidence": "high",
+   "evidence": "last NSSF profile update 2s ago",
+   "fix": null,
+   "collected_at": 1790513419.8733106,
+   "max_age_s": 150
+  },
+  {
+   "id": "nrf-stale-profiles",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "NRF NfProfile (MongoDB) + k8s pod/service IPs",
+   "scope": "NRF registrations",
+   "confidence": "high",
+   "evidence": "all 11 NRF registrations point at a live pod or service",
+   "fix": null,
+   "collected_at": 1790513420.060862,
+   "max_age_s": 150,
+   "stale": []
+  },
+  {
+   "id": "sbi-dead-peer",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "NF logs ('dial tcp') + k8s pod/service IPs",
+   "scope": "CP NF logs, 10 min",
+   "confidence": "high",
+   "evidence": "no NF called a dead address in 10 min",
+   "fix": null,
+   "collected_at": 1790513420.0608807,
+   "max_age_s": 150,
+   "window_s": 600
+  },
+  {
+   "id": "kpi:pfcp_failure_rate",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "prometheus",
+   "scope": "N4/PFCP non-success msgs/s",
+   "confidence": "low",
+   "evidence": "pfcp_failure_rate=0.0 (N4/PFCP non-success msgs/s)",
+   "fix": null,
+   "collected_at": 1790513420.061484,
+   "max_age_s": 150
+  },
+  {
+   "id": "kpi:nrf_ausf_discovery_failures",
+   "ok": true,
+   "status": "ok",
+   "owner": "cp",
+   "source": "prometheus",
+   "scope": "failed NRF register/discovery responses/s",
+   "confidence": "low",
+   "evidence": "nrf_ausf_discovery_failures=0.0 (failed NRF register/discovery responses/s)",
+   "fix": null,
+   "collected_at": 1790513420.0614872,
+   "max_age_s": 150
+  }
+ ],
+ "checks": [
+  {
+   "check": "pods",
+   "args": {},
+   "output": "amf-55566dc759-7kwvc/amf state=running restarts=0\nausf-58549886d9-gcplv/ausf state=running restarts=0\nkafka-controller-0/kafka state=running restarts=0\nmetricfunc-7b8db5977d-qxgvj/metricfunc state=running restarts=0\nmongodb-0/mongodb state=running restarts=0\nmongodb-1/mongodb state=running restarts=0\nmongodb-arbiter-0/mongodb-arbiter state=running restarts=0\nnrf-5654979d9c-j95hp/nrf state=running restarts=0\nnssf-647dbcf746-fccpl/nssf state=running restarts=0\npcf-8564cd8f76-rgpdg/pcf state=running restarts=0\nsimapp-6bc99fb4d8-fhfvl/simapp state=running restarts=0\nsmf-cf5fb657b-v754h/smf state=running restarts=0\nudm-769c6ff8b6-sfg8l/udm state=running restarts=0\nudr-646d9df8d-fkl7n/udr state=running restarts=0\nupf-0/arping state=running restarts=0\nupf-0/bessd state=running restarts=13\nupf-0/pfcp-agent state=running restarts=3\nupf-0/routectl state=running restarts=7\nupf-0/web state=running restarts=0\nupf-adapter-5bd6cb5d97-8bp9p/upfadapter state=running restarts=0\nwebui-6d8896b5cb-n7clh/webui state=running restarts=0"
+  },
+  {
+   "check": "mongo_find",
+   "args": {
+    "db": "sdcore_smf",
+    "collection": "counter",
+    "filter": {}
+   },
+   "output": "1 matching document(s) in sdcore_smf.counter for {}:\n[\n {\"_id\": \"smfCount\", \"count\": 3}\n]"
+  },
+  {
+   "check": "mongo_collections",
+   "args": {},
+   "ok": true,
+   "output": "aether: ['NfProfile', 'Subscriptions', 'policyData.ues.amData', 'policyData.ues.smData', 'subscriptionData.authenticationData.authenticationStatus', 'subscriptionData.contextData.amf3gppAccess', 'subscriptionData.provisionedData.amData', 'subscriptionData.provisionedData.smData', 'subscriptionData.provisionedData.smfSelectionSubscriptionData', 'urilist', 'webconsoleData.snapshots.devGroupData', 'webconsoleData.snapshots.gnbData', 'webconsoleData.snapshots.sliceData', 'webconsoleData.snapshots.upfData']\nauthentication: ['subscriptionData.authenticationData.authenticationSubscription']\nsdcore_amf: ['amf.data.amfState', 'amfid']\nsdcore_smf: ['counter', 'fseid', 'smf.data.nodeInDB', 'smf.data.refToSeid', 'smf.data.seidSmContext', 'smf.data.smContext']"
+  },
+  {
+   "check": "previous_log",
+   "args": {
+    "pod": "upf-0",
+    "container": "bessd",
+    "crash": true
+   },
+   "ok": true,
+   "output": "no crash marker (signal / panic / fatal / abort) in the previous instance's log; last lines:\n2026-09-26T04:51:17.829080532Z E0926 04:51:17.829025 429063 module.cc:226] Mismatch in number of workers for module accessDstMACE6CA9E94B13A min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.829083722Z E0926 04:51:17.829041 429063 module.cc:226] Mismatch in number of workers for module accessMerge min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.829099856Z E0926 04:51:17.829061 429063 module.cc:226] Mismatch in number of workers for module accessQ0FastPO min required 1 max allowed 1 attached workers 0\n2026-09-26T04:51:17.829108115Z E0926 04:51:17.829077 429063 module.cc:226] Mismatch in number of workers for module accessQSplit min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.829118422Z E0926 04:51:17.829093 429063 module.cc:226] Mismatch in number of workers for module accessSrcEther min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.829148921Z E0926 04:51:17.829110 429063 module.cc:226] Mismatch in number of workers for module access_measure min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.830082560Z W0926 04:51:17.830029 429064 metadata.cc:79] Metadata attr timestamp/8 of module access_measure has no upstream module that sets the value!\n2026-09-26T04:51:17.830087600Z I0926 04:51:17.830058 429064 bessctl.cc:520] *** Resuming ***\n2026-09-26T04:51:17.830539083Z I0926 04:51:17.830487 429065 bessctl.cc:491] *** All workers have been paused ***\n2026-09-26T04:51:17.832005344Z I0926 04:51:17.831908 429067 bessctl.cc:695] Checking scheduling constraints\n2026-09-26T04:51:17.832047937Z E0926 04:51:17.832008 429067 module.cc:226] Mismatch in number of workers for module accessMerge min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.832052384Z E0926 04:51:17.832020 429067 module.cc:226] Mismatch in number of workers for module accessQ0FastPO min required 1 max allowed 1 attached workers 0\n2026-09-26T04:51:17.832057954Z E0926 04:51:17.832028 429067 module.cc:226] Mismatch in number of workers for module accessQSplit min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.832109398Z E0926 04:51:17.832038 429067 module.cc:226] Mismatch in number of workers for module accessSrcEther min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.832113451Z E0926 04:51:17.832079 429067 module.cc:226] Mismatch in number of workers for module access_measure min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.833966206Z W0926 04:51:17.833859 429068 metadata.cc:79] Metadata attr timestamp/8 of module access_measure has no upstream module that sets the value!\n2026-09-26T04:51:17.834137592Z I0926 04:51:17.834075 429068 bessctl.cc:520] *** Resuming ***\n2026-09-26T04:51:17.834898778Z I0926 04:51:17.834815 429069 bessctl.cc:491] *** All workers have been paused ***\n2026-09-26T04:51:17.836139086Z I0926 04:51:17.836059 429071 bessctl.cc:695] Checking scheduling constraints\n2026-09-26T04:51:17.837160399Z I0926 04:51:17.837097 429072 bessctl.cc:520] *** Resuming ***",
+   "captured": "live 2026-09-27 (upf-0 state behind the case's restart facts)"
+  },
+  {
+   "check": "previous_log",
+   "args": {
+    "pod": "upf-0",
+    "container": "routectl",
+    "crash": true
+   },
+   "ok": true,
+   "output": "no crash marker (signal / panic / fatal / abort) in the previous instance's log; last lines:\n2026-09-26T09:29:41.949794186Z 2026-09-26 09:29:41,949 INFO Missing ARP entries: []\n2026-09-26T09:29:41.949837623Z 2026-09-26 09:29:41,949 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:29:51.957538827Z 2026-09-26 09:29:51,957 INFO Missing ARP entries: []\n2026-09-26T09:29:51.957562854Z 2026-09-26 09:29:51,957 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:30:01.964889325Z 2026-09-26 09:30:01,964 INFO Missing ARP entries: []\n2026-09-26T09:30:01.964911447Z 2026-09-26 09:30:01,964 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:30:11.966917864Z 2026-09-26 09:30:11,966 INFO Missing ARP entries: []\n2026-09-26T09:30:11.966940788Z 2026-09-26 09:30:11,966 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:30:21.970653720Z 2026-09-26 09:30:21,970 INFO Missing ARP entries: []\n2026-09-26T09:30:21.970704759Z 2026-09-26 09:30:21,970 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:30:31.976943911Z 2026-09-26 09:30:31,976 INFO Missing ARP entries: []\n2026-09-26T09:30:31.976976108Z 2026-09-26 09:30:31,976 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:30:41.980064627Z 2026-09-26 09:30:41,979 INFO Missing ARP entries: []\n2026-09-26T09:30:41.980092744Z 2026-09-26 09:30:41,979 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:30:51.990228621Z 2026-09-26 09:30:51,990 INFO Missing ARP entries: []\n2026-09-26T09:30:51.990267885Z 2026-09-26 09:30:51,990 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:31:01.996215067Z 2026-09-26 09:31:01,996 INFO Missing ARP entries: []\n2026-09-26T09:31:01.996265936Z 2026-09-26 09:31:01,996 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:31:11.999464197Z 2026-09-26 09:31:11,999 INFO Missing ARP entries: []\n2026-09-26T09:31:11.999482367Z 2026-09-26 09:31:11,999 INFO Finished pinging missing ARP entries. Sleeping...",
+   "captured": "live 2026-09-27 (upf-0 state behind the case's restart facts)"
+  },
+  {
+   "check": "previous_log",
+   "args": {
+    "pod": "upf-0",
+    "container": "pfcp-agent",
+    "crash": true
+   },
+   "ok": true,
+   "output": "no crash marker (signal / panic / fatal / abort) in the previous instance's log; last lines:\n2026-09-26T05:01:15.280899406Z 2026-09-26T05:01:15.280Z\tWARN\tpfcpiface/parse_qer.go:84\tcould not read GBRDL. It might be because of non-GBR flow\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:01:15.280903592Z 2026-09-26T05:01:15.280Z\tINFO\tpfcpiface/session_qer.go:130\tsession QER found. QER ID: 141\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:01:15.280905781Z 2026-09-26T05:01:15.280Z\tINFO\tpfcpiface/session_qer.go:130\tsession QER found. QER ID: 141\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:01:15.283720341Z 2026-09-26T05:01:15.283Z\tINFO\tpfcpiface/session_pdr.go:28\tadd PDRs with UPF alloc IPs to Establishment response\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:01:15.283745155Z 2026-09-26T05:01:15.283Z\tINFO\tpfcpiface/session_pdr.go:29\tPDRs: [PDR(id=93, F-SEID=8128651302527700507, srcIface=1, tunnelIPv4Dst=192.168.252.3/ffffffff, tunnelTEID=43/ffffffff, ueAddress=192.168.100.22, applicationFilter=ApplicationFilter(srcIP=192.168.100.22/ffffffff, dstIP=0.0.0.0/0, proto=0/0, srcPort={0-65535}, dstPort={0-65535}), precedence=250, F-SEID IP=170524844, counterID=0, farID=93, qerIDs=[139 141], needDecap=1, allocIPFlag=false) PDR(id=94, F-SEID=8128651302527700507, srcIface=2, tunnelIPv4Dst=0.0.0.0/0, tunnelTEID=0/0, ueAddress=192.168.100.22, applicationFilter=ApplicationFilter(srcIP=0.0.0.0/0, dstIP=192.168.100.22/ffffffff, proto=0/0, srcPort={0-65535}, dstPort={0-65535}), precedence=250, F-SEID IP=170524844, counterID=0, farID=94, qerIDs=[140 141], needDecap=0, allocIPFlag=false)]\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:01:15.283766595Z 2026-09-26T05:01:15.283Z\tINFO\tpfcpiface/session_pdr.go:31\tpdrID: 93\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:01:15.283773979Z 2026-09-26T05:01:15.283Z\tINFO\tpfcpiface/session_pdr.go:33\tadding PDR with tunnel TEID: 43\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:01:15.283819976Z 2026-09-26T05:01:15.283Z\tINFO\tpfcpiface/session_pdr.go:31\tpdrID: 94\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:08:01.394987022Z 2026-09-26T05:08:01.394Z\tINFO\tpfcpiface/conn.go:233\tread timeout for connection 10.42.0.5:8805<->10.42.0.172:8805, is the SMF still alive?\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:08:01.398175234Z 2026-09-26T05:08:01.398Z\tERROR\tpfcpiface/bess.go:1175\tfarLookup method failed with resp: error:{code:2 errmsg:\"rule doesn't exist\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.398606840Z 2026-09-26T05:08:01.398Z\tERROR\tpfcpiface/bess.go:861\tpdrLookup method failed with resp: error:{code:2 errmsg:\"failed to delete a rule\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.398619856Z 2026-09-26T05:08:01.398Z\tERROR\tpfcpiface/bess.go:1175\tfarLookup method failed with resp: error:{code:2 errmsg:\"rule doesn't exist\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.398623063Z 2026-09-26T05:08:01.398Z\tERROR\tpfcpiface/bess.go:861\tpdrLookup method failed with resp: error:{code:2 errmsg:\"failed to delete a rule\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.400235896Z 2026-09-26T05:08:01.400Z\tERROR\tpfcpiface/bess.go:1175\tfarLookup method failed with resp: error:{code:2 errmsg:\"rule doesn't exist\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.400757834Z 2026-09-26T05:08:01.400Z\tERROR\tpfcpiface/bess.go:861\tpdrLookup method failed with resp: error:{code:2 errmsg:\"failed to delete a rule\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.400774415Z 2026-09-26T05:08:01.400Z\tERROR\tpfcpiface/bess.go:1175\tfarLookup method failed with resp: error:{code:2 errmsg:\"rule doesn't exist\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.400777631Z 2026-09-26T05:08:01.400Z\tERROR\tpfcpiface/bess.go:861\tpdrLookup method failed with resp: error:{code:2 errmsg:\"failed to delete a rule\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.401411184Z 2026-09-26T05:08:01.401Z\tINFO\tpfcpiface/conn.go:305\tshutdown complete for 10.42.0.172:8805\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:08:01.401425442Z 2026-09-26T05:08:01.401Z\tINFO\tpfcpiface/conn.go:178\tremoved connection to 10.42.0.172:8805\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:08:02.391467549Z 2026-09-26T05:08:02.391Z\tINFO\tpfcpiface/conn.go:139\tcreated PFCPConn from: 10.42.0.5:8805 to: 10.42.0.172:8805\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}",
+   "captured": "live 2026-09-27 (upf-0 state behind the case's restart facts)"
+  },
+  {
+   "check": "container_status",
+   "args": {
+    "pod": "upf-0"
+   },
+   "ok": false,
+   "output": "[refused] container '' is not a valid k8s name",
+   "captured": "live 2026-09-27 (upf-0 state behind the case's restart facts)"
+  },
+  {
+   "check": "events",
+   "args": {},
+   "ok": true,
+   "output": "no events",
+   "captured": "live 2026-09-27 (upf-0 state behind the case's restart facts)"
+  }
+ ],
+ "logs": [
+  {
+   "pod": "smf-cf5fb657b-v754h",
+   "container": "smf",
+   "text": "2026-09-27T12:35:20.123456789Z INFO smf/init.go:141 init smfCount 3\n2026-09-27T12:35:23.123456790Z INFO ip_allocator.go:61 dnn internet pool 192.168.100.0/24 offset from instance 3\n2026-09-27T12:35:26.123456791Z INFO producer/pdu_session.go:180 allocated UE IP 192.168.102.4 for imsi-001010100007488 dnn internet\n2026-09-27T12:35:29.123456792Z INFO producer/pdu_session.go:180 allocated UE IP 192.168.103.2 for imsi-001010100007488 dnn ims"
+  }
+ ],
+ "configmaps": {
+  "smf": [
+   "smfcfg.yaml:   dnnList:",
+   "smfcfg.yaml:     - dnn: internet",
+   "smfcfg.yaml:       ueSubnet: 192.168.100.0/24",
+   "smfcfg.yaml:     - dnn: ims",
+   "smfcfg.yaml:       ueSubnet: 192.168.101.0/24"
+  ]
+ },
+ "expect": {
+  "root": "ue-ip-pool",
+  "min_status": "probable",
+  "cause_any": [
+   [
+    "smfcount",
+    "counter",
+    "instance"
+   ]
+  ]
+ },
+ "pods": [
+  {
+   "metadata": {
+    "name": "amf-55566dc759-7kwvc"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "amf"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "ausf-58549886d9-gcplv"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "ausf"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "mongodb-0"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "mongodb"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "mongodb-1"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "mongodb"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "nrf-5654979d9c-j95hp"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "nrf"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "nssf-647dbcf746-fccpl"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "nssf"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "pcf-8564cd8f76-rgpdg"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "pcf"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "smf-cf5fb657b-v754h"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "smf"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "udm-769c6ff8b6-sfg8l"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "udm"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "udr-646d9df8d-fkl7n"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "udr"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "upf-0"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "arping"
+     },
+     {
+      "name": "bessd"
+     },
+     {
+      "name": "pfcp-agent"
+     },
+     {
+      "name": "routectl"
+     },
+     {
+      "name": "web"
+     }
+    ],
+    "volumes": [
+     {
+      "configMap": {
+       "name": "upf"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "metadata": {
+    "name": "upf-adapter-5bd6cb5d97-8bp9p"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "upfadapter"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "webui-6d8896b5cb-n7clh"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "webui"
+     }
+    ],
+    "volumes": []
+   }
+  }
+ ],
+ "now": 1790513420.0614872
+}

@@ -1,0 +1,89 @@
+# Focused Prometheus: scrapes only the TossiCore NF /metrics so the agents get real KPIs.
+# Served at prometheus-operated.monitoring:9090 (matches the agent configmap PROM_URL).
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: monitoring}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: prometheus, namespace: monitoring}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: prometheus}
+rules:
+  - apiGroups: [""]
+    resources: [pods, services, endpoints, nodes, nodes/metrics]
+    verbs: [get, list, watch]
+  - nonResourceURLs: ["/metrics"]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: prometheus}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: prometheus}
+subjects:
+  - {kind: ServiceAccount, name: prometheus, namespace: monitoring}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: prometheus-config, namespace: monitoring}
+data:
+  prometheus.yml: |
+    global: {scrape_interval: 15s, evaluation_interval: 15s}
+    scrape_configs:
+      # ALL control-plane NFs expose /metrics on :9089 (verified in-cluster)
+      - job_name: tossicore-cp
+        kubernetes_sd_configs: [{role: pod, namespaces: {names: [aether-5gc]}}]
+        relabel_configs:
+          - {source_labels: [__meta_kubernetes_pod_label_app], regex: 'amf|smf|nrf|ausf|udm|udr|pcf|nssf', action: keep}
+          - {source_labels: [__meta_kubernetes_pod_phase], regex: Running, action: keep}
+          - {source_labels: [__meta_kubernetes_pod_ip], target_label: __address__, replacement: '${1}:9089'}
+          - {source_labels: [__meta_kubernetes_pod_label_app], target_label: app}
+          - {source_labels: [__meta_kubernetes_pod_name], target_label: pod}
+      # UPF pfcpiface on :8080
+      - job_name: tossicore-upf
+        kubernetes_sd_configs: [{role: pod, namespaces: {names: [aether-5gc]}}]
+        relabel_configs:
+          - {source_labels: [__meta_kubernetes_pod_label_app], regex: 'upf', action: keep}
+          - {source_labels: [__meta_kubernetes_pod_phase], regex: Running, action: keep}
+          - {source_labels: [__meta_kubernetes_pod_ip], target_label: __address__, replacement: '${1}:8080'}
+          - {source_labels: [__meta_kubernetes_pod_label_app], target_label: app}
+      # the TossiAN agents' own metrics (LLM use, actions, gates, investigations, rollbacks, incidents, verdict)
+      - job_name: tossi-an-agents
+        static_configs:
+          - targets: ['tossicore-cp-agent.tossi-an:8000', 'tossicore-upf-agent.tossi-an:8000', 'infra-agent.tossi-an:8000',
+                      'master-agent.tossi-an:8090']
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prometheus, namespace: monitoring, labels: {app: prometheus}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: prometheus}}
+  template:
+    metadata: {labels: {app: prometheus}}
+    spec:
+      serviceAccountName: prometheus
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v2.53.0
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=3d
+          ports: [{containerPort: 9090}]
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus}
+            - {name: data, mountPath: /prometheus}
+      volumes:
+        - {name: config, configMap: {name: prometheus-config}}
+        - {name: data, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: prometheus-operated, namespace: monitoring}
+spec:
+  selector: {app: prometheus}
+  ports: [{port: 9090, targetPort: 9090}]

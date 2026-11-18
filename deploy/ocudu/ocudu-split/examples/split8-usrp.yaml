@@ -1,0 +1,18 @@
+# Split 8 with a real USRP. The DU gets the radio's network (or USB) and real-time CPUs.
+amf:
+  address: <amf N2 address>
+du:
+  cell: {band: 3, dlArfcn: 368500, bandwidthMHz: 20, scs: 15}
+  ru:
+    mode: sdr
+    sdr:
+      deviceArgs: "type=<n3xx|x3xx|b200>,addr=<radio data address>,mgmt_addr=<radio mgmt address>"
+      srate: 23.04
+      clockSource: internal
+      syncSource: internal
+  pod:
+    privileged: true
+    networks: <NetworkAttachmentDefinition that reaches the radio>   # or hostNetwork: true / usb: true
+    resources:
+      requests: {cpu: "8", memory: 8Gi}
+      limits: {cpu: "8", memory: 8Gi}   # equal requests/limits -> exclusive CPUs with the static CPU manager

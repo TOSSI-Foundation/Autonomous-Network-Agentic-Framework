@@ -1,0 +1,20 @@
+{{- if and .Values.cu.enabled (eq .Values.ranNetwork.type "multus") (not .Values.ranNetwork.multus.existing) }}
+{{- $m := .Values.ranNetwork.multus }}
+{{- $routes := list }}
+{{- range $m.routes }}
+{{- $routes = append $routes (dict "dst" . "gw" (required "ranNetwork.multus.gateway is required when routes are set" $m.gateway)) }}
+{{- end }}
+{{- $cfg := dict "cniVersion" "0.3.1" "type" $m.cni "ipam" (dict "type" "static" "addresses" (list (dict "address" (required "ranNetwork.multus.address is required" $m.address))) "routes" $routes) }}
+{{- if has $m.cni (list "macvlan" "ipvlan") }}
+{{- $_ := set $cfg "master" (required "ranNetwork.multus.master (the host interface) is required for macvlan / ipvlan" $m.master) }}
+{{- $_ := set $cfg "mode" $m.mode }}
+{{- end }}
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: {{ include "ocudu.ranNad" . }}
+  labels:
+    {{- include "ocudu.labels" . | nindent 4 }}
+spec:
+  config: {{ toJson $cfg | quote }}
+{{- end }}

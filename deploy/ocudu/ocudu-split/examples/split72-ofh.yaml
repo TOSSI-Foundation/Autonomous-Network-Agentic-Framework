@@ -1,0 +1,42 @@
+# Split 7.2 (O-RAN Open Fronthaul) with DPDK. ru_ofh / hal are passed through as written — take them from the RU
+# vendor's OCUDU config (configs/gnb_ru_*.yml in OCUDU-RAN) and fill in your fronthaul NIC (VF PCI address), MACs,
+# VLANs and timing windows.
+amf:
+  address: <amf N2 address>
+du:
+  cell: {band: 78, dlArfcn: <arfcn>, bandwidthMHz: 100, scs: 30, antennasDl: 4, antennasUl: 4, extra: {}}
+  ru:
+    mode: ofh
+    ofh:
+      t1a_max_cp_dl: 470
+      t1a_min_cp_dl: 258
+      t1a_max_cp_ul: 429
+      t1a_min_cp_ul: 285
+      t1a_max_up: 196
+      t1a_min_up: 50
+      ta4_max: 75
+      ta4_min: 0
+      is_prach_cp_enabled: true
+      compr_method_ul: bfp
+      compr_bitwidth_ul: 9
+      compr_method_dl: bfp
+      compr_bitwidth_dl: 9
+      iq_scaling: 5.5
+      cells:
+        - network_interface: <VF PCI address, e.g. 0000:00:00.0>
+          ru_mac_addr: <RU MAC>
+          du_mac_addr: <DU VF MAC>
+          vlan_tag_cp: <vlan>
+          vlan_tag_up: <vlan>
+          prach_port_id: [4, 5]
+          dl_port_id: [0, 1, 2, 3]
+          ul_port_id: [0, 1]
+  hal:
+    eal_args: "--lcores (0-1)@(<cpus>) -a <VF PCI address>"
+  pod:
+    privileged: true
+    hugepages: true
+    vfio: true
+    resources:
+      requests: {cpu: "12", memory: 8Gi, hugepages-1Gi: 4Gi}
+      limits: {cpu: "12", memory: 8Gi, hugepages-1Gi: 4Gi}

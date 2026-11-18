@@ -1,0 +1,16 @@
+# Test SIM presets offered by `tossi-core deploy` when it asks for subscribers. These keys are PUBLIC (published
+# in open-source repos): any network that uses them accepts any SIM programmed with them — for labs only.
+# Copied from the testbed reference (tossi-refs/Open-AIRAN-Testbed/automation/lib/includes.sh); edit or add presets here.
+presets:
+  tossicore:
+    label: TossiCore test SIM
+    imsi: "001010100000001"
+    key: "5122250214c33e723a5dd523fc145fc0"
+    opc: "981d464c7c52eb6e5036234984ad0bcf"
+    sqn: "000000000020"
+  oai:
+    label: OAI test SIM
+    imsi: "001010000000001"
+    key: "fec86ba6eb707ed08905757b1bb44b8f"
+    opc: "C42449363BBAD02B66D16BC975D77CC1"
+    sqn: "000000000020"

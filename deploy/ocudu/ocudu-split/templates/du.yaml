@@ -1,0 +1,183 @@
+{{- if .Values.du.enabled }}
+{{- $v := .Values }}
+{{- $du := $v.du }}
+{{- $mode := $du.ru.mode }}
+{{- $p := $v.metrics.periodMs }}
+{{- if gt (int $du.replicas) 1 }}{{ fail "du.replicas must be 0 or 1: every replica would share one DU id and cell — deploy each further DU as its own release (cu.enabled=false, du.cuF1Address, its own du.name and cell)" }}{{ end }}
+{{- $cu := $du.cuF1Address }}
+{{- if not $cu }}
+{{- if not $v.cu.enabled }}{{ fail "du.cuF1Address is required when this release has no CU (cu.enabled=false)" }}{{ end }}
+{{- $cu = include "ocudu.svcHost" (dict "name" $v.cu.name "ns" .Release.Namespace) }}
+{{- end }}
+{{- $slicing := list }}
+{{- range $v.slices }}{{ $slicing = append $slicing (pick . "sst" "sd") }}{{ end }}
+{{- $cell := dict "pci" $du.cell.pci "band" $du.cell.band "dl_arfcn" $du.cell.dlArfcn
+    "channel_bandwidth_MHz" $du.cell.bandwidthMHz "common_scs" $du.cell.scs "plmn" (include "ocudu.plmn" .) "tac" $v.tac
+    "nof_antennas_dl" $du.cell.antennasDl "nof_antennas_ul" $du.cell.antennasUl "slicing" $slicing }}
+{{- if and $v.ue.enabled (eq $mode "zmq") }}
+{{- /* what srsUE can decode: CORESET#0 / SearchSpace#0, common SS2 with fallback DCIs (which rule out the 256QAM
+     MCS table), a PRACH config it supports */}}
+{{- $cell = mustMergeOverwrite $cell (dict
+    "pdcch" (dict "common" (dict "ss0_index" 0 "coreset0_index" 12)
+                  "dedicated" (dict "ss2_type" "common" "dci_format_0_1_and_1_1" false))
+    "prach" (dict "prach_config_index" 1)
+    "pdsch" (dict "mcs_table" "qam64") "pusch" (dict "mcs_table" "qam64")) }}
+{{- end }}
+{{- $cell = mustMergeOverwrite $cell (deepCopy $du.cell.extra) }}
+{{- $cfg := dict
+  "f1ap" (dict "addrs" $cu "bind_addrs" "__POD_IP__")
+  "f1u" (dict "bind_port" $v.f1uPort "peer_port" $v.f1uPort "socket" (list (dict "bind_addr" "__POD_IP__")))
+  "cell_cfg" $cell
+  "remote_control" (dict "enabled" true "bind_addr" "0.0.0.0" "port" $v.remoteControl.port)
+  "metrics" (dict "enable_json" true "enable_log" true "layers" $du.metricsLayers
+    "periodicity" (dict "du_report_period" $p "app_usage_report_period" $p))
+  "log" (merge (dict "filename" "stdout" "all_level" $du.logLevel) ($du.logLayers | default dict)) }}
+{{- if eq $mode "zmq" }}
+{{- $z := $du.ru.zmq }}
+{{- $ue := default (include "ocudu.svcHost" (dict "name" (printf "%s-zmq" $v.ue.name) "ns" .Release.Namespace)) $z.ueHost }}
+{{- if and (not $z.ueHost) (not $v.ue.enabled) }}{{ fail "du.ru.mode=zmq needs ue.enabled=true or du.ru.zmq.ueHost" }}{{ end }}
+{{- $_ := set $cfg "ru_sdr" (dict "device_driver" "zmq" "srate" $z.srate "tx_gain" $z.txGain "rx_gain" $z.rxGain
+    "device_args" (printf "tx_port=tcp://*:2000,rx_port=tcp://%s:2001,base_srate=%ve6" $ue $z.srate)) }}
+{{- else if eq $mode "sdr" }}
+{{- $s := $du.ru.sdr }}
+{{- $_ := set $cfg "ru_sdr" (mustMergeOverwrite (dict "device_driver" $s.deviceDriver
+    "device_args" (required "du.ru.sdr.deviceArgs (how to reach the radio) is required for du.ru.mode=sdr" $s.deviceArgs)
+    "srate" $s.srate "tx_gain" $s.txGain "rx_gain" $s.rxGain "clock" $s.clockSource "sync" $s.syncSource) (deepCopy $s.extra)) }}
+{{- else if eq $mode "ofh" }}
+{{- if not $du.ru.ofh }}{{ fail "du.ru.ofh (the ru_ofh section: cells, network_interface, MACs, VLANs, timing) is required for du.ru.mode=ofh" }}{{ end }}
+{{- $_ := set $cfg "ru_ofh" (deepCopy $du.ru.ofh) }}
+{{- else }}
+{{- fail (printf "du.ru.mode must be zmq, sdr or ofh, not %q" $mode) }}
+{{- end }}
+{{- with $du.hal }}{{ $_ := set $cfg "hal" (deepCopy .) }}{{ end }}
+{{- with $du.expertExecution }}{{ $_ := set $cfg "expert_execution" (deepCopy .) }}{{ end }}
+{{- $cfg = mustMergeOverwrite $cfg (deepCopy $du.extraConfig) }}
+{{- $pod := $du.pod }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $du.name }}-config
+  labels:
+    {{- include "ocudu.labels" . | nindent 4 }}
+data:
+  du.yml: |
+    {{- toYaml $cfg | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $du.name }}
+  labels:
+    app: {{ $du.name }}
+    app.kubernetes.io/component: du    # every DU of the site: the DU agent supervises them all, the CU counts them
+    {{- include "ocudu.labels" . | nindent 4 }}
+  {{- if and $v.ue.enabled (eq $mode "zmq") }}
+  annotations:
+    {{ $.Values.labelDomain | default "agents.tossi.org" }}/radio-peers: {{ $v.ue.name }}   # its ZeroMQ radio: restarted together with the DU (lock-step stream)
+  {{- end }}
+spec:
+  replicas: {{ $du.replicas }}
+  strategy: {type: Recreate}           # never two DUs on one radio / one set of cells
+  selector:
+    matchLabels: {app: {{ $du.name }}}
+  template:
+    metadata:
+      labels:
+        app: {{ $du.name }}
+        {{- include "ocudu.labels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ toYaml $cfg | sha256sum }}
+        {{- with $pod.networks }}
+        k8s.v1.cni.cncf.io/networks: {{ . | quote }}
+        {{- end }}
+    spec:
+      {{- if $pod.hostNetwork }}
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- end }}
+      {{- with $pod.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $pod.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: du
+          image: {{ $v.image.repository }}:{{ $v.image.tag }}
+          imagePullPolicy: {{ $v.image.pullPolicy }}
+          command:
+            {{- include "ocudu.start" (dict "file" "du.yml" "binary" "odu") | nindent 12 }}
+          env:
+            {{- include "ocudu.podIPEnv" . | nindent 12 }}
+            - name: OCUDU_INJECT_ENABLE        # TOSSI dev's MAC-PHY latency injector (on unless set to 0)
+              value: {{ ternary "1" "0" $du.latencyInjection | quote }}
+          ports:
+            - {name: f1u, containerPort: {{ $v.f1uPort }}, protocol: UDP}
+            - {name: remote-control, containerPort: {{ $v.remoteControl.port }}, protocol: TCP}
+            {{- if eq $mode "zmq" }}
+            - {name: zmq-tx, containerPort: 2000, protocol: TCP}
+            {{- end }}
+          securityContext:
+            {{- if $pod.privileged }}
+            privileged: true
+            {{- else }}
+            capabilities: {add: [SYS_NICE, IPC_LOCK, NET_ADMIN]}
+            {{- end }}
+          resources: {{- toYaml $pod.resources | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/ocudu}
+            {{- if $pod.hugepages }}
+            - {name: hugepages, mountPath: /dev/hugepages}
+            {{- end }}
+            {{- if $pod.vfio }}
+            - {name: vfio, mountPath: /dev/vfio}
+            {{- end }}
+            {{- if $pod.usb }}
+            - {name: usb, mountPath: /dev/bus/usb}
+            {{- end }}
+            {{- if $pod.uhdImages }}
+            - {name: uhd-images, mountPath: /usr/share/uhd/images, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap: {name: {{ $du.name }}-config}
+        {{- if $pod.hugepages }}
+        - {name: hugepages, emptyDir: {medium: HugePages}}
+        {{- end }}
+        {{- if $pod.vfio }}
+        - {name: vfio, hostPath: {path: /dev/vfio}}
+        {{- end }}
+        {{- if $pod.usb }}
+        - {name: usb, hostPath: {path: /dev/bus/usb}}
+        {{- end }}
+        {{- if $pod.uhdImages }}
+        - {name: uhd-images, hostPath: {path: {{ $pod.uhdImages }}}}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $du.name }}
+  labels:
+    {{- include "ocudu.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {app: {{ $du.name }}}
+  ports:
+    - {name: remote-control, port: {{ $v.remoteControl.port }}, protocol: TCP}
+{{- if eq $mode "zmq" }}
+---
+# ZeroMQ resolves the peer's name once: a ClusterIP (stable virtual IP) lets either end restart in any order
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $du.name }}-zmq
+  labels:
+    {{- include "ocudu.labels" . | nindent 4 }}
+spec:
+  selector: {app: {{ $du.name }}}
+  ports:
+    - {name: zmq-tx, port: 2000, protocol: TCP}
+{{- end }}
+{{- end }}

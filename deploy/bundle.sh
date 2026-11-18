@@ -1,0 +1,49 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+#
+# The TossiAN part of a TossiCore release bundle, written into the release folder's bundle/ (what ./tossi install reads):
+#   tossi-deploy-agent.tar.gz           the deploy agent (its version and checksum written into release.yaml)
+#   tossi-an-agents-<version>.tar       the agents' image
+#   registry-center / orchestration-center images, when their sources are given (the A2A-T spine)
+# Every image is named and tagged exactly as the release's release.yaml pins it (TossiAN_agents, registry_center,
+# orchestration_center).
+#
+#   deploy/bundle.sh <release folder>
+#   REGISTRY_CENTER_SRC=... ORCHESTRATION_CENTER_SRC=... deploy/bundle.sh ../tossi-deploy
+set -eu
+here=$(cd "$(dirname "$0")/.." && pwd)
+rel=${1:?usage: deploy/bundle.sh <release folder>}
+out=$rel/bundle
+mkdir -p "$out"
+
+pinned() {	# the image release.yaml pins under this key
+	img=$(sed -n "s|^ *$1: *\([^ #]*\).*|\1|p" "$rel/release.yaml" | head -1)
+	[ -n "$img" ] || { echo "release.yaml pins no $1 image" >&2; exit 1; }
+	echo "$img"
+}
+
+save() {	# image, source folder, Dockerfile
+	file=$out/$(basename "${1%%:*}")-${1##*:}.tar
+	docker build -q -t "$1" -f "$3" "$2"
+	docker save -o "$file" "$1"
+	echo "$1 -> $file"
+}
+
+tar czf "$out/tossi-deploy-agent.tar.gz" -C "$here/src" --exclude=__pycache__ deploy_agent
+echo "deploy agent -> $out/tossi-deploy-agent.tar.gz"
+# pinned in release.yaml (version = the agents' tag, its checksum): ./tossi install takes only this tarball
+agents=$(pinned TossiAN_agents)
+if [ -f "$rel/tools/deploy_agent_source.py" ]; then
+	python3 "$rel/tools/deploy_agent_source.py" pin "$rel/release.yaml" "${agents##*:}" "$out/tossi-deploy-agent.tar.gz"
+else
+	echo "$rel has no tools/deploy_agent_source.py (a release from before the pin): deploy agent not pinned"
+fi
+
+save "$(pinned TossiAN_agents)" "$here" "$here/deploy/Dockerfile"
+
+for spine in registry_center:${REGISTRY_CENTER_SRC:-} orchestration_center:${ORCHESTRATION_CENTER_SRC:-}; do
+	key=${spine%%:*} src=${spine#*:}
+	if [ -n "$src" ]; then save "$(pinned "$key")" "$src" "$src/Dockerfile"
+	else echo "$key: no source given (REGISTRY_CENTER_SRC / ORCHESTRATION_CENTER_SRC), skipped"; fi
+done

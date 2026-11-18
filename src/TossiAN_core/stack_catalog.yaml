@@ -1,0 +1,75 @@
+# Which agent roles care for each stack, and the access each role gets on the stack's cluster (design §16.5).
+# Data, not code: TOSSIAN_STACK_CATALOG points at a replacement file. A discovered stack with no entry here is shown
+# "discovered, not yet supported" in the Servers tab — never half-watched.
+#
+# executors: the agents allowed to change that stack ("{infra}" = the infra agent of the stack's server).
+# env: what each role's instance is told about its stack ({namespace} = the stack's first namespace on that server,
+#      {namespaces} = all of them, {infra} = that server's infra agent). {core} = the core's stack id (names.CORE).
+stacks:
+  "{core}":
+    roles: ["{core}-cp-agent", "{core}-upf-agent"]
+    executors: ["{infra}"]
+    env: {TOSSICORE_NS: "{namespace}"}
+  # SD-Core (Aether, OMEC), deployed some other way: the same agents as TossiCore (TossiCore is SD-Core based)
+  sdcore:
+    roles: ["{core}-cp-agent", "{core}-upf-agent"]
+    executors: ["{infra}"]
+    env: {TOSSICORE_NS: "{namespace}"}
+  ocudu:
+    roles: [cu-agent, du-agent]
+    executors: ["{infra}", cu-agent, du-agent]
+    env: {TOSSICORE_NS: "{namespace}", TOSSIAN_NAMESPACES: "{namespaces}"}
+  # TossiRAN (OCUDU based): the same CU and DU agents
+  tossiran:
+    roles: [cu-agent, du-agent]
+    executors: ["{infra}", cu-agent, du-agent]
+    env: {TOSSICORE_NS: "{namespace}", TOSSIAN_NAMESPACES: "{namespaces}"}
+
+# The rules each role's ServiceAccount (namespace <tag>-access on the target cluster) gets: `namespaced` on each of the
+# stack's namespaces, `cluster` cluster-wide. Same as the agents had in the cluster they ran in, plus
+# pods/portforward (an agent outside the cluster reaches a pod's port through the API, never by its pod address).
+access:
+  "{core}-cp-agent":
+    namespaced:
+      - {apiGroups: [""], resources: [pods, services, endpoints, events, configmaps, serviceaccounts, persistentvolumeclaims], verbs: [get, list, watch]}
+      - {apiGroups: [""], resources: [pods/log], verbs: [get, list]}
+      - {apiGroups: [""], resources: [pods/portforward], verbs: [create, get]}
+      - {apiGroups: [apps], resources: [deployments, statefulsets, replicasets, daemonsets], verbs: [get, list, watch]}
+    cluster:
+      - {apiGroups: [""], resources: [nodes], verbs: [get, list, watch]}
+  "{core}-upf-agent":
+    namespaced:
+      - {apiGroups: [""], resources: [pods, services, endpoints, events, configmaps, serviceaccounts, persistentvolumeclaims], verbs: [get, list, watch]}
+      - {apiGroups: [""], resources: [pods/log], verbs: [get, list]}
+      - {apiGroups: [""], resources: [pods/exec], verbs: [create, get]}          # bessctl in every UPF instance
+      - {apiGroups: [""], resources: [pods/portforward], verbs: [create, get]}
+      - {apiGroups: [apps], resources: [deployments, statefulsets, replicasets, daemonsets], verbs: [get, list, watch]}
+    cluster:
+      - {apiGroups: [""], resources: [nodes], verbs: [get, list, watch]}
+  cu-agent: &ran
+    namespaced:
+      - {apiGroups: [""], resources: [pods, pods/log, events, services, endpoints, configmaps], verbs: [get, list, watch]}
+      - {apiGroups: [""], resources: [pods], verbs: [delete]}                       # restart-nf
+      - {apiGroups: [""], resources: [pods/exec], verbs: [create]}                  # kernel truth: /proc/net/sctp, udp
+      - {apiGroups: [""], resources: [pods/portforward], verbs: [create, get]}      # the NF's remote control (metrics)
+      - {apiGroups: [""], resources: [configmaps], verbs: [patch]}                  # patch-config
+      - {apiGroups: [apps], resources: [deployments, statefulsets, replicasets], verbs: [get, list, watch]}
+      - {apiGroups: [apps], resources: [deployments, statefulsets], verbs: [patch]} # rollout-restart
+      - {apiGroups: [""], resources: [configmaps, services], verbs: [create, delete, patch]}   # scale-du clones
+      - {apiGroups: [apps], resources: [deployments], verbs: [create, delete]}
+    cluster:
+      - {apiGroups: [""], resources: [nodes], verbs: [get, list, watch]}
+      - {apiGroups: [""], resources: [nodes/proxy], verbs: [get]}                   # kubelet configz (read-only)
+  du-agent: *ran
+  infra-agent:
+    namespaced:
+      - {apiGroups: [""], resources: [configmaps], verbs: [get, list, watch, create, update, patch]}
+      - {apiGroups: [""], resources: [pods/exec, pods/portforward], verbs: [create, get]}
+      - {apiGroups: [""], resources: [pods, services, endpoints, events, serviceaccounts, persistentvolumeclaims], verbs: [get, list, watch, delete]}
+      - {apiGroups: [""], resources: [pods/log], verbs: [get, list]}
+      - {apiGroups: [""], resources: [secrets], verbs: [get, list]}
+      - {apiGroups: [apps], resources: [deployments, statefulsets, replicasets, daemonsets], verbs: [get, list, watch, update, patch]}
+    cluster:
+      - {apiGroups: [""], resources: [nodes, nodes/status], verbs: [get, list, watch]}
+      - {apiGroups: [""], resources: [nodes/proxy], verbs: [get]}
+      - {apiGroups: [""], resources: [pods, pods/log, events], verbs: [get, list, watch]}

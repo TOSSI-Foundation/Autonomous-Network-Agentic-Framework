@@ -1,0 +1,28 @@
+[INVESTIGATE] sdcore-upf-agent falsification (primary): survived -> proven | ['check:1: rule srcIface=Access tunnelIP4Dst=192.168.252.3 teid=0x3c -> gate0 (pdr 121)']
+gtppsc-off-uplink-pdr-miss             primary  yes   proven       NO     FAIL   4    195    1
+    -> root=bess-uplink:192.168.100.37 cause='No PDR rule matching packets from UE 192.168.100.37 on the access interface is installed in BESS pdrLookup, so packets arrive at pdrLookupFail.' | H1 supported by ['check:1', 'check:5']; every alternative contradicted
+[INVESTIGATE] sdcore-cp-agent mongo-primary round 1: probable (H1 The webui pod is crashing repeatedly due to a failure to connect to MongoDB, likely becaus) | alternatives not ruled out: ['H2']
+[INVESTIGATE] sdcore-cp-agent mongo-primary round 2: probable (H1 The MongoDB replica set has no PRIMARY, and the webui pod repeatedly crashes during startu) | alternatives not ruled out: ['H2']
+[INVESTIGATE] sdcore-cp-agent mongo-primary round 3: probable (H1 The MongoDB replica set has no PRIMARY, and the webui pod repeatedly crashes during startu) | alternatives not ruled out: ['H2']
+[INVESTIGATE] sdcore-cp-agent mongo-primary FINISHED PROBABLE in 59.2s: The MongoDB replica set has no PRIMARY, and the webui pod repeatedly crashes during startup because it cannot establish a connection to a writable MongoDB primary, which it requires for initialization. | alternatives not ruled out: ['H2']; stopped: the ledger did not change in 3 rounds (the checks add nothing new)
+mongo-no-primary                       primary  yes   probable     yes    OK     3     59    2
+negative-amf-retry-recovers            primary  yes   probable     yes    OK     3    359    1
+negative-drops-for-released-session    primary  yes   undetermined yes    OK     5    133    2
+nrf-stale-ausf-old-plmn                primary  yes   undetermined NO     FAIL   8    490    1
+    -> root=ue:001010100007488 cause='' | no hypothesis has verified support without a verified contradiction; the LLM has no further check that could separate the hypotheses
+real-subscriber-not-provisioned        primary  yes   probable     yes    FAIL   3    198    0
+    -> root=subscriber:001010100007489 cause='the database the UDR reads (authentication) holds no authenticationSubscription record for imsi-001010100007489, while it holds them for registered su' | alternatives not ruled out: ['H4']; the LLM has no further check that could separate the hypotheses
+route-to-gnb-via-eth0                  primary  yes   probable     NO     FAIL   3     60    0
+    -> root=upf-route-to-gnb cause="The pod's kernel route table lacks a route for 192.168.1.119 on the access interface, so routectl cannot learn it to program into BESS accessRoutes." | alternatives not ruled out: ['H1']; the LLM has no further check that could separate the hypotheses
+smf-counter-ip-outside-pool            primary  yes   undetermined NO     FAIL   4    101    2
+    -> root=ue-ip-pool cause='' | no hypothesis has verified support without a verified contradiction; stopped: the ledger did not change in 3 rounds (the checks add nothing new)
+smf-stale-upf-pod-ip                   primary  yes   probable     NO     FAIL   4    125    0
+    -> root=n4-association-stable cause="The SMF's N4 connection to the UPF is timing out due to the SMF being unreachable or unresponsive, causing the UPF to repeatedly drop and re-establish" | support is thin (['check:1']; needs >= 2 incl. an executed check); stopped: the ledger did not change in 3 rounds (the checks add nothing new)
+upf-no-net-admin                       primary  yes   probable     NO     FAIL   3     64    2
+    -> root=bess-pipeline cause='The routectl repeatedly fails to build or apply the BESS pipeline, causing bessd to start with an empty pipeline, which prevents pfcp-agent from estab' | support is thin (['bess-pipeline', 'routectl-connected']; needs >= 2 incl. an executed check); stopped: the ledger did not change in 3 rounds (the che
+  "errors": 0,
+  "accuracy": 0.3,
+  "root_accuracy": 1.0,
+  "cause_accuracy": 0.25,
+  "proven_rate": 0.125,
+  "false_proof_rate": 0.0,

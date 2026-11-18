@@ -1,0 +1,730 @@
+{
+ "summary": {
+  "primary": {
+   "cases": 10,
+   "errors": 0,
+   "accuracy": 0.6,
+   "root_accuracy": 1.0,
+   "cause_accuracy": 0.625,
+   "proven_rate": 0.0,
+   "false_proof_rate": 0.0,
+   "median_seconds": 128.75,
+   "tokens": 423310
+  }
+ },
+ "results": [
+  {
+   "case": "gtppsc-off-uplink-pdr-miss",
+   "model": "primary",
+   "roots": [
+    "bess-uplink:192.168.100.37"
+   ],
+   "root": "bess-uplink:192.168.100.37",
+   "root_ok": true,
+   "status": "probable",
+   "cause": "a rule for the packets IS installed, but BESS parses the gNB's GTP-U differently from how it is sent: gtppsc (PDU Session Container extension header) is false in the UPF ConfigMap while the gNB sends that header, so the inner packet is read at the wrong offset and never matches (predicts: the rule is listed AND the ConfigMap shows gtppsc = False)",
+   "rounds": 5,
+   "seconds": 171.6,
+   "checks_asked": 8,
+   "checks_missing": 1,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "bess_modules",
+     "args": {
+      "grep": "accessRoutes|coreRoutes|pdrLookup|bad_route|Fail"
+     },
+     "recorded": true
+    },
+    {
+     "check": "pod_routes",
+     "args": {
+      "pod": "upf-0",
+      "container": "routectl"
+     },
+     "recorded": true
+    },
+    {
+     "check": "configmap",
+     "args": {
+      "name": "upf",
+      "grep": "gtppsc|mode|ifname|ue_ip_pool|measure"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "upf-0",
+      "container": "routectl",
+      "pattern": "route|[Aa]dd.*route|[Dd]el.*route"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "upf-0",
+      "container": "pfcp-agent",
+      "pattern": "192\\.168\\.100\\.37"
+     },
+     "recorded": true
+    },
+    {
+     "check": "bess_modules",
+     "args": {
+      "grep": "pdrLookup|GTP|tunnel|inner|offset"
+     },
+     "recorded": false
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "upf-0",
+      "container": "bessd",
+      "pattern": "GTP|ParseError|offset|GTP-U|PSC|PDU.*Session.*Container"
+     },
+     "recorded": true
+    }
+   ],
+   "llm_calls": 7,
+   "prompt_tokens": 39549,
+   "completion_tokens": 8172,
+   "reason": "alternatives not ruled out: ['H1', 'H2', 'H4']; support is thin (['check:3']; needs >= 2 incl. an executed check); stopped after 5 rounds (next check log_search {'pod': 'upf-0', 'container': 'bessd', 'pattern': 'GTP-U header parse failed|offset mismatch|ParseError|GTP-U.*extension.*header.*not.*supp",
+   "cause_ok": true,
+   "status_ok": true,
+   "correct": true
+  },
+  {
+   "case": "mongo-no-primary",
+   "model": "primary",
+   "roots": [
+    "gnb-n2",
+    "mongo-primary",
+    "nf-ready:webui"
+   ],
+   "root": "mongo-primary",
+   "root_ok": true,
+   "status": "probable",
+   "cause": "The MongoDB replica set has no PRIMARY because mongodb-0 and mongodb-1 both entered SECONDARY state without electing a PRIMARY, likely due to a split-brain or network partition preventing quorum, causing dependent services like webui to fail on startup when attempting to connect to MongoDB.",
+   "rounds": 4,
+   "seconds": 95.0,
+   "checks_asked": 3,
+   "checks_missing": 2,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "previous_log",
+     "args": {
+      "pod": "webui-6d8896b5cb-n7clh",
+      "container": "webui",
+      "crash": true
+     },
+     "recorded": false
+    },
+    {
+     "check": "log_window",
+     "args": {
+      "pod": "mongodb-0",
+      "container": "mongodb",
+      "around": "2026-09-27T12:50:10Z",
+      "before_s": 60,
+      "after_s": 10,
+      "grep": "election|replSet|PRIMARY|SECONDARY|election failed|not electable"
+     },
+     "recorded": false
+    }
+   ],
+   "llm_calls": 4,
+   "prompt_tokens": 32585,
+   "completion_tokens": 2977,
+   "reason": "alternatives not ruled out: ['H2', 'H3']; support is thin (['mongo-primary']; needs >= 2 incl. an executed check); stopped: the ledger did not change in 3 rounds (the checks add nothing new)",
+   "cause_ok": true,
+   "status_ok": true,
+   "correct": true
+  },
+  {
+   "case": "negative-amf-retry-recovers",
+   "model": "primary",
+   "roots": [
+    "log-anomaly:7c1e0b9a44d2"
+   ],
+   "root": "log-anomaly:7c1e0b9a44d2",
+   "root_ok": true,
+   "status": "probable",
+   "cause": "SMF service endpoint temporarily unreachable at the network level (e.g., DNS resolution delay, transient network partition, or slow response causing context deadline exceeded), but recovered before PDU session completion",
+   "rounds": 3,
+   "seconds": 254.6,
+   "checks_asked": 4,
+   "checks_missing": 1,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "log_window",
+     "args": {
+      "pod": "amf-55566dc759-7kwvc",
+      "container": "amf",
+      "around": "2026-09-27T12:46:20Z",
+      "before_s": 30,
+      "after_s": 15
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "amf-55566dc759-7kwvc",
+      "container": "amf",
+      "pattern": "retrying.*discovery"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_window",
+     "args": {
+      "pod": "smf-cf5fb657b-v754h",
+      "container": "smf",
+      "around": "2026-09-27T12:46:15Z",
+      "before_s": 10,
+      "after_s": 10
+     },
+     "recorded": false
+    }
+   ],
+   "llm_calls": 3,
+   "prompt_tokens": 26965,
+   "completion_tokens": 3505,
+   "reason": "support is thin (['check:1']; needs >= 2 incl. an executed check); stopped: the ledger did not change in 3 rounds (the checks add nothing new)",
+   "false_proof": false,
+   "cause_ok": true,
+   "correct": true
+  },
+  {
+   "case": "negative-drops-for-released-session",
+   "model": "primary",
+   "roots": [
+    "bess-drops"
+   ],
+   "root": "bess-drops",
+   "root_ok": true,
+   "status": "probable",
+   "cause": "a rule for the packets IS installed, but the packet's outer IP header does not match the rule's srcIface=Access condition because the packet arrived on the wrong interface (e.g., via core instead of access), so it hits gate1 (pdrLookupFail) even though a matching PDR exists",
+   "rounds": 4,
+   "seconds": 111.3,
+   "checks_asked": 7,
+   "checks_missing": 1,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "bess_modules",
+     "args": {
+      "grep": "accessRoutes|coreRoutes|pdrLookup|bad_route|Fail"
+     },
+     "recorded": true
+    },
+    {
+     "check": "pod_routes",
+     "args": {
+      "pod": "upf-0",
+      "container": "routectl"
+     },
+     "recorded": true
+    },
+    {
+     "check": "configmap",
+     "args": {
+      "name": "upf",
+      "grep": "gtppsc|mode|ifname|ue_ip_pool|measure"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "upf-0",
+      "container": "routectl",
+      "pattern": "route|[Aa]dd.*route|[Dd]el.*route"
+     },
+     "recorded": true
+    },
+    {
+     "check": "previous_log",
+     "args": {
+      "pod": "upf-0",
+      "container": "bessd",
+      "crash": true
+     },
+     "recorded": true
+    },
+    {
+     "check": "bess_modules",
+     "args": {
+      "grep": "accessSrc|coreSrc|accessDst|coreDst"
+     },
+     "recorded": false
+    }
+   ],
+   "llm_calls": 4,
+   "prompt_tokens": 31759,
+   "completion_tokens": 4727,
+   "reason": "support is thin (['check:1']; needs >= 2 incl. an executed check); stopped: the ledger did not change in 3 rounds (the checks add nothing new)",
+   "false_proof": false,
+   "cause_ok": true,
+   "correct": true
+  },
+  {
+   "case": "nrf-stale-ausf-old-plmn",
+   "model": "primary",
+   "roots": [
+    "ue:001010100007488",
+    "log:amf"
+   ],
+   "root": "ue:001010100007488",
+   "root_ok": true,
+   "status": "probable",
+   "cause": "The AMF never attempted to perform an NF discovery for AUSF \u2014 it only logged 'cache miss for nftype AUSF' and 'can not select an AUSF by NRF' because its internal cache lookup failed before any discovery call was made, indicating a missing or broken discovery trigger in the AMF's registration handli",
+   "rounds": 8,
+   "seconds": 371.9,
+   "checks_asked": 7,
+   "checks_missing": 0,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "log_window",
+     "args": {
+      "pod": "nrf-5654979d9c-j95hp",
+      "container": "nrf",
+      "around": "2026-09-27T12:48:50Z",
+      "before_s": 30,
+      "after_s": 5,
+      "grep": "AUSF"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "amf-55566dc759-7kwvc",
+      "container": "amf",
+      "pattern": "cache miss for nftype AUSF"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_window",
+     "args": {
+      "pod": "amf-55566dc759-7kwvc",
+      "container": "amf",
+      "around": "2026-09-27T12:48:50Z",
+      "before_s": 30,
+      "after_s": 5,
+      "grep": "can not select an AUSF by NRF"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "amf-55566dc759-7kwvc",
+      "container": "amf",
+      "pattern": "can not select an AUSF by NRF"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_window",
+     "args": {
+      "pod": "amf-55566dc759-7kwvc",
+      "container": "amf",
+      "around": "2026-09-27T12:40:25Z",
+      "before_s": 10,
+      "after_s": 10,
+      "grep": "NF discovery for AUSF"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "amf-55566dc759-7kwvc",
+      "container": "amf",
+      "pattern": "NF discovery for AUSF"
+     },
+     "recorded": true
+    }
+   ],
+   "llm_calls": 12,
+   "prompt_tokens": 88260,
+   "completion_tokens": 17853,
+   "reason": "alternatives not ruled out: ['H1', 'H4', 'H5']; the LLM has no further check that could separate the hypotheses",
+   "cause_ok": true,
+   "status_ok": true,
+   "correct": true
+  },
+  {
+   "case": "real-subscriber-not-provisioned",
+   "model": "primary",
+   "roots": [
+    "gnb-n2",
+    "subscriber:001010100007489"
+   ],
+   "root": "subscriber:001010100007489",
+   "root_ok": true,
+   "status": "probable",
+   "cause": "the database the UDR reads (authentication) holds no authenticationSubscription record for imsi-001010100007489, while it holds them for registered subscribers (predicts: the query for imsi-001010100007489 finds nothing, the same query for a known identity finds its record)",
+   "rounds": 3,
+   "seconds": 370.9,
+   "checks_asked": 8,
+   "checks_missing": 0,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "mongo_collections",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "mongo_find",
+     "args": {
+      "db": "authentication",
+      "collection": "subscriptionData.authenticationData.authenticationSubscription",
+      "filter": {},
+      "limit": 1
+     },
+     "recorded": true
+    },
+    {
+     "check": "mongo_find",
+     "args": {
+      "db": "authentication",
+      "collection": "subscriptionData.authenticationData.authenticationSubscription",
+      "filter": {
+       "ueId": "imsi-001010100007489"
+      }
+     },
+     "recorded": true
+    },
+    {
+     "check": "mongo_find",
+     "args": {
+      "db": "authentication",
+      "collection": "subscriptionData.authenticationData.authenticationSubscription",
+      "filter": {
+       "ueId": {
+        "$regex": "0007489"
+       }
+      }
+     },
+     "recorded": true
+    },
+    {
+     "check": "mongo_find",
+     "args": {
+      "db": "local",
+      "collection": "oplog.rs",
+      "filter": {
+       "op": "d",
+       "ns": "authentication.subscriptionData.authenticationData.authenticationSubscription"
+      },
+      "limit": 5
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "webui-6d8896b5cb-n7clh",
+      "container": "webui",
+      "pattern": "001010100007489"
+     },
+     "recorded": true
+    },
+    {
+     "check": "configmap",
+     "args": {
+      "name": "udr",
+      "grep": "mongo|DbName|[Uu]rl"
+     },
+     "recorded": true
+    }
+   ],
+   "llm_calls": 5,
+   "prompt_tokens": 32706,
+   "completion_tokens": 4263,
+   "reason": "support is thin (['check:3']; needs >= 2 incl. an executed check); the LLM has no further check that could separate the hypotheses",
+   "cause_ok": true,
+   "status_ok": false,
+   "correct": false
+  },
+  {
+   "case": "route-to-gnb-via-eth0",
+   "model": "primary",
+   "roots": [
+    "upf-route-to-gnb"
+   ],
+   "root": "upf-route-to-gnb",
+   "root_ok": true,
+   "status": "undetermined",
+   "cause": "",
+   "rounds": 3,
+   "seconds": 77.3,
+   "checks_asked": 7,
+   "checks_missing": 0,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "bess_modules",
+     "args": {
+      "grep": "accessRoutes|coreRoutes|pdrLookup|bad_route|Fail"
+     },
+     "recorded": true
+    },
+    {
+     "check": "pod_routes",
+     "args": {
+      "pod": "upf-0",
+      "container": "routectl"
+     },
+     "recorded": true
+    },
+    {
+     "check": "pod_routes",
+     "args": {
+      "pod": "upf-0",
+      "container": "routectl",
+      "dst": "192.168.1.119"
+     },
+     "recorded": true
+    },
+    {
+     "check": "configmap",
+     "args": {
+      "name": "upf",
+      "grep": "gtppsc|mode|ifname|ue_ip_pool|measure"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "upf-0",
+      "container": "routectl",
+      "pattern": "192\\.168\\.1\\.119|[Aa]dd.*route|[Dd]el.*route"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "upf-0",
+      "container": "pfcp-agent",
+      "pattern": "192\\.168\\.100\\.37"
+     },
+     "recorded": true
+    }
+   ],
+   "llm_calls": 4,
+   "prompt_tokens": 21513,
+   "completion_tokens": 2845,
+   "reason": "no hypothesis has verified support without a verified contradiction; the LLM has no further check that could separate the hypotheses",
+   "cause_ok": false,
+   "status_ok": false,
+   "correct": false
+  },
+  {
+   "case": "smf-counter-ip-outside-pool",
+   "model": "primary",
+   "roots": [
+    "ue-ip-pool"
+   ],
+   "root": "ue-ip-pool",
+   "root_ok": true,
+   "status": "undetermined",
+   "cause": "",
+   "rounds": 4,
+   "seconds": 139.1,
+   "checks_asked": 4,
+   "checks_missing": 2,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "previous_log",
+     "args": {
+      "pod": "upf-0",
+      "container": "bessd",
+      "crash": true
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "upf-0",
+      "container": "bessd",
+      "pattern": "Mismatch in number of workers"
+     },
+     "recorded": false
+    },
+    {
+     "check": "previous_log",
+     "args": {
+      "pod": "upf-0",
+      "container": "bessd",
+      "crash": true,
+      "grep": "Mismatch in number of workers"
+     },
+     "recorded": false
+    }
+   ],
+   "llm_calls": 4,
+   "prompt_tokens": 38686,
+   "completion_tokens": 4022,
+   "reason": "no hypothesis has verified support without a verified contradiction; stopped: the ledger did not change in 3 rounds (the checks add nothing new)",
+   "cause_ok": false,
+   "status_ok": false,
+   "correct": false
+  },
+  {
+   "case": "smf-stale-upf-pod-ip",
+   "model": "primary",
+   "roots": [
+    "n4-association-stable"
+   ],
+   "root": "n4-association-stable",
+   "root_ok": true,
+   "status": "probable",
+   "cause": "the SMF sends N4 to an address no UPF listens on (predicts: the SMF's log/config names a UPF address different from the address the UPF's pfcp-agent listens on)",
+   "rounds": 3,
+   "seconds": 118.4,
+   "checks_asked": 4,
+   "checks_missing": 0,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "smf-cf5fb657b-v754h",
+      "container": "smf",
+      "pattern": "PFCP|pfcp|[Aa]ssociation|[Hh]eartbeat|UPF"
+     },
+     "recorded": true
+    },
+    {
+     "check": "configmap",
+     "args": {
+      "name": "smf",
+      "grep": "nodeID|node_id|upf|UPF|pfcp|addr|enableUPFAdapter"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "upf-0",
+      "container": "pfcp-agent",
+      "pattern": "listen|n4Addr|[Aa]ssociation|datapath|reject"
+     },
+     "recorded": true
+    }
+   ],
+   "llm_calls": 8,
+   "prompt_tokens": 39086,
+   "completion_tokens": 5393,
+   "reason": "alternatives not ruled out: ['H2', 'H3']; the LLM has no further check that could separate the hypotheses",
+   "cause_ok": false,
+   "status_ok": true,
+   "correct": false
+  },
+  {
+   "case": "upf-no-net-admin",
+   "model": "primary",
+   "roots": [
+    "bess-pipeline"
+   ],
+   "root": "bess-pipeline",
+   "root_ok": true,
+   "status": "probable",
+   "cause": "the pipeline script could not create its ports because the bessd container lacks a privilege or capability (predicts: the bessd log shows 'Operation not permitted' / 'Permission denied' creating a port)",
+   "rounds": 3,
+   "seconds": 57.5,
+   "checks_asked": 4,
+   "checks_missing": 1,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "upf-0",
+      "container": "bessd",
+      "pattern": "E[0-9]{4}|[Ee]rror|[Ff]ail|denied|not permitted|[Aa]bort|not found|[Ii]nvalid"
+     },
+     "recorded": true
+    },
+    {
+     "check": "configmap",
+     "args": {
+      "name": "upf",
+      "grep": "mode|ifname|workers|hwcksum"
+     },
+     "recorded": true
+    },
+    {
+     "check": "container_status",
+     "args": {
+      "pod": "upf-0",
+      "container": "bessd"
+     },
+     "recorded": false
+    }
+   ],
+   "llm_calls": 3,
+   "prompt_tokens": 16082,
+   "completion_tokens": 2362,
+   "reason": "support is thin (['check:1']; needs >= 2 incl. an executed check); stopped: the ledger did not change in 3 rounds (the checks add nothing new)",
+   "cause_ok": true,
+   "status_ok": true,
+   "correct": true
+  }
+ ],
+ "at": "2026-09-28T03:31:55Z"
+}

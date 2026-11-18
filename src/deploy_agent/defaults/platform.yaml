@@ -1,0 +1,87 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+#
+# The TossiAN platform on the deploy agent's own server (`./tossi install`, `tossi-core platform`): Kubernetes, the
+# images, the TOSSI NMS (with its own database, at the one fixed address), the agents. No core: TossiCore is deployed
+# from the NMS (or `tossi-core deploy --target <server>`) to this host or any server the agents reach.
+# Only `steps` are here; every other value is the TossiCore defaults (tossi-core.yaml) and the site file.
+steps:
+  - name: target
+    title: This server's settings
+    run_on: host
+    check_on: host
+    check: "grep -qs 'tossi-target local$' {release.dir}/targets/host.ini"
+    apply: "{release.dir}/tossi target host local"
+    owned: false
+  - name: kubernetes
+    title: Kubernetes
+    present: "{kube} get nodes --no-headers 2>/dev/null | grep -qw Ready"   # a cluster runs here (preflight)
+    check: "{kube} get nodes --no-headers 2>/dev/null | grep -qw Ready && {kube} -n kube-system get ds kube-multus-ds >/dev/null 2>&1 && test \"$({kube} get felixconfigurations.crd.projectcalico.org default -o jsonpath='{{.spec.iptablesMarkMask}}' 2>/dev/null)\" = 2130706432"
+    run_on: host
+    apply: "{release.dir}/tossi make --target host k8s-install"
+    timeout_s: 2400
+    owned: false
+  - name: images
+    title: Images
+    # release.yaml names the images, images.yml which of them the platform loads: either changing loads again (live
+    # 2026-11-13: the RAN services image added to images.yml was never loaded, "already in place")
+    check: "test \"$(cat {state_dir}/images.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/images.yml | sha256sum | cut -c1-12)\""
+    run_on: host
+    apply: "{release.dir}/tossi make --target host tossi-platform-images && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/images.yml | sha256sum | cut -c1-12)\" > {state_dir}/images.done"
+    owned: false
+  # a step's record hashes what it is deployed from (release, playbook, its manifest template): a changed template
+  # with the same release was 'already in place' (2026-10-29: semantic memory switched on, never applied)
+  - name: nms
+    title: NMS
+    check: "test \"$(cat {state_dir}/nms.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/vars/main.yml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/nms.yaml.j2 | sha256sum | cut -c1-12)\" && curl -fsS -m 5 -o /dev/null http://127.0.0.1:5000/"
+    run_on: host
+    apply: "{release.dir}/tossi make --target host tossi-nms-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/vars/main.yml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/nms.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/nms.done"
+    owned: true
+    undo: "{release.dir}/tossi make --target host tossi-nms-uninstall"
+  - name: monitoring
+    title: Metrics
+    check: "test \"$(cat {state_dir}/monitoring.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/monitoring.yaml.j2 | sha256sum | cut -c1-12)\" && {kube} -n monitoring get deploy prometheus >/dev/null 2>&1"
+    run_on: host
+    apply: "{release.dir}/tossi make --target host tossi-monitoring-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/monitoring.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/monitoring.done"
+    owned: true
+    undo: "{release.dir}/tossi make --target host tossi-monitoring-uninstall"
+  - name: learning
+    title: Learning memory
+    check: "test \"$(cat {state_dir}/learning.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/learning.yaml.j2 | sha256sum | cut -c1-12)\" && {kube} -n tossi-an get deploy tei-embed >/dev/null 2>&1"
+    run_on: host
+    apply: "{release.dir}/tossi make --target host tossi-learning-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/learning.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/learning.done"
+    timeout_s: 1200
+    owned: true
+    undo: "{release.dir}/tossi make --target host tossi-learning-uninstall"
+  - name: agents
+    title: Agents
+    check: "test \"$(cat {state_dir}/agents.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/vars/main.yml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/agents.yaml.j2 | sha256sum | cut -c1-12)\" && {kube} -n tossi-an get deploy master-agent >/dev/null 2>&1"
+    run_on: host
+    apply: "{release.dir}/tossi make --target host TossiAN-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/vars/main.yml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/agents.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/agents.done"
+    owned: true
+    undo: "{release.dir}/tossi make --target host TossiAN-uninstall"
+  - name: ran-agent
+    title: TOSSI RAN deploy agent
+    # the release's TOSSI RAN package (ran/tossi-ran-helm) and how it is installed (deps/ran): a new one rolls it out
+    check: "test \"$(cat {state_dir}/ran-agent.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && find ran deps/ran -type f -print0 | sort -z | xargs -0 cat | sha256sum | cut -c1-12)\" && systemctl is-active -q tossi-ran-deploy"
+    run_on: host
+    apply: "{release.dir}/tossi make --target host tossi-ran-agent-install && echo \"{fingerprint}-$(cd {release.dir} && find ran deps/ran -type f -print0 | sort -z | xargs -0 cat | sha256sum | cut -c1-12)\" > {state_dir}/ran-agent.done"
+    owned: true
+    undo: "{release.dir}/tossi make --target host tossi-ran-agent-uninstall"
+    optional: true                # an extra: if it fails, the NMS and the agents still go on
+  - name: ran-services
+    title: TOSSI RAN services (live RAN data, RAN layer agents)
+    # after the RAN deploy agent (its kubeconfig and selected cluster): the release's image and how they are deployed
+    check: "test \"$(cat {state_dir}/ran-services.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/ran/ran-services.yml {release.dir}/deps/ran/templates/ran-services.yaml.j2 | sha256sum | cut -c1-12)\" && {kube} -n tossi-nms get deploy ran-live ran-agents >/dev/null 2>&1"
+    run_on: host
+    apply: "{release.dir}/tossi make --target host tossi-ran-services-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/ran/ran-services.yml {release.dir}/deps/ran/templates/ran-services.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/ran-services.done"
+    owned: true
+    undo: "{release.dir}/tossi make --target host tossi-ran-services-uninstall"
+    optional: true                # an extra: if it fails, the NMS and the agents still go on
+  - name: nms-address
+    title: NMS address
+    when: nms.address
+    check: "ip -o -4 addr show | grep ' {nms.address}/' | grep -qv ' dynamic ' && {{ ! ip -o -4 addr show | grep -q ' {nms.address}/32 ' || systemctl is-enabled -q tossi-nms-address.service; }}"
+    apply: "{address_setup}"
+    owned: true
+    undo: "{address_undo}"

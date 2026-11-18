@@ -1,0 +1,15 @@
+# TossiKB for TossiAN, by hand (a site normally sets it on the NMS TossiKB page, or answers ./tossi install's question;
+# see src/TossiAN_core/knowledge.py). Without this Secret TossiAN works exactly as without a knowledge base.
+#   TOSSIAN_KB_MODE      off | hosted | local
+#   TOSSIAN_KB_URL       the TossiKB REST address (an encrypted route when there is one: the key travels with every call)
+#   TOSSIAN_KB_TOKEN     this site's key, one per site, never shared with another
+#   TOSSIAN_KB_LOG_MODE  optional: OAI_OCUDU or AERIAL_OCUDU when the RAN runs an L2/L1 split, empty otherwise
+apiVersion: v1
+kind: Secret
+metadata: {name: tossi-an-kb, namespace: tossi-an}
+type: Opaque
+stringData:
+  TOSSIAN_KB_MODE: "hosted"
+  TOSSIAN_KB_URL: "http://<kb-host>:16080"
+  TOSSIAN_KB_TOKEN: "<this site's key>"
+  TOSSIAN_KB_LOG_MODE: ""

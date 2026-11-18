@@ -1,0 +1,143 @@
+# TossiCore — the one-click defaults. `tossi-core deploy` with no file deploys exactly this.
+# A site file (`tossi-core deploy --site my-site.yaml`) overrides only the keys it names; everything else stays default.
+# Commands below are templates: {key.path} is replaced by that blueprint value, {state_dir} by the deploy agent's store.
+
+release:
+  name: tossicore
+  version: null                 # the TossiCore release this blueprint pins (release.yaml of the release folder)
+  dir: null                     # the TossiCore release folder (tossi-deploy); `./tossi install` sets it
+  stack: tossicore              # its stack id: after a deploy the master watches it on that server (its agents)
+  user: null                    # the user that installed it: its Ansible runs as this user (`./tossi install` sets it)
+
+network:
+  plmn: {mcc: "001", mnc: "01"} # the test PLMN: both SIM presets are 00101... IMSIs
+  slice: {name: tossi-slice, sst: 1, sd: "010203"}
+  device_group: tossi-dg
+  dnn: internet
+  ue_pool: 172.250.0.0/16
+  dns: [8.8.8.8, 1.1.1.1]
+  mtu: 1400                     # a phone's largest packet: + 44 B GTP-U on N3 it must fit the 1500-byte link
+  qos: {uplink_mbps: 200, downlink_mbps: 1000, traffic_class: platinum, five_qi: 9, arp: 6}
+  gnb: {tac: 1}                 # the tracking area (TAC) gNodeBs connect with; no gNodeB is configured
+  upf: {name: upf, port: "8805"}  # how the SMF reaches the UPF (PFCP); a short name gets <namespace>.svc.cluster.local
+
+upf:
+  mode: af_packet               # af_packet (any server) | af_xdp | dpdk | cndp — checked against the host (upf-modes.yaml)
+  nic: auto                     # auto: af_packet uses the default-route NIC; the fast modes pick two SPARE NICs (confirmed)
+
+nms:
+  url: http://127.0.0.1:5000    # the TOSSI NMS: the operator's, and every core's (one NMS: its network functions read
+                                # their configuration here, the subscribers are kept here)
+  remote_cores: false           # a core on another server needs this NMS reachable from there (not yet)
+  address: ""                   # the one fixed address everyone opens the NMS at (http://<address>:5000); empty: this
+                                # server's own; another address is added to this server and kept at boot
+  user_env: TOSSI_NMS_USER      # the service user's name and password come from these environment variables
+  password_env: TOSSI_NMS_PASSWORD
+
+target: {name: host, ssh: local, port: 22, address: "", host: true}   # where: set per deploy
+nef: true                       # the NEF (the core's exposure function) is installed with the core
+mcx:                            # TossiCore MCX (push-to-talk, messages, files, video) is installed with the core
+  enabled: true                 # its address, node, certificates and users are found or made on the server; one
+                                # started there by hand is taken over (its CA, users, files) and stopped
+lmf:                            # the LMF (UE positioning for the AMF) is installed with the core
+  enabled: true
+  cells: []                     # the site's NR cells: [{nrCellId: 9 hex digits, latitude, longitude, radius (m), pci,
+                                # arfcn}]; none: it runs and registers, and positions no UE yet
+agents: {ran: false}            # install the CU / DU agents too (the wizard asks)
+
+kube: "kubectl"                 # how to reach the cluster on this server (e.g. "sudo kubectl --kubeconfig ...")
+namespace: tossi-core
+
+# What this server must have before anything is changed. Each failing check says what to do.
+preflight:
+  cpus: 4
+  memory_gb: 8
+  disk_gb: 40
+
+# The deploy, in order. Each step: `check` (exit 0 = already done: skipped — that is what makes a second deploy do
+# nothing), `apply` (makes it so), `health` (exit 0 = working; waited for up to `wait_s`), `undo` (what `destroy`
+# runs, reverse order — only for steps marked `owned`: never the cluster, the NMS or the agents).
+# `apply: null` = not configured yet: the deploy stops there and says so.
+steps:
+  - name: target
+    title: The release's inventory for this server (its address, SSH user, interfaces)
+    run_on: host
+    check_on: host
+    check: "grep -qs 'tossi-target {target.ssh}$' {release.dir}/targets/{target.name}.ini"
+    apply: "{release.dir}/tossi target {target.name} {target.ssh} {target.port}"
+    owned: false
+  - name: kubernetes
+    title: Kubernetes (kubeadm, Calico, Multus)
+    present: "{kube} get nodes --no-headers 2>/dev/null | grep -qw Ready"   # a cluster runs here (preflight)
+    check: "{kube} get nodes --no-headers 2>/dev/null | grep -qw Ready && {kube} -n kube-system get ds kube-multus-ds >/dev/null 2>&1"
+    run_on: host
+    apply: "{release.dir}/tossi make --target {target.name} k8s-install"
+    timeout_s: 2400
+    owned: false
+  - name: images
+    title: The TossiCore images (local, the release's bundle, else their registry)
+    check_on: host
+    check: "test \"$(cat {state_dir}/images.done 2>/dev/null)\" = \"{fingerprint}-$(sha256sum {release.dir}/release.yaml | cut -c1-12)\""
+    run_on: host
+    apply: "{release.dir}/tossi make --target {target.name} tossi-images && echo \"{fingerprint}-$(sha256sum {release.dir}/release.yaml | cut -c1-12)\" > {state_dir}/images.done"
+    owned: false
+  - name: upf-network
+    title: The UPF's host network (interfaces, gateways, UE-pool route, NAT; kept at boot)
+    builtin: netplan             # planned from the server by the deploy agent (netplan.py), verified, undone on destroy
+    owned: true
+  - name: carry
+    title: Subscribers the core's earlier NMS keeps, moved into the NMS
+    builtin: carry               # once, when a core switches to one NMS (nms.carry); nothing to do afterwards
+    owned: false
+  - name: core
+    title: TossiCore network functions
+    check: "{kube} get ns {namespace} >/dev/null 2>&1 && test \"$({kube} -n {namespace} get cm tossi-deploy -o jsonpath='{{.data.blueprint}}' 2>/dev/null)\" = {fingerprint}"
+    run_on: host
+    apply: "printf '%s' '{release_vars}' > {state_dir}/release-vars.json && {release.dir}/tossi make --target {target.name} 5gc-core-install {state_dir}/release-vars.json"
+    # every container of every pod Ready (live 2026-10-29: a UPF at 4/5, its pfcp-agent crash-looping, read "Running")
+    health: "! {kube} -n {namespace} get pods --no-headers 2>/dev/null | awk '$3 != \"Completed\" {{ split($2, a, \"/\"); if (a[1] != a[2]) bad = 1 }} END {{ exit !bad }}' && {kube} -n {namespace} get pods --no-headers 2>/dev/null | grep -q Running"
+    wait_s: 900
+    timeout_s: 2400
+    owned: true
+    undo: "{release.dir}/tossi make --target {target.name} 5gc-core-uninstall"
+  - name: nms-address
+    title: The NMS's fixed address
+    when: nms.address
+    check: "ip -o -4 addr show | grep ' {nms.address}/' | grep -qv ' dynamic ' && {{ ! ip -o -4 addr show | grep -q ' {nms.address}/32 ' || systemctl is-enabled -q tossi-nms-address.service; }}"
+    apply: "{address_setup}"
+    owned: true
+    undo: "{address_undo}"
+  - name: nms
+    title: The NMS answers
+    check_on: host
+    check: "curl -fsS -m 5 -o /dev/null {nms.url}/"
+    # it comes with the core (its configuration server): this waits for it, up to 5 minutes
+    run_on: host
+    apply: "for i in $(seq 60); do curl -fsS -m 5 -o /dev/null {nms.url}/ && exit 0; sleep 5; done; echo \"the NMS at {nms.url} does not answer\"; exit 1"
+    timeout_s: 330
+    owned: false
+  - name: network-config
+    title: PLMN, slice, device group and subscribers in the NMS
+    builtin: seed                # through the NMS API (idempotent: only what differs is written)
+    owned: true
+  # the extras after the core's settings (live 2026-11-14: written last, the NRF refused the NEF for 4 minutes,
+  # "PLMN config not provided by NF and no local PLMN config available", the NMS had no PLMN yet)
+  - name: nef
+    title: The NEF (the core's network exposure function)
+    when: nef
+    check: "{kube} -n {namespace} get deploy nef >/dev/null 2>&1"
+    run_on: host
+    apply: "{release.dir}/tossi make --target {target.name} tossi-nef-install"
+    owned: true
+    optional: true                # an extra: if it fails, the core goes on (live 2026-11-14: a NEF check rolled it all back)
+    undo: "{release.dir}/tossi make --target {target.name} tossi-nef-uninstall"
+  - name: mcx
+    title: TossiCore MCX (mission-critical push-to-talk, messages and video)
+    when: mcx.enabled
+    # deployed from this blueprint: its Deployment carries the fingerprint (a new image or setting rolls it out)
+    check: "test \"$({kube} -n {namespace} get deploy mcx -o jsonpath='{{.metadata.annotations.tossi\\.org/blueprint}}' 2>/dev/null)\" = {fingerprint}"
+    run_on: host
+    apply: "printf '%s' '{release_vars}' > {state_dir}/release-vars.json && printf '{{\"mcx_blueprint\":\"%s\"}}' {fingerprint} > {state_dir}/mcx-stamp.json && {release.dir}/tossi make --target {target.name} tossi-mcx-install {state_dir}/release-vars.json {state_dir}/mcx-stamp.json"
+    owned: true
+    optional: true                # an extra: if it fails, the core goes on
+    undo: "{release.dir}/tossi make --target {target.name} tossi-mcx-uninstall"

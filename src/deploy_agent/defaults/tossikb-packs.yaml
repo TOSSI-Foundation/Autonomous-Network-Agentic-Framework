@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+#
+# TossiKB packs: which knowledge goes with which stack, so a server loads only what it runs (operator 2026-11-14).
+# Read by build_packs.py (the publisher's side) and by the deploy agent (deploy_agent/kb_local.py: which packs a server
+# needs). A piece goes in every pack one of whose rules matches it; `base` always loads.
+#   urn: prefixes of a piece's source, its urn read as "spec:<document>" for a spec ("spec:3gpp/38.133/19.6.0/..." ->
+#        "spec:38.133/...", "spec:scf/222/..." -> "spec:222/...") and as the urn itself otherwise ("sbi:29.503/...",
+#        "ngap:38.413/...", "fapi:222.10.00/...", "code:ocudu/...", "quirk:aerial/...")
+#   repos: prefixes of a code-search repository ("free5gc/", "oai/oai-cn5g-") — shards are named org%2Frepo
+#   stacks: the agents' stack ids (TossiAN_core/servers.py STACKS) a server watches or deployed that need the pack
+version: v1
+packs:
+  base:
+    about: TossiKB's database (structured tables, keys) and its code-search programs
+    always: true
+  core:
+    about: the 5G core - 3GPP 23 (architecture), 24.501 (NAS), 29 (SBI, PFCP, GTP), 33 (security), the SBI API models,
+      the cores' source code
+    stacks: [tossicore, sdcore, open5gs, free5gc, oai-cn5g, other-5g]
+    urn: ["spec:23.", "spec:24.", "spec:29.", "spec:32.", "spec:33.", "spec:38.413", "spec:38.455", "spec:37.355",
+          "sbi:", "pfcp:", "nas:", "gtpu:", "ngap:", "code:sdcore", "code:free5gc", "code:open5gs", "code:eupf",
+          "code:ella", "code:magma", "code:oai/oai-cn5g", "quirk:sdcore", "quirk:free5gc", "quirk:open5gs", "quirk:eupf"]
+    repos: ["free5gc/", "ella/", "eupf/", "magma/", "oai/oai-cn5g", "omec-project/", "sdcore/", "open5gs/"]
+  ran:
+    about: the RAN - 3GPP 36 and 38 (LTE, NR), O-RAN, FAPI (SCF 222, FlexRAN), the RANs' source code
+    stacks: [tossiran, ocudu, oai, srsran, ueransim]
+    urn: ["spec:36.", "spec:37.", "spec:38.", "spec:222", "spec:223", "spec:224", "spec:o-ran", "flexran:", "fapi:",
+          "ngap:", "code:ocudu", "code:aerial", "code:oai/openairinterface", "code:xfapi", "code:srsran",
+          "quirk:aerial", "quirk:ocudu", "quirk:oai", "quirk:xfapi", "quirk:srsran"]
+    repos: ["aerial/", "ocudu/", "oai/openairinterface", "xfapi/", "flexran/", "srsran/", "srsRAN/"]

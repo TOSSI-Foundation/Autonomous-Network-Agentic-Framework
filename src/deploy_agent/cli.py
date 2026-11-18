@@ -1,0 +1,310 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+"""
+cli.py — `tossi-core`: the one command.
+
+  sudo tossi-core                     deploy with the defaults (asks once for subscribers, or skip)
+  sudo tossi-core deploy --site x.yaml   the defaults, overridden where x.yaml says
+  tossi-core plan | status            what a deploy would do / what is deployed (changes nothing)
+  sudo tossi-core destroy             remove TossiCore (lists it first, asks to confirm, backs up subscribers)
+  sudo tossi-core platform            the NMS and the agents on this server, with Kubernetes (./tossi install); on a
+                                      terminal it asks once about TossiKB (--kb off|local|online [--kb-url ADDRESS],
+                                      the key from TOSSI_KB_KEY, answers it)
+  tossi-core targets                  where TossiCore can go: this host and every server the agents reach
+  --target <server>                   deploy / plan / status / destroy on that server instead of this one
+
+Non-interactive: --preset tossicore|oai, --subscribers sims.csv, --skip-subscribers, --yes; --json for machines (the NMS).
+"""
+from __future__ import annotations
+
+import argparse
+import getpass
+import json
+import os
+import shlex
+import sys
+import threading
+import time
+
+from deploy_agent import blueprint, engine, kb, questions, runner, selfupdate, subscribers, targets, wizard
+
+STATE_DIR = os.getenv("TOSSI_DEPLOY_STATE", "/var/lib/tossi/deploy")
+
+
+def _answers(args, d: engine.Deployer, run, say) -> dict | None:
+    """The answers for this deploy: from --answers (the NMS / Ansible), else the wizard, else the defaults with the
+    flags. {} = already deployed: nothing is asked. None = stop (invalid)."""
+    st = d.state()
+    if st.get("fingerprint") == d.fp and all(p["status"] in ("done", "compare", "not-wanted") for p in d.plan()) \
+            and not (args.answers or args.preset or args.subscribers):
+        return {}
+    if args.answers:
+        with open(args.answers) as fh:
+            a = {**questions.defaults(), **json.load(fh)}
+        a, kept_dnns, lost = engine.keep_running(a, st.get("record"), d.deployed_answers() if st.get("record") else None)
+        if lost:
+            say("Not deployed: " + engine.dropped_says(lost) + ".")
+            return None
+        if kept_dnns:
+            say(f"Kept as they run: {', '.join(kept_dnns)} (not in the answers; remove_dnns removes one on purpose).")
+    elif not args.yes and sys.stdin.isatty():
+        return wizard.run(run, say=say)
+    elif live := d.deployed_answers():
+        # a redeploy makes the same core as the one deployed: its answers (kept, or read back), never the defaults
+        a = {**questions.defaults(), **live, "subscribers": {}}
+        say("Using the answers the deployed core was made from (--answers to change them).")
+    elif st.get("record"):
+        say("Not deployed: the deployed core's answers cannot be read (its record or the NMS), and the defaults would "
+            "deploy a different core. Give them: tossi-core deploy --answers <file> (or deploy from the NMS Deploy "
+            "page); every deploy after that keeps them.")
+        return None
+    else:
+        a = questions.defaults()
+    if args.plmn:
+        a["plmn"] = args.plmn
+    if args.upf_mode:
+        a["upf_mode"] = args.upf_mode
+    spec = dict(a.get("subscribers") or {})
+    if args.preset:
+        spec["preset"] = args.preset
+    if args.subscribers:
+        spec["vendor"] = subscribers.from_csv(args.subscribers)
+    a["subscribers"] = {} if args.skip_subscribers else spec
+    return a
+
+
+def _took(seconds: float) -> str:
+    s = int(seconds)
+    return f"{s} s" if s < 60 else f"{s // 60} min {s % 60:02d} s"
+
+
+class _Steps:
+    """Printing for a person. On a terminal a step is one line with its time: "  Kubernetes … 1 min 05 s", then
+    "  Kubernetes … done · 3 min 12 s" — never the task it is on (operator 2026-11-18: "useless data"; a task wider
+    than the terminal wrapped and every redraw left a broken line behind). Elsewhere (a log file) every task is a line;
+    the NMS Deploy page shows the tasks too."""
+
+    def __init__(self, out=None):
+        self.out = out or sys.stdout
+        self.tty = self.out.isatty()
+        self.open, self.task, self.t0 = "", "", 0.0
+        self.lock = threading.Lock()
+        if self.tty:
+            threading.Thread(target=self._tick, daemon=True).start()
+
+    def _redraw(self) -> None:
+        self.out.write(f"\r\033[K{self.open} … {_took(time.monotonic() - self.t0)}")
+        self.out.flush()
+
+    def _tick(self) -> None:
+        while True:
+            time.sleep(1)
+            with self.lock:
+                if self.open:
+                    self._redraw()
+
+    def progress(self, title: str, task: str) -> None:
+        with self.lock:
+            if self.open != f"  {title}":
+                return
+            self.task = task
+            if self.tty:
+                self._redraw()
+            elif task:                                     # empty: the last task was skipped (already printed)
+                print(f"      {task}", file=self.out, flush=True)
+
+    def __call__(self, msg: str = "") -> None:
+        with self.lock:
+            if self.open and msg == f"{self.open}: done":
+                took = _took(time.monotonic() - self.t0)
+                print(f"\r\033[K{self.open} … done · {took}" if self.tty else f"{self.open}: done · {took}",
+                      file=self.out, flush=True)
+                self.open = ""
+                return
+            if self.open and self.tty:
+                print(file=self.out, flush=True)           # a failure: the step's last line stays, the reason below
+            self.open = ""
+            if msg.endswith(" …"):
+                self.open, self.task, self.t0 = msg[:-2], "", time.monotonic()
+                if self.tty:
+                    self._redraw()
+                    return
+            print(msg, file=self.out, flush=True)
+
+
+def _kube(bp: dict) -> list[str]:
+    return shlex.split(bp.get("kube") or "kubectl")
+
+
+def _ask(prompt: str) -> str:
+    try:
+        return input(prompt)
+    except EOFError:
+        return ""
+
+
+def _ask_secret(prompt: str) -> str:
+    try:
+        return getpass.getpass(prompt)
+    except EOFError:
+        return ""
+
+
+def _kb_choice(args, bp: dict, say) -> None:
+    """TossiKB's question (kb.py): asked once on a terminal, or answered by --kb. Never stops the install."""
+    try:
+        a = kb.choose(args.kb, args.kb_url, os.getenv("TOSSI_KB_KEY", ""),
+                      tty=sys.stdin.isatty() and sys.stdout.isatty(), ask=_ask, ask_secret=_ask_secret,
+                      have_secret=lambda: kb.have_secret(_kube(bp)), say=say)
+        if a is not None:
+            kb.keep(a)
+    except Exception as e:  # noqa: BLE001 — optional: the install goes on without it
+        say(f"  WARN TossiKB: not set ({type(e).__name__}): set it on the NMS Knowledge base page")
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="tossi-core", description="Deploy TossiCore with one command.")
+    ap.add_argument("action", nargs="?", default="deploy",
+                    choices=["deploy", "plan", "status", "destroy", "platform", "targets"])
+    ap.add_argument("--target", help="the server to deploy to (a name from `tossi-core targets`); default: this host")
+    ap.add_argument("--platform", action="store_true", help="destroy / status: the NMS and the agents on this server")
+    ap.add_argument("--site", default=os.getenv("TOSSI_DEPLOY_SITE") or None,
+                    help="a site file: only the keys that differ from the defaults (default: $TOSSI_DEPLOY_SITE)")
+    ap.add_argument("--host", help="deploy to another server over SSH (user@host); default: this server")
+    ap.add_argument("--answers", help="a JSON file with the answers (the NMS and installers use this)")
+    ap.add_argument("--plmn", help="network code, e.g. 00101")
+    ap.add_argument("--upf-mode", choices=["af_packet", "af_xdp", "dpdk", "cndp"])
+    ap.add_argument("--preset", help="add this test SIM preset (public keys — labs only)")
+    ap.add_argument("--subscribers", help="CSV of SIMs: imsi,key,opc[,sqn]")
+    ap.add_argument("--skip-subscribers", action="store_true")
+    ap.add_argument("--yes", "-y", action="store_true", help="do not ask (destroy: no confirmation)")
+    ap.add_argument("--json", action="store_true", help="machine-readable output")
+    ap.add_argument("--state-dir", default=STATE_DIR)
+    # not choices=: a typo must not stop the install over an optional part (kb.choose says what is wrong)
+    ap.add_argument("--kb", default="", help="platform: TossiKB for the agents: off, local or online (key: TOSSI_KB_KEY)")
+    ap.add_argument("--kb-url", default="", help="platform: TossiKB's address, with --kb local or online")
+    args = ap.parse_args(argv)
+    say = (lambda *_: None) if args.json else _Steps()
+
+    if args.action == "targets":
+        for t in targets.listing():
+            say(f"  {t['name']:16} {'this host' if t.get('host') else (t.get('user') or '?') + '@' + str(t.get('address'))}"
+                f"{'' if t.get('host') or t.get('connected') else '  (not reached yet)'}")
+        if args.json:
+            print(json.dumps({"targets": targets.listing()}))
+        return 0
+    platform = args.action == "platform" or (args.platform and args.action in ("destroy", "status", "plan"))
+    try:
+        bp = blueprint.load(args.site, kind="platform" if platform else "core")
+        t = dict(targets.HOST) if platform or not args.target else targets.find(args.target)
+    except (OSError, ValueError) as e:
+        print(f"cannot deploy there: {e}" if isinstance(e, ValueError) and args.target else f"cannot read the site file: {e}",
+              file=sys.stderr)
+        return 2
+    bp = blueprint.for_target(bp, t)
+    # the deploy agent of this release, before it deploys: a release folder updated with a new one brings it here
+    if args.action in ("deploy", "platform") and selfupdate.enabled():
+        rd = (bp.get("release") or {}).get("dir")
+        if selfupdate.pending(rd) and not selfupdate.deploy_running(args.state_dir):
+            try:
+                say(selfupdate.install(rd))
+                selfupdate.restart(["deploy_agent", *(sys.argv[1:] if argv is None else argv)])
+            except Exception as e:  # noqa: BLE001 — the running agent goes on; the reason is said
+                say(f"the deploy agent was not updated: {e}")
+    errs = blueprint.validate(bp)
+    if errs:
+        print("the blueprint is not valid:\n  " + "\n  ".join(errs), file=sys.stderr)
+        return 2
+    host_run = runner.Local()
+    run = runner.Ssh(args.host) if args.host else host_run if t.get("host") else targets.run_for(t)
+    state_dir = os.path.join(args.state_dir, "platform") if platform else \
+        args.state_dir if t.get("host") else os.path.join(args.state_dir, "targets", t["name"])
+    os.makedirs(state_dir, mode=0o700, exist_ok=True)
+    d = engine.Deployer(bp, run, state_dir, say=say, host_run=host_run,
+                        progress=getattr(say, "progress", None))
+    if args.action == "platform":
+        # what Kubernetes needs on this server (swap off, kernel modules, settings): --yes, or the operator's yes here
+        d.confirm = (lambda steps: True) if args.yes else (lambda steps: sys.stdin.isatty() and input(
+            "Kubernetes needs these changes on this server: " + "; ".join(steps) + ". Go ahead? [Y/n]: "
+        ).strip().lower() in ("", "y", "yes"))
+        _kb_choice(args, bp, say)
+        out = d.apply([])
+        if out["ok"]:
+            kb.settled()
+        else:
+            say(f"Stopped at {out.get('stopped_at')}: {out.get('why')}")
+        if args.json:
+            print(json.dumps(out, default=str))
+        return 0 if out["ok"] else 1
+    out: dict
+
+    if args.action == "plan":
+        out = {"plan": d.plan(), "fingerprint": d.fp}
+        for p in out["plan"]:
+            say(f"  {p['step']:16} {p['status']:15} {p.get('detail') or p.get('title') or ''}")
+    elif args.action == "status":
+        out = d.status()
+        last = out.get("last") or {}
+        say(f"TossiCore on {run.where}: " + ("deployed" if out["deployed_fingerprint"] == out["fingerprint_now"]
+                                              else "not deployed" if not out["deployed_fingerprint"]
+                                              else "deployed from another blueprint — `tossi-core deploy` updates it"))
+        if last:
+            say(f"  last {last.get('action')}: {'ok' if last.get('ok') else 'stopped at ' + str(last.get('stopped_at'))}"
+                + (f" — {last['why']}" if last.get("why") else ""))
+        for p in out["plan"]:
+            say(f"  {p['step']:16} {p['status']}")
+    elif args.action == "destroy":
+        dry = d.destroy(dry=True)
+        say(("This removes the NMS and the agents from this server (Kubernetes stays):" if platform else
+             "This removes TossiCore from " + run.where + " (the cluster, the NMS and the agents stay):"))
+        for w in dry["would_remove"]:
+            say(f"  - {w}")
+        if not args.yes:
+            if not sys.stdin.isatty() or input("Type 'destroy' to continue: ").strip() != "destroy":
+                say("nothing removed")
+                return 1
+        if platform:
+            try:
+                kb.keep_from_cluster(_kube(bp))         # the NMS's TossiKB choice, for the next install
+            except OSError:
+                pass
+        out = d.destroy(dry=False)
+        say("removed" if out["ok"] else f"stopped: {out['why']}")
+    else:
+        say(f"TossiCore deploy on {run.where}" + (f" ({args.site})" if args.site else ""))
+        a = _answers(args, d, run, say)
+        if a is None:
+            return 2
+        if a:
+            errs = questions.validate(a)
+            if errs:
+                say("Not deployed — please fix: " + "; ".join(errs))
+                return 2
+            bp = questions.apply_answers(bp, a)
+            say("\nThis will be deployed:")
+            for line in wizard.summary(a):
+                say(line)
+            ask_yes = (lambda steps: True) if args.yes else (
+                lambda steps: sys.stdin.isatty() and input(
+                    "\nTo get this server ready the deploy agent will: " + "; ".join(steps) + ". Go ahead? [Y/n]: "
+                ).strip().lower() in ("", "y", "yes"))
+            d = engine.Deployer(bp, run, state_dir, say=say, confirm=ask_yes, host_run=host_run,
+                                progress=getattr(say, "progress", None), answers=a)
+        sims = subscribers.expand(a.get("subscribers") or {}) if a else []
+        try:
+            out = d.apply(sims)
+        except engine.Busy as e:
+            out = {"ok": False, "why": str(e)}
+        if out["ok"]:
+            say("TossiCore is deployed." if out.get("changed") else "TossiCore is already deployed — nothing to do.")
+            say(f"Open the NMS: {bp['nms']['url']}")
+        else:
+            say(f"Stopped{' at ' + out['stopped_at'] if out.get('stopped_at') else ''}: {out['why']}")
+            say("Fix that and run the same command again — it continues from there.")
+    if args.json:
+        print(json.dumps(out, default=str))
+    return 0 if out.get("ok", True) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

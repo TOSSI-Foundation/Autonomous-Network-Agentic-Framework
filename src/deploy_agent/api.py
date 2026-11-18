@@ -1,0 +1,649 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+"""
+api.py — the deploy agent for the TOSSI NMS: the same questions, checks and deploy as `tossi-core`, over HTTP.
+
+  GET  /api/deploy/targets     where TossiCore can go: this host and every server the agents reach, and what is there
+  GET  /api/deploy/questions   the question schema (defaults, options, help) and the SIM presets (label + IMSI, no key)
+  POST /api/deploy/check       {answers} -> problems in plain words, this server's verdict for every user-plane mode,
+                               what would be deployed, the host steps the agent would make (nothing is changed)
+  POST /api/deploy/apply       {answers, prepare: true} -> starts the deploy (one at a time); prepare = the user's yes to
+                               the host steps /check listed
+  GET  /api/deploy/status      deployed or not, the running deploy's progress lines, the last run (that server's)
+  GET  /api/deploy/workloads   the core's network functions on that server now (ready, restarts, since, version)
+  POST /api/deploy/destroy     {} -> what would be removed; {"confirm": "destroy"} -> removes it
+Every call takes "target" (a server's name; none = this host): check / apply / destroy in the body, status as ?target=.
+
+Secure by default: listens on 127.0.0.1, every call needs TOSSI_DEPLOY_TOKEN (none set = every call refused), request
+bodies are never logged, no key is ever in a response. Run: python -m deploy_agent.api
+"""
+from __future__ import annotations
+
+import hmac
+import json
+import os
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from deploy_agent import (blueprint, engine, netplan, preflight, questions, ran_contexts, ranlink, runner, selfupdate,
+                          subscribers, targets, upf_modes, wizard)
+
+MAX_BODY = 4 * 1024 * 1024
+STATE_DIR = os.getenv("TOSSI_DEPLOY_STATE", "/var/lib/tossi/deploy")
+
+
+class Service:
+    """One deploy agent: the blueprint, the host it runs on, the deploy in flight."""
+
+    def __init__(self, run=None, state_dir: str = STATE_DIR, site: str | None = None, nms_factory=None, report=None):
+        self.run, self.dir, self.site = run or runner.Local(), state_dir, site or os.getenv("TOSSI_DEPLOY_SITE") or None
+        self.nms_factory, self.report = nms_factory, report
+        self.lines: list[str] = []
+        self._task_line: str | None = None                 # the last task line shown, taken back if it is skipped
+        self.running: threading.Thread | None = None
+        self.last: dict = {}
+        self.last_target: str | None = None                # the server the last run was on
+        self.lock = threading.Lock()
+        # the answers a deployed core was read back from (its record + the NMS), per server and deploy: read once
+        self._read_back: dict[tuple, dict | None] = {}
+        self._linker: ranlink.Linker | None = None
+        self._kb = None                                     # TossiKB on this server (kb_local), made on first use
+        self._links_seen: tuple[float, dict] | None = None   # the last read of the cores and RAN stacks (20 s)
+
+    def _target(self, name: str | None) -> dict:
+        return targets.find(name) if name and name != "host" else dict(targets.HOST)
+
+    def _where(self, t: dict) -> tuple:
+        """(the target's runner, the host's runner, its state folder): the core on this host keeps the old folder."""
+        if t.get("host"):
+            return self.run, self.run, self.dir
+        return targets.run_for(t), self.run, os.path.join(self.dir, "targets", t["name"])
+
+    def _bp(self, answers: dict | None, t: dict | None = None) -> dict:
+        bp = blueprint.load(self.site)
+        bp = questions.apply_answers(bp, answers) if answers else bp
+        t = t or dict(targets.HOST)
+        bp = blueprint.for_target(bp, t)
+        # the gNBs on other servers linked to this core (ranlink): its UPF routes back to each one (live 2026-11-14:
+        # a gNB on three was linked, its downlink had no route in the UPF and every packet was dropped)
+        names = {str(t.get("name") or "")} | ({"host", targets.HOST.get("name", "host")} if t.get("host") else set())
+        try:
+            with open(os.path.join(self.dir, "links.json")) as fh:
+                gnbs = ranlink.remote_gnbs(json.load(fh), names)
+        except (OSError, ValueError):
+            gnbs = []
+        if gnbs:
+            bp.setdefault("upf", {})["ran_n3"] = gnbs
+        return bp
+
+    def _deployer(self, bp: dict, prepare: bool, t: dict | None = None, answers: dict | None = None) -> engine.Deployer:
+        run, host_run, d = self._where(t or dict(targets.HOST))
+        return engine.Deployer(bp, run, d, nms_factory=self.nms_factory, say=self._say,
+                               report=self.report, confirm=lambda steps: bool(prepare), host_run=host_run,
+                               progress=self._progress, answers=answers)
+
+    def targets(self) -> dict:
+        """Where TossiCore can be deployed, and whether it is deployed there now."""
+        out = []
+        for t in targets.listing():
+            d = os.path.join(self.dir, "targets", t["name"]) if not t.get("host") else self.dir
+            st = {}
+            try:
+                with open(os.path.join(d, "state.json")) as fh:
+                    st = json.load(fh)
+            except (OSError, ValueError):
+                pass
+            out.append({**{k: t.get(k) for k in ("name", "address", "user", "host", "connected", "reachable")},
+                        "deployed": st.get("fingerprint") is not None, "record": st.get("record"),
+                        # the deployed core's answers (never a key): the NMS starts its form from them, so a deploy
+                        # from it keeps every data network and QoS unless they are changed there
+                        "answers": self._deployed_answers(t, st)})
+        return {"targets": out}
+
+    def _deployed_answers(self, t: dict, st: dict) -> dict | None:
+        if engine.saved_answers(st) or not st.get("record"):
+            return engine.saved_answers(st)
+        key = (t["name"], st.get("fingerprint"))
+        if key not in self._read_back:
+            try:
+                self._read_back[key] = self._deployer(self._bp(None, t), False, t).deployed_answers()
+            except Exception:  # noqa: BLE001 — unknown, never a guess
+                self._read_back[key] = None
+        return self._read_back[key]
+
+    def _say(self, *parts) -> None:
+        self.lines.append(f"{time.strftime('%H:%M:%S')} " + " ".join(str(p) for p in parts))
+        del self.lines[:-300]
+
+    def _progress(self, title: str, task: str) -> None:
+        """What a long step is doing now (the Ansible task it is on): a line of its own, so the NMS never looks stuck.
+        An empty task: the one just shown was skipped, so its line goes."""
+        if not task:
+            if self.lines and self.lines[-1] is self._task_line:
+                self.lines.pop()
+            return
+        line = f"      {task}"
+        if not self.lines or not self.lines[-1].endswith(line):
+            self._say(line)
+            self._task_line = self.lines[-1]
+
+    def questions(self) -> dict:
+        return {"schema": questions.SCHEMA,
+                "presets": [{"id": k, "label": p.get("label", k), "imsi": str(p["imsi"])}
+                            for k, p in blueprint.presets().items()],
+                "max_subscribers": questions.MAX_SUBSCRIBERS, "max_custom": questions.MAX_CUSTOM}
+
+    def _state(self, t: dict) -> dict:
+        d = os.path.join(self.dir, "targets", t["name"]) if not t.get("host") else self.dir
+        try:
+            with open(os.path.join(d, "state.json")) as fh:
+                return json.load(fh)
+        except (OSError, ValueError):
+            return {}
+
+    def check(self, answers: dict, target: str | None = None) -> dict:
+        a = {**questions.defaults(), **(answers or {})}
+        errs = questions.validate(a)
+        t = self._target(target)
+        st = self._state(t)
+        a, kept_dnns, lost = engine.keep_running(a, st.get("record"), self._deployed_answers(t, st))
+        if lost:
+            errs = [*errs, engine.dropped_says(lost)]
+        run, _host_run, sdir = self._where(t)
+        bp0 = self._bp(a, t)
+        try:                                           # the PF this deploy agent made the UPF's VFs on, by its record
+            with open(os.path.join(sdir, "state.json")) as fh:
+                saved = json.load(fh)
+            np_state, rec = saved.get("netplan") or {}, saved.get("record") or {}
+        except (OSError, ValueError):
+            np_state, rec, saved = {}, {}, {}
+        bp0.setdefault("upf", {})["proven_ports"] = upf_modes.proven_ports(saved)
+        if np_state.get("vfs_on"):
+            bp0.setdefault("upf", {})["own_vfs_on"] = np_state["vfs_on"]
+        bp0.setdefault("upf", {}).update(upf_modes.own_from_record(np_state, rec))   # the whole NICs the UPF holds
+        host = upf_modes.probe_for(bp0, run)
+        modes = {m: {k: r[k] for k in ("verdict", "summary", "ports")}
+                 for m in upf_modes.MODES for r in [upf_modes.check_mode(m, host, a.get("upf_nic") or "auto")]}
+        bp = self._bp(a, t)
+        # a mode this server cannot run does not block: the deploy says why and runs AF_PACKET (engine._upf_fallback)
+        want = a["upf_mode"]
+        fb = ({"wanted": want, "mode": engine.Deployer.FALLBACK_UPF_MODE, "why": modes[want]["summary"]}
+              if modes[want]["verdict"] == "incompatible" and want != engine.Deployer.FALLBACK_UPF_MODE
+              and modes[engine.Deployer.FALLBACK_UPF_MODE]["verdict"] != "incompatible" else None)
+        use = fb["mode"] if fb else want
+        net = netplan.plan(use, host, bp, {"core_gateway": a.get("core_gateway")})
+        out = {"ok": not errs and modes[use]["verdict"] != "incompatible" and net["ok"], "problems": errs,
+               "upf_modes": modes, "upf": modes.get(want), "upf_fallback": fb,
+               "network": {k: net.get(k) for k in ("ok", "why", "needs", "kind", "ports", "upf_addresses", "host",
+                                                   "routes", "nat", "warn")}}
+        if not errs:
+            sims = subscribers.expand(a.get("subscribers") or {})
+            out["summary"] = wizard.summary(a)
+            out["subscribers"] = {"count": len(sims), "first": sims[0]["imsi"] if sims else None,
+                                  "last": sims[-1]["imsi"] if sims else None}
+            d = self._deployer(self._bp(a, t), False, t)
+            out["plan"] = d.plan()
+            fixes = [c for c in preflight.run(d.bp, run) if not c["ok"] and c.get("fixable") and c.get("cmds")]
+            out["host_steps"] = [c["does"] for c in fixes if not c.get("auto")]     # these wait for the user's yes
+            out["host_auto"] = [c["does"] for c in fixes if c.get("auto")]          # the deploy agent just does these
+        out["kept_dnns"] = kept_dnns            # running networks the form left out: kept as they run
+        try:                                    # what of the NMS and the agents the release brings first
+            out["platform"] = engine.platform_due(self._platform())
+        except Exception:  # noqa: BLE001 — the check goes on; the deploy itself says it
+            out["platform"] = []
+        return out
+
+    def _platform(self) -> engine.Deployer | None:
+        """The platform (NMS, agents) on this server, when this deploy agent installed it: a deploy brings it up to the
+        release first (operator 2026-11-13: one click updates everything the release pins)."""
+        return engine.platform_deployer(self.site, self.dir, self.run, nms_factory=self.nms_factory, say=self._say,
+                                        report=self.report, confirm=lambda steps: True, progress=self._progress)
+
+    def apply(self, answers: dict, prepare: bool, target: str | None = None) -> tuple[int, dict]:
+        a = {**questions.defaults(), **(answers or {})}
+        errs = questions.validate(a)
+        t = self._target(target)
+        st = self._state(t)
+        a, kept_dnns, lost = engine.keep_running(a, st.get("record"), self._deployed_answers(t, st))
+        if lost:
+            errs = [*errs, engine.dropped_says(lost)]
+        if errs:
+            return 400, {"ok": False, "problems": errs}
+        with self.lock:
+            if self.running and self.running.is_alive():
+                return 409, {"ok": False, "why": "a deploy is already running"}
+            if self._linker and (self._linker.job or {}).get("state") == "running":
+                return 409, {"ok": False, "why": "a RAN is being connected to TossiCore: deploy when it has finished"}
+            sims = subscribers.expand(a.get("subscribers") or {})
+            d = self._deployer(self._bp(a, t), prepare, t, answers=a)
+            self.lines.clear()
+            self.last, self.last_target, self.action = {}, t["name"], "deploy"
+            self._say(f"deploying TossiCore on {'this host' if t.get('host') else t['name']}")
+
+            def work():
+                try:
+                    plat = self._platform()
+                    if plat is not None:
+                        plat.confirm = lambda steps: bool(prepare)      # host changes: the operator's yes, as for TossiCore
+                    due = engine.platform_due(plat)
+                    if due:
+                        self._say("the release changed: the NMS and the agents first (" + ", ".join(due) + ")")
+                        p = plat.apply([])
+                        if not p.get("ok"):
+                            self.last = {"ok": False, "why": "the NMS and the agents did not update to the release "
+                                                             f"({p.get('stopped_at')}: {p.get('why')}): TossiCore was "
+                                                             "not touched", "steps": p.get("steps") or []}
+                            self._say(f"stopped: {self.last['why'][:300]}")
+                            return
+                    self.last = d.apply(sims)
+                    if self.last.get("ok"):
+                        ran_servers(say=self._say)       # a server that got Kubernetes now: the TossiRAN tab sees it
+                except engine.Busy as e:
+                    self.last = {"ok": False, "why": str(e)}
+                except Exception as e:  # noqa: BLE001 — the NMS is told, never a stack trace with a key in it
+                    self.last = {"ok": False, "why": f"the deploy stopped: {type(e).__name__}"}
+                # a fallback is said in the last line too, where the operator looks (not only where it happened)
+                fb = d.fallback_said() if self.last.get("ok") else ""
+                self.last.update(action="deploy", ended_at=time.time())
+                self._say((f"done, but {fb}" if fb else "done") if self.last.get("ok")
+                          else f"stopped: {self.last.get('why', '')[:300]}")
+            self.running = threading.Thread(target=work, daemon=True)
+            self.running.start()
+        return 202, {"ok": True, "started": True, "subscribers": len(sims), "target": t["name"]}
+
+    def kubernetes(self, prepare: bool, target: str | None = None) -> tuple[int, dict]:
+        """Kubernetes only, on a server TOSSI RAN cannot use yet because it has no cluster (the RAN Server card's
+        "Install Kubernetes", operator 2026-11-17: "like our core agent"): the TossiCore deploy's own checks and kubeadm
+        step (engine.Deployer.kubernetes), then the server is a context of the TOSSI RAN deploy agent at once."""
+        t = self._target(target)
+        with self.lock:
+            if self.running and self.running.is_alive():
+                return 409, {"ok": False, "why": "a deploy is already running"}
+            if self._linker and (self._linker.job or {}).get("state") == "running":
+                return 409, {"ok": False, "why": "a RAN is being connected to TossiCore: try again when it has finished"}
+            bp = self._bp(None, t)
+            bp["steps"] = [s for s in bp.get("steps") or [] if s["name"] in engine.KUBERNETES_STEPS]
+            d = self._deployer(bp, prepare, t)
+            where = "this host" if t.get("host") else t["name"]
+            self.lines.clear()
+            self.last, self.last_target, self.action = {}, t["name"], "kubernetes"
+            self._say(f"installing Kubernetes on {where}")
+
+            def work():
+                try:
+                    self.last = d.kubernetes()
+                    if self.last.get("ok"):
+                        ran_servers(say=self._say)      # a context of the RAN deploy agent now, not in two minutes
+                except engine.Busy as e:
+                    self.last = {"ok": False, "why": str(e)}
+                except Exception as e:  # noqa: BLE001 — the NMS is told, never a stack trace with a key in it
+                    self.last = {"ok": False, "why": f"the Kubernetes install stopped: {type(e).__name__}"}
+                self.last.update(action="kubernetes", ended_at=time.time())
+                self._say(f"done: Kubernetes runs on {where}" if self.last.get("ok")
+                          else f"stopped: {self.last.get('why', '')[:300]}")
+            self.running = threading.Thread(target=work, daemon=True)
+            self.running.start()
+        return 202, {"ok": True, "started": True, "target": t["name"]}
+
+    def progress(self, target: str | None = None) -> dict:
+        """Only what runs on a server now and how its last run ended — no plan, so nothing is read over SSH (the RAN
+        page polls this every few seconds while Kubernetes is installed; live 2026-11-18 the full status, which checks
+        every step on the server, took longer than the page waited and the failure of the install was never shown)."""
+        t = self._target(target)
+        busy = bool(self.running and self.running.is_alive())
+        mine = self.last_target == t["name"]
+        return {"running": busy and mine, "busy_on": self.last_target if busy else None,
+                "action": getattr(self, "action", "deploy") if mine else None,
+                "lines": self.lines[-60:] if mine else [],
+                "last": {k: v for k, v in (self.last or {}).items()
+                         if k in ("ok", "changed", "stopped_at", "why", "action", "ended_at")} if mine else {},
+                "target": t["name"]}
+
+    def status(self, target: str | None = None) -> dict:
+        t = self._target(target)
+        d = self._deployer(self._bp(None, t), False, t)
+        st = d.status()
+        plan = st.get("plan") or []
+        if self.last_target == t["name"] and self.last.get("ok") is False:
+            # what a run that stopped later had finished is done (the checks only count a deploy that went through);
+            # after a run that went through, the checks say it (a changed release is to do again)
+            ran = {x.get("step"): x.get("result") for x in self.last.get("steps") or []}
+            plan = [{**p, "status": "done"} if ran.get(p.get("step")) in ("applied", "already done") else p for p in plan]
+        # the progress and the last run are those of this server only: another server's page never shows them
+        busy = bool(self.running and self.running.is_alive())
+        mine = self.last_target == t["name"]
+        return {"running": busy and mine, "busy_on": self.last_target if busy else None,
+                "action": getattr(self, "action", "deploy") if mine else None,     # what runs or ran last: deploy | destroy
+                "lines": self.lines[-60:] if mine else [],
+                "last": {k: v for k, v in (self.last or {}).items()
+                         if k in ("ok", "changed", "stopped_at", "why", "action", "ended_at")} if mine else {},
+                "deployed": st.get("deployed_fingerprint") is not None, "record": d.state().get("record"),
+                "plan": plan, "target": t["name"]}
+
+    def linker(self) -> ranlink.Linker:
+        """TossiCore and TossiRAN connected to each other (ranlink): the offers on the Deploy page, and the link made."""
+        if self._linker is None:
+            def targets_fn() -> list[dict]:
+                got = {x["name"]: x for x in self.targets()["targets"]}
+                return [{**t, **{k: (got.get(t["name"]) or {}).get(k) for k in ("deployed", "record", "answers")}}
+                        for t in targets.listing()]
+
+            def master(path: str) -> dict | None:      # the master's views (open reads): its gNBs on the AMF, its facts
+                import urllib.request
+                base = os.getenv("TOSSIAN_MASTER_URL", "http://127.0.0.1:30890").rstrip("/")
+                try:
+                    with urllib.request.urlopen(f"{base}{path}", timeout=5) as r:
+                        return json.loads(r.read() or b"{}")
+                except Exception:  # noqa: BLE001 — "not seen yet": the link waits and then says so
+                    return None
+            self._linker = ranlink.Linker(targets_fn, lambda t: self._bp(None, t), lambda t: self._where(t)[0],
+                                          self.run, gnb_fn=lambda: master("/api/v1/agents/gnb"),
+                                          facts_fn=lambda: master("/api/v1/agents/facts"),
+                                          contexts_refresh=lambda ts: ran_contexts.refresh(ts, targets.run_for),
+                                          nms_for=self.nms_factory, state_dir=self.dir)
+        return self._linker
+
+    def kb(self):
+        """TossiKB on this server (kb_local): its packs follow the stacks TossiAN watches or this agent deployed."""
+        if self._kb is None:
+            from deploy_agent import kb_local
+
+            def image() -> str:
+                return blueprint._release_image(blueprint.load(self.site, kind="platform"), "tossikb")
+
+            def stacks() -> set[str]:
+                import urllib.request
+                out: set[str] = set()
+                if any(t.get("deployed") for t in self.targets()["targets"]):
+                    out.add("tossicore")
+                base = os.getenv("TOSSIAN_MASTER_URL", "http://127.0.0.1:30890").rstrip("/")
+                tok = os.getenv("AGENT_TOKEN", "")
+                try:
+                    req = urllib.request.Request(f"{base}/api/v1/agents/servers/registry",
+                                                 headers={"Authorization": f"Bearer {tok}"} if tok else {})
+                    with urllib.request.urlopen(req, timeout=5) as r:
+                        reg = json.loads(r.read() or b"{}")
+                    for s in [*(reg.get("servers") or []), reg.get("self") or {}]:
+                        out |= set(s.get("watch_stacks") or [])
+                except Exception:  # noqa: BLE001 — the master not answering: what this agent deployed only
+                    pass
+                return out
+            self._kb = kb_local.KbLocal(self.run, image, stacks)
+        return self._kb
+
+    def links(self, fresh: bool = False) -> dict:
+        """What runs where and whether it is connected; read again at most every 20 s (it asks every server's helm)."""
+        lk = self.linker()
+        if fresh or not self._links_seen or time.time() - self._links_seen[0] > 20:
+            self._links_seen = (time.time(), lk.view())
+        return {**self._links_seen[1], "job": lk.job, "read_at": self._links_seen[0]}
+
+    def connect(self, offer_id: str) -> tuple[int, dict]:
+        if self.running and self.running.is_alive():
+            return 409, {"ok": False, "why": "a TossiCore deploy is running: connect when it has finished"}
+        code, body = self.linker().start(offer_id)
+        self._links_seen = None                        # the next read shows what changed
+        return code, body
+
+    def prepare_view(self, stack: str, server: str) -> dict:
+        return self.linker().prepare_view(stack, server)
+
+    def prepare(self, core: str, server: str, stack: str) -> tuple[int, dict]:
+        if self.running and self.running.is_alive():
+            return 409, {"ok": False, "why": "a TossiCore deploy is running: set the RAN up when it has finished"}
+        if not (core and server and stack):
+            return 400, {"ok": False, "why": "core, server and stack are needed"}
+        code, body = self.linker().start_prepare(core, server, stack)
+        self._links_seen = None
+        return code, body
+
+    def sync_ran_watch(self, say=print, deployed=None) -> dict:
+        """A TossiRAN stack running on a server is watched there, so its CU and DU agents start; a server whose TossiRAN
+        stacks are all gone is not watched any more — only what this agent reported itself is ever withdrawn (operator
+        2026-11-14: "why are my CU/DU agents not running when my RAN stack is running?": the RAN deploy agent deploys,
+        and nobody told the master). A gNB TossiRAN did not deploy (foreign) is never reported."""
+        from deploy_agent import report as reportmod
+        deployed = deployed or reportmod.deployed
+        path = os.path.join(self.dir, "ran-watch.json")
+        try:
+            with open(path) as fh:
+                told = set(json.load(fh))
+        except (OSError, ValueError):
+            told = set()
+        errors: list[str] = []
+        host = next((t for t in targets.listing() if t.get("host")), dict(targets.HOST))
+        try:
+            rans = self.linker().rans(self._bp(None, host), errors)
+        except Exception as e:  # noqa: BLE001 — not read this round: nothing changes
+            return {"ok": False, "why": f"RAN stacks not read: {type(e).__name__}"}
+        if errors and not rans:
+            return {"ok": False, "why": "; ".join(errors)[:200]}
+        running = {str(r["server"]) for r in rans if r.get("stack") and not r.get("foreign")}
+        changed = {}
+        for server in sorted(running - told):
+            why = deployed(server, "tossiran", True, this_host=server == "host")
+            if not why:
+                told.add(server)
+                changed[server] = "watched"
+                say(f"TOSSI Agents watch TossiRAN on {server}: its CU and DU agents start")
+        for server in sorted(told - running):
+            why = deployed(server, "tossiran", False, this_host=server == "host")
+            if not why:
+                told.discard(server)
+                changed[server] = "not watched"
+                say(f"TOSSI Agents stop watching TossiRAN on {server}: no TossiRAN stack runs there any more")
+        tmp = path + ".tmp"
+        with open(tmp, "w") as fh:
+            json.dump(sorted(told), fh)
+        os.replace(tmp, path)
+        return {"ok": True, "running": sorted(running), "changed": changed}
+
+    def workloads(self, target: str | None = None) -> dict:
+        t = self._target(target)
+        return {**self._deployer(self._bp(None, t), False, t).workloads(), "target": t["name"]}
+
+    def destroy(self, confirm: str, target: str | None = None) -> tuple[int, dict]:
+        t = self._target(target)
+        d = self._deployer(self._bp(None, t), False, t)
+        if confirm != "destroy":
+            return 200, d.destroy(dry=True)
+        # in the background like a deploy: the page follows its lines and says how it ended (live 2026-11-13: it ran 3-4
+        # minutes inside one request, the page said "Sending..." and nothing when it was over)
+        with self.lock:
+            if self.running and self.running.is_alive():
+                return 409, {"ok": False, "why": "a deploy is running"}
+            if self._linker and (self._linker.job or {}).get("state") == "running":
+                return 409, {"ok": False, "why": "a RAN is being connected to TossiCore: destroy when it has finished"}
+            self.lines.clear()
+            self.last, self.last_target, self.action = {}, t["name"], "destroy"
+            self._say(f"destroying TossiCore on {'this host' if t.get('host') else t['name']}")
+
+            def work():
+                try:
+                    r = d.destroy(dry=False)
+                    self.last = {k: v for k, v in r.items() if k in ("ok", "why", "stopped_at")}
+                except Exception as e:  # noqa: BLE001 — said on the page, never a stack trace
+                    self.last = {"ok": False, "why": f"the destroy stopped: {type(e).__name__}"}
+                self.last.update(action="destroy", ended_at=time.time())
+                self._say("done: TossiCore removed" if self.last.get("ok")
+                          else f"stopped: {str(self.last.get('why') or '')[:300]}")
+            self.running = threading.Thread(target=work, daemon=True)
+            self.running.start()
+        return 202, {"ok": True, "started": True, "target": t["name"]}
+
+
+def handler(svc: Service, token: str):
+    class H(BaseHTTPRequestHandler):
+        server_version = "tossi-deploy"
+
+        def log_message(self, fmt, *args):          # method + path + status only; never a body
+            pass
+
+        def _send(self, code: int, body: dict) -> None:
+            raw = json.dumps(body, default=str).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def _authed(self) -> bool:
+            got = (self.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
+            if not token or not got or not hmac.compare_digest(got, token):
+                self._send(401, {"ok": False, "why": "a valid deploy token is required"})
+                return False
+            return True
+
+        def _body(self) -> dict | None:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > MAX_BODY:
+                self._send(413, {"ok": False, "why": "request too large"})
+                return None
+            try:
+                return json.loads(self.rfile.read(n) or b"{}")
+            except ValueError:
+                self._send(400, {"ok": False, "why": "the body is not JSON"})
+                return None
+
+        def do_GET(self):  # noqa: N802
+            self._safe(self._get)
+
+        def do_POST(self):  # noqa: N802
+            self._safe(self._post)
+
+        def _safe(self, fn) -> None:
+            """Every error is an answer the NMS can show, never a dropped connection or a trace (it could hold a key)."""
+            try:
+                fn()
+            except Exception as e:  # noqa: BLE001
+                try:
+                    self._send(500, {"ok": False, "why": f"the deploy agent hit an error ({type(e).__name__})"})
+                except Exception:  # noqa: BLE001 — the client went away
+                    pass
+
+        def _get(self):
+            if not self._authed():
+                return
+            path, _, qs = self.path.partition("?")
+            query = dict(x.split("=", 1) for x in qs.split("&") if "=" in x)
+            if path == "/api/deploy/targets":
+                return self._send(200, svc.targets())
+            if path == "/api/deploy/questions":
+                return self._send(200, svc.questions())
+            if path == "/api/deploy/status":
+                if query.get("light") == "1":
+                    return self._send(200, svc.progress(query.get("target") or None))
+                return self._send(200, svc.status(query.get("target") or None))
+            if path == "/api/deploy/workloads":
+                return self._send(200, svc.workloads(query.get("target") or None))
+            if path == "/api/deploy/links":
+                return self._send(200, svc.links(query.get("fresh") == "1"))
+            if path == "/api/deploy/links/prepare":
+                return self._send(200, svc.prepare_view(query.get("stack") or "", query.get("server") or ""))
+            if path == "/api/deploy/kb":
+                return self._send(200, svc.kb().view())
+            self._send(404, {"ok": False, "why": "no such endpoint"})
+
+        def _post(self):
+            if not self._authed():
+                return
+            body = self._body()
+            if body is None:
+                return
+            tgt = str(body.get("target") or "") or None
+            try:
+                if self.path == "/api/deploy/check":
+                    return self._send(200, svc.check(body.get("answers") or {}, tgt))
+                if self.path == "/api/deploy/apply":
+                    return self._send(*svc.apply(body.get("answers") or {}, bool(body.get("prepare")), tgt))
+                if self.path == "/api/deploy/destroy":
+                    return self._send(*svc.destroy(str(body.get("confirm") or ""), tgt))
+                if self.path == "/api/deploy/kubernetes":
+                    return self._send(*svc.kubernetes(bool(body.get("prepare")), tgt))
+                if self.path == "/api/deploy/links/connect":
+                    return self._send(*svc.connect(str(body.get("id") or "")))
+                if self.path == "/api/deploy/links/prepare":
+                    return self._send(*svc.prepare(str(body.get("core") or ""), str(body.get("server") or ""),
+                                                   str(body.get("stack") or "")))
+                if self.path == "/api/deploy/kb/run":
+                    chosen = body.get("packs")
+                    return self._send(*svc.kb().start([str(x) for x in chosen] if isinstance(chosen, list) else None))
+            except ValueError as e:                       # a server the agents do not reach: said, never a trace
+                return self._send(400, {"ok": False, "why": str(e)})
+            self._send(404, {"ok": False, "why": "no such endpoint"})
+    return H
+
+
+def serve(svc: Service | None = None, addr: str | None = None, token: str | None = None) -> ThreadingHTTPServer:
+    host, _, port = (addr or os.getenv("TOSSI_DEPLOY_ADDR", "127.0.0.1:8095")).rpartition(":")
+    srv = ThreadingHTTPServer((host or "127.0.0.1", int(port)),
+                              handler(svc or Service(), token if token is not None else os.getenv("TOSSI_DEPLOY_TOKEN", "")))
+    return srv
+
+
+def follow_release(svc: Service, say=print) -> bool:
+    """One look at the release folder: when its deploy agent differs from this one and no deploy runs, it is installed
+    (True: the caller starts again on it). A bundle that would not start is tried once, not every minute."""
+    if not selfupdate.enabled():
+        return False
+    try:
+        rd = (blueprint.load(svc.site).get("release") or {}).get("dir")
+    except Exception:  # noqa: BLE001 — no site file yet: nothing to follow
+        return False
+    if not selfupdate.pending(rd):
+        return False
+    bundle = os.path.join(rd, selfupdate.BUNDLE)
+    digest = selfupdate.digest_bundle(bundle)
+    if digest == getattr(svc, "_refused_bundle", None):
+        return False
+    with svc.lock:                                      # no deploy starts while the code is swapped
+        if (svc.running and svc.running.is_alive()) or selfupdate.deploy_running(svc.dir):
+            return False
+        try:
+            say(selfupdate.install(rd))
+            return True
+        except Exception as e:  # noqa: BLE001 — the running agent goes on
+            svc._refused_bundle = digest
+            say(f"the deploy agent was not updated: {e}")
+            return False
+
+
+def ran_servers(say=print) -> None:
+    """The servers with Kubernetes, as contexts of the TOSSI RAN deploy agent (ran_contexts): said when one is added."""
+    try:
+        for line in ran_contexts.refresh(targets.listing(), targets.run_for):
+            if not line.endswith(": added") or line not in _said:
+                say(f"TOSSI RAN deploy agent: {line}")
+                _said.add(line)
+    except Exception as e:  # noqa: BLE001 — the next round tries again
+        say(f"TOSSI RAN deploy agent: servers not read ({type(e).__name__})")
+
+
+_said: set[str] = set()
+
+
+def _follow(svc: Service, every: float = 60.0) -> None:
+    rounds = 0
+    while True:
+        time.sleep(every)
+        if follow_release(svc, say=lambda m: print(m, flush=True)):
+            selfupdate.restart(["deploy_agent.api"])
+        rounds += 1
+        if rounds % 10 == 1:                            # every ten minutes: servers added or deployed meanwhile
+            ran_servers(say=lambda m: print(m, flush=True))
+        if rounds % 2 == 1:                             # every two minutes: TossiRAN stacks watched where they run
+            try:
+                svc.sync_ran_watch(say=lambda m: print(m, flush=True))
+            except Exception as e:  # noqa: BLE001 — the next round tries again
+                print(f"TossiRAN watch not synced: {type(e).__name__}", flush=True)
+
+
+if __name__ == "__main__":
+    service = Service()
+    if follow_release(service, say=lambda m: print(m, flush=True)):
+        selfupdate.restart(["deploy_agent.api"])
+    s = serve(service)
+    threading.Thread(target=_follow, args=(service,), daemon=True).start()
+    print(f"TOSSI deploy agent API on http://{s.server_address[0]}:{s.server_address[1]}")
+    s.serve_forever()

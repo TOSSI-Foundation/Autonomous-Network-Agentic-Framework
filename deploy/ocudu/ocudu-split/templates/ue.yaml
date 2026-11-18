@@ -1,0 +1,133 @@
+{{- if .Values.ue.enabled }}
+{{- $v := .Values }}
+{{- $ue := $v.ue }}
+{{- if ne $v.du.ru.mode "zmq" }}{{ fail "ue.enabled needs du.ru.mode=zmq (the soft UE talks to the DU over ZeroMQ)" }}{{ end }}
+{{- $du := include "ocudu.svcHost" (dict "name" (printf "%s-zmq" $v.du.name) "ns" .Release.Namespace) }}
+{{- $srate := $v.du.ru.zmq.srate }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $ue.name }}-config
+  labels:
+    {{- include "ocudu.labels" . | nindent 4 }}
+data:
+  ue.conf: |
+    [rf]
+    freq_offset = 0
+    tx_gain = {{ $ue.txGain }}
+    rx_gain = {{ $ue.rxGain }}
+    srate = {{ $srate }}e6
+    nof_antennas = 1
+    device_name = zmq
+    device_args = tx_port=tcp://*:2001,rx_port=tcp://{{ $du }}:2000,base_srate={{ $srate }}e6
+
+    [rat.eutra]
+    dl_earfcn = 2850
+    nof_carriers = 0
+
+    [rat.nr]
+    bands = {{ $v.du.cell.band }}
+    nof_carriers = 1
+    max_nof_prb = {{ $ue.nofPrb }}
+    nof_prb = {{ $ue.nofPrb }}
+
+    [pcap]
+    enable = none
+
+    [log]
+    all_level = {{ $ue.logLevel }}
+    filename = stdout
+    file_max_size = -1
+
+    [usim]
+    mode = soft
+    algo = milenage
+    opc = {{ required "ue.opc is required when ue.enabled" $ue.opc }}
+    k = {{ required "ue.k is required when ue.enabled" $ue.k }}
+    imsi = {{ required "ue.imsi (a subscriber provisioned in the core) is required when ue.enabled" $ue.imsi }}
+    imei = {{ $ue.imei }}
+
+    [rrc]
+    release = 15
+    ue_category = 4
+
+    [nas]
+    apn = {{ $ue.apn }}
+    apn_protocol = ipv4
+
+    [gw]
+    ip_devname = tun_srsue
+    ip_netmask = 255.255.255.0
+
+    [gui]
+    enable = false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $ue.name }}
+  labels:
+    app: {{ $ue.name }}
+    app.kubernetes.io/component: ue
+    {{- include "ocudu.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: {{ $ue.name }}}
+  template:
+    metadata:
+      labels:
+        app: {{ $ue.name }}
+        {{- include "ocudu.labels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ printf "%v%v%v%v" $ue $srate $du $v.du.cell.band | sha256sum }}
+    spec:
+      containers:
+        - name: ue
+          image: {{ $ue.image.repository }}:{{ $ue.image.tag }}
+          imagePullPolicy: {{ $ue.image.pullPolicy }}
+          {{- if $ue.keepaliveS }}
+          # srsUE cannot leave RRC idle: once the CU releases it for inactivity its session is dead until it restarts.
+          # One packet up its tunnel every keepaliveS keeps it active (it need not be answered: uplink data is activity)
+          command:
+            - /bin/sh
+            - -c
+            - |
+              srsue /etc/srsue/ue.conf & UE=$!
+              trap 'kill $UE 2>/dev/null' TERM INT
+              ( while sleep {{ int $ue.keepaliveS }}; do
+                  T={{ $ue.keepaliveTarget | default "" | quote }}
+                  [ -n "$T" ] || T=$(ip -4 -o addr show tun_srsue 2>/dev/null | awk '{split($4,a,"/"); split(a[1],o,"."); print o[1]"."o[2]"."o[3]"."(o[4]==1?2:1)}')
+                  [ -n "$T" ] && ping -c 1 -W 1 -I tun_srsue "$T" >/dev/null 2>&1
+                done ) &
+              wait $UE
+          {{- else }}
+          command: [srsue, /etc/srsue/ue.conf]
+          {{- end }}
+          ports:
+            - {name: zmq-tx, containerPort: 2001, protocol: TCP}
+          securityContext:
+            privileged: true                 # creates tun_srsue for the UE's data session
+          resources: {{- toYaml $ue.resources | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/srsue}
+            - {name: tun, mountPath: /dev/net/tun}
+      volumes:
+        - name: config
+          configMap: {name: {{ $ue.name }}-config}
+        - name: tun
+          hostPath: {path: /dev/net/tun, type: CharDevice}
+---
+# ZeroMQ resolves the peer's name once: a ClusterIP (stable virtual IP) lets either end restart in any order
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $ue.name }}-zmq
+  labels:
+    {{- include "ocudu.labels" . | nindent 4 }}
+spec:
+  selector: {app: {{ $ue.name }}}
+  ports:
+    - {name: zmq-tx, port: 2001, protocol: TCP}
+{{- end }}

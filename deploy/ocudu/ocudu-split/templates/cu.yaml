@@ -1,0 +1,99 @@
+{{- if .Values.cu.enabled }}
+{{- $v := .Values }}
+{{- $ran := include "ocudu.ranAddr" . }}
+{{- $n2 := include "ocudu.n2Addr" . }}
+{{- $p := $v.metrics.periodMs }}
+{{- $ta := dict "tac" $v.tac "plmn_list" (list (dict "plmn" (include "ocudu.plmn" .) "tai_slice_support_list" $v.slices)) }}
+{{- $cfg := dict
+  "cu_cp" (dict
+    "amf" (dict "addrs" (required "amf.address (the AMF's N2 address) is required" $v.amf.address) "port" $v.amf.port
+                "bind_addrs" $n2 "supported_tracking_areas" (list $ta))
+    "f1ap" (dict "bind_addrs" "__POD_IP__"))
+  "cu_up" (dict
+    "ngu" (dict "socket" (list (dict "bind_addr" $ran)))
+    "f1u" (dict "bind_port" $v.f1uPort "peer_port" $v.f1uPort "socket" (list (dict "bind_addr" "__POD_IP__"))))
+  "remote_control" (dict "enabled" true "bind_addr" "0.0.0.0" "port" $v.remoteControl.port)
+  "metrics" (dict "enable_json" true "enable_log" true "layers" $v.cu.metricsLayers
+    "periodicity" (dict "cu_cp_report_period" $p "cu_up_report_period" $p "app_usage_report_period" $p))
+  "log" (merge (dict "filename" "stdout" "all_level" $v.cu.logLevel) ($v.cu.logLayers | default dict)) }}
+{{- /* srsUE (5G SA) cannot leave RRC idle by itself: with the soft UE keep it connected (OCUDU's max, 2 h) */}}
+{{- $inact := $v.cu.inactivityTimerS | default (ternary 7200 0 (and $v.ue.enabled (eq $v.du.ru.mode "zmq"))) }}
+{{- if $inact }}{{ $_ := set (index $cfg "cu_cp") "inactivity_timer" (int $inact) }}{{ end }}
+{{- $cfg = mustMergeOverwrite $cfg (deepCopy $v.cu.extraConfig) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $v.cu.name }}-config
+  labels:
+    {{- include "ocudu.labels" . | nindent 4 }}
+data:
+  cu.yml: |
+    {{- toYaml $cfg | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $v.cu.name }}
+  labels:
+    app: {{ $v.cu.name }}
+    app.kubernetes.io/component: cu
+    {{- include "ocudu.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}           # one CU at a time: its RAN address and F1 endpoint are unique
+  selector:
+    matchLabels: {app: {{ $v.cu.name }}}
+  template:
+    metadata:
+      labels:
+        app: {{ $v.cu.name }}
+        {{- include "ocudu.labels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ toYaml $cfg | sha256sum }}
+        {{- if eq $v.ranNetwork.type "multus" }}
+        k8s.v1.cni.cncf.io/networks: {{ include "ocudu.ranNad" . }}
+        {{- end }}
+    spec:
+      {{- with $v.cu.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.cu.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: cu
+          image: {{ $v.image.repository }}:{{ $v.image.tag }}
+          imagePullPolicy: {{ $v.image.pullPolicy }}
+          command:
+            {{- include "ocudu.start" (dict "file" "cu.yml" "binary" "ocu") | nindent 12 }}
+          env:
+            {{- include "ocudu.podIPEnv" . | nindent 12 }}
+          ports:
+            - {name: f1c, containerPort: 38472, protocol: SCTP}
+            - {name: f1u, containerPort: {{ $v.f1uPort }}, protocol: UDP}
+            - {name: n3, containerPort: 2152, protocol: UDP}
+            - {name: remote-control, containerPort: {{ $v.remoteControl.port }}, protocol: TCP}
+          securityContext:
+            capabilities: {add: [NET_ADMIN, SYS_NICE]}
+          resources: {{- toYaml $v.cu.resources | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/ocudu}
+      volumes:
+        - name: config
+          configMap: {name: {{ $v.cu.name }}-config}
+---
+# headless: the DU resolves the CU's pod IP directly — no SCTP through kube-proxy, reachable while the CU starts
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $v.cu.name }}
+  labels:
+    {{- include "ocudu.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {app: {{ $v.cu.name }}}
+  ports:
+    - {name: f1c, port: 38472, protocol: SCTP}
+    - {name: remote-control, port: {{ $v.remoteControl.port }}, protocol: TCP}
+{{- end }}

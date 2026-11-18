@@ -1,0 +1,10 @@
+apiVersion: v2
+name: ocudu-split
+description: >-
+  OCUDU gNB as separate CU and DU pods on plain Kubernetes — the DU runs any split (8 over ZeroMQ or a USRP,
+  O-RAN 7.2 Open Fronthaul) chosen by values; optional ZeroMQ soft UE for tests. Site-neutral: every network,
+  address, radio and identity is a value. Remote control + JSON metrics are always on, so the TossiAN CU/DU agents
+  can perceive and heal it.
+type: application
+version: 0.1.0
+appVersion: "dev-a91a0f8e5"

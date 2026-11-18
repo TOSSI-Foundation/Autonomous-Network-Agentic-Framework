@@ -1,0 +1,792 @@
+{
+ "id": "gtppsc-off-uplink-pdr-miss",
+ "agent": "upf",
+ "title": "UE attached, uplink never leaves BESS: every packet fails the PDR match",
+ "source": "CONSTRUCTED from operator notes aether-onramp-real-ue-working / aether-ims-datapath-working: real gNBs send the 0x85 PDU Session Container extension header; with gtppsc:false the UPF mis-parses it",
+ "facts": [
+  {
+   "id": "gnb-n2",
+   "ok": true,
+   "status": "ok",
+   "owner": "ran",
+   "source": "AMF kernel SCTP associations",
+   "scope": "AMF N2 SCTP (38412)",
+   "confidence": "high",
+   "evidence": "gNB 192.168.1.119 holds an N2 SCTP association to the AMF (1 association)",
+   "fix": null,
+   "collected_at": 1790513431.7419155,
+   "max_age_s": 150,
+   "first_failed_at": 1790502164.428847
+  },
+  {
+   "id": "pfcp-association",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "UPF pfcp_messages_total (prometheus)",
+   "scope": "PFCP heartbeats SMF->UPF, 3 min",
+   "confidence": "medium",
+   "evidence": "17 heartbeats received, 17 answered in 3 min",
+   "fix": null,
+   "collected_at": 1790513431.7453325,
+   "max_age_s": 150
+  },
+  {
+   "id": "host-upf-route-n3",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host ip route get + ip addr",
+   "scope": "192.168.252.0/24 dev access",
+   "confidence": "high",
+   "evidence": "host routes UPF n3 192.168.252.3 via on-link dev access; its 192.168.252.0/24 address 192.168.252.1 is on access",
+   "fix": null,
+   "collected_at": 1790513405.9794393,
+   "max_age_s": 150,
+   "subnet": "192.168.252.0/24",
+   "dev": "access",
+   "host_ip": "192.168.252.1"
+  },
+  {
+   "id": "host-upf-route-n6",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host ip route get + ip addr",
+   "scope": "192.168.250.0/24 dev core",
+   "confidence": "high",
+   "evidence": "host routes UPF n6 192.168.250.3 via on-link dev core; its 192.168.250.0/24 address 192.168.250.1 is on core",
+   "fix": null,
+   "collected_at": 1790513406.0007715,
+   "max_age_s": 150,
+   "subnet": "192.168.250.0/24",
+   "dev": "core",
+   "host_ip": "192.168.250.1"
+  },
+  {
+   "id": "l2-adjacency-n3",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host ip -d link + pod ip -d addr",
+   "scope": "UPF pod access 192.168.252.3 vs host subnet interface access",
+   "confidence": "high",
+   "evidence": "UPF pod access and host access are bridge-mode macvlans on the same NIC enp24s0f0",
+   "fix": null,
+   "collected_at": 1790513406.0008113,
+   "max_age_s": 150,
+   "nad": "aether-5gc/access-net",
+   "pod": "upf-0",
+   "pod_parent": "enp24s0f0",
+   "target_parent": "enp24s0f0",
+   "route_dev": "access"
+  },
+  {
+   "id": "l2-adjacency-n6",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host ip -d link + pod ip -d addr",
+   "scope": "UPF pod core 192.168.250.3 vs host subnet interface core",
+   "confidence": "high",
+   "evidence": "UPF pod core and host core are bridge-mode macvlans on the same NIC enp24s0f0",
+   "fix": null,
+   "collected_at": 1790513406.0008283,
+   "max_age_s": 150,
+   "nad": "aether-5gc/core-net",
+   "pod": "upf-0",
+   "pod_parent": "enp24s0f0",
+   "target_parent": "enp24s0f0",
+   "route_dev": "core"
+  },
+  {
+   "id": "host-neighbor-n3",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host ip neigh",
+   "scope": "192.168.252.3 dev access",
+   "confidence": "high",
+   "evidence": "UPF n3 192.168.252.3 is reached on access; host neighbour entries: access:6e:a9:db:2c:be:70(PERMANENT); UPF's actual n3 MAC is 6e:a9:db:2c:be:70",
+   "fix": null,
+   "collected_at": 1790513406.0216594,
+   "max_age_s": 150,
+   "route_dev": "access",
+   "upf_ip": "192.168.252.3",
+   "upf_mac": "6e:a9:db:2c:be:70",
+   "stray_entries": []
+  },
+  {
+   "id": "host-neighbor-n6",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host ip neigh",
+   "scope": "192.168.250.3 dev core",
+   "confidence": "high",
+   "evidence": "UPF n6 192.168.250.3 is reached on core; host neighbour entries: core:da:24:51:87:31:bb(PERMANENT); UPF's actual n6 MAC is da:24:51:87:31:bb",
+   "fix": null,
+   "collected_at": 1790513406.0470028,
+   "max_age_s": 150,
+   "route_dev": "core",
+   "upf_ip": "192.168.250.3",
+   "upf_mac": "da:24:51:87:31:bb",
+   "stray_entries": []
+  },
+  {
+   "id": "host-ue-pool-route",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host ip route",
+   "scope": "192.168.100.0/24",
+   "confidence": "high",
+   "evidence": "route 192.168.100.0/24 -> [('192.168.250.3', 'core')] (expected via UPF N6 192.168.250.3)",
+   "fix": null,
+   "collected_at": 1790513406.0719302,
+   "max_age_s": 150
+  },
+  {
+   "id": "host-ue-pool-nat",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host iptables -t nat -S",
+   "scope": "POSTROUTING -s 192.168.100.0/24",
+   "confidence": "high",
+   "evidence": "MASQUERADE for 192.168.100.0/24 present (internet egress dev eno1)",
+   "fix": null,
+   "collected_at": 1790513406.1148322,
+   "max_age_s": 150,
+   "wan_dev": "eno1"
+  },
+  {
+   "id": "host-ip-forward",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "host sysctl",
+   "scope": "net.ipv4.ip_forward",
+   "confidence": "high",
+   "evidence": "net.ipv4.ip_forward=1",
+   "fix": null,
+   "collected_at": 1790513406.1356227,
+   "max_age_s": 150
+  },
+  {
+   "id": "nf-ready:upf",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "k8s pod Ready condition",
+   "scope": "aether-5gc/upf",
+   "confidence": "high",
+   "evidence": "upf pod Ready",
+   "fix": null,
+   "collected_at": 1790513431.7469506,
+   "max_age_s": 150
+  },
+  {
+   "id": "upf-datapath-pod",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "k8s pod status",
+   "scope": "pod upf-0",
+   "confidence": "high",
+   "evidence": "upf-0 is Running",
+   "fix": null,
+   "collected_at": 1790513432.52151,
+   "max_age_s": 150
+  },
+  {
+   "id": "bess-observable",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "bessctl show module",
+   "scope": "upf-0/bessd",
+   "confidence": "high",
+   "evidence": "bessctl show module readable",
+   "fix": null,
+   "collected_at": 1790513432.5215142,
+   "max_age_s": 150
+  },
+  {
+   "id": "bess-pdr-rules",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "bessctl show module",
+   "scope": "upf-0/bessd pdrLookup",
+   "confidence": "high",
+   "evidence": "BESS pdrLookup holds 4 rule(s)",
+   "fix": null,
+   "collected_at": 1790513432.5215187,
+   "max_age_s": 150,
+   "rules": 4
+  },
+  {
+   "id": "restart:arping",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "k8s container status",
+   "scope": "upf-0/arping",
+   "confidence": "high",
+   "evidence": "arping in upf-0 has never restarted (running since 2026-09-25T03:28:32Z)",
+   "fix": null,
+   "collected_at": 1790513432.6418066,
+   "max_age_s": 150
+  },
+  {
+   "id": "restart:bessd",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "k8s container status + previous log",
+   "scope": "upf-0/bessd",
+   "confidence": "high",
+   "evidence": "bessd in upf-0 restarted 13x; last exit Error code 137 at 2026-09-26T05:07:53Z, running again since 2026-09-26T05:07:55Z",
+   "fix": null,
+   "collected_at": 1790513432.641829,
+   "max_age_s": 150,
+   "finished_at": 1790399273.0,
+   "started_at": "2026-09-26T05:07:55Z"
+  },
+  {
+   "id": "restart:pfcp-agent",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "k8s container status + previous log",
+   "scope": "upf-0/pfcp-agent",
+   "confidence": "high",
+   "evidence": "pfcp-agent in upf-0 restarted 3x; last exit Error code 137 at 2026-09-26T05:08:43Z, running again since 2026-09-26T05:08:44Z",
+   "fix": null,
+   "collected_at": 1790513432.6418371,
+   "max_age_s": 150,
+   "finished_at": 1790399323.0,
+   "started_at": "2026-09-26T05:08:44Z"
+  },
+  {
+   "id": "restart:routectl",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "k8s container status + previous log",
+   "scope": "upf-0/routectl",
+   "confidence": "high",
+   "evidence": "routectl in upf-0 restarted 7x; last exit Error code 137 at 2026-09-26T09:31:18Z, running again since 2026-09-26T09:31:19Z",
+   "fix": null,
+   "collected_at": 1790513432.6418426,
+   "max_age_s": 150,
+   "finished_at": 1790415078.0,
+   "started_at": "2026-09-26T09:31:19Z"
+  },
+  {
+   "id": "restart:web",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "k8s container status",
+   "scope": "upf-0/web",
+   "confidence": "high",
+   "evidence": "web in upf-0 has never restarted (running since 2026-09-25T03:28:31Z)",
+   "fix": null,
+   "collected_at": 1790513432.6418447,
+   "max_age_s": 150
+  },
+  {
+   "id": "log:pfcp-agent",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "pfcp-agent log (every line, as templates)",
+   "scope": "pfcp-agent log since 2026-09-26T05:08:44.701191576Z",
+   "confidence": "low",
+   "evidence": "no new, spiking or silenced pattern (24 patterns learned from its log since 2026-09-26T05:08:44.701191576Z)",
+   "fix": null,
+   "collected_at": 1790513432.6426263,
+   "max_age_s": 150,
+   "error_lines": [],
+   "anomalies": [],
+   "pod": "upf-0",
+   "container": "pfcp-agent"
+  },
+  {
+   "id": "log:bessd",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "bessd log (every line, as templates)",
+   "scope": "bessd log since 2026-09-26T05:43:22.841896683Z",
+   "confidence": "low",
+   "evidence": "no new, spiking or silenced pattern (6 patterns learned from its log since 2026-09-26T05:43:22.841896683Z)",
+   "fix": null,
+   "collected_at": 1790513432.6427197,
+   "max_age_s": 150,
+   "error_lines": [],
+   "anomalies": [],
+   "pod": "upf-0",
+   "container": "bessd"
+  },
+  {
+   "id": "log:routectl",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "routectl log (every line, as templates)",
+   "scope": "routectl log since 2026-09-26T09:31:20.691078152Z",
+   "confidence": "low",
+   "evidence": "no new, spiking or silenced pattern (22 patterns learned from its log since 2026-09-26T09:31:20.691078152Z)",
+   "fix": null,
+   "collected_at": 1790513432.6432097,
+   "max_age_s": 150,
+   "error_lines": [],
+   "anomalies": [],
+   "pod": "upf-0",
+   "container": "routectl"
+  },
+  {
+   "id": "pfcp-session-rejects",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "pfcp-agent log",
+   "scope": "PFCP session establishment, 5 min",
+   "confidence": "high",
+   "evidence": "no PFCP session establishment rejected in 5 min",
+   "fix": null,
+   "collected_at": 1790513432.6432166,
+   "max_age_s": 150,
+   "window_s": 300
+  },
+  {
+   "id": "pfcp-peer",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "pfcp-agent log",
+   "scope": "pfcp-agent log since 2026-09-26T05:08:44.701191576Z",
+   "confidence": "high",
+   "evidence": "PFCP connection(s) from 10.42.0.5 since 05:41:02; 178 session(s) programmed since the pod started",
+   "fix": null,
+   "collected_at": 1790513432.6432357,
+   "max_age_s": 150
+  },
+  {
+   "id": "bessd-crash-loop",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "pfcp-agent log (its gRPC to bessd)",
+   "scope": "pfcp-agent log since 2026-09-26T05:08:44.701191576Z, 24 h",
+   "confidence": "high",
+   "evidence": "the pfcp-agent lost bessd 0x in 24 h at []; 0 of them while its FlowMeasure stats read was in flight ('preQosFlowMeasure read failed' at the crash second)",
+   "fix": null,
+   "collected_at": 1790513432.7083175,
+   "max_age_s": 150,
+   "window_s": 86400,
+   "losses": 0,
+   "flow_read": 0
+  },
+  {
+   "id": "upf-next-hops",
+   "ok": true,
+   "status": "ok",
+   "owner": "infra",
+   "source": "routectl log",
+   "scope": "routectl missing-ARP scan",
+   "confidence": "high",
+   "evidence": "all BESS next hops resolved (routes: {'0.0.0.0/0': ('coreRoutes', 1790415080.702432), '172.20.0.0/16': ('accessRoutes', 1790415090.741709), '192.168.1.119/32': ('accessRoutes', 1790415100.783871)})",
+   "fix": null,
+   "collected_at": 1790513432.708337,
+   "max_age_s": 150
+  },
+  {
+   "id": "bess-access-routes",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "routectl log (adds after bessd start)",
+   "scope": "accessRoutes since bessd 05:07:55",
+   "confidence": "medium",
+   "evidence": "BESS accessRoutes: ['172.20.0.0/16', '192.168.1.119/32']",
+   "fix": null,
+   "collected_at": 1790513432.708359,
+   "max_age_s": 150,
+   "routes": [
+    "172.20.0.0/16",
+    "192.168.1.119/32"
+   ]
+  },
+  {
+   "id": "bess-core-routes",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "routectl log (adds after bessd start)",
+   "scope": "coreRoutes since bessd 05:07:55",
+   "confidence": "medium",
+   "evidence": "BESS coreRoutes: ['0.0.0.0/0']",
+   "fix": null,
+   "collected_at": 1790513432.7083633,
+   "max_age_s": 150,
+   "routes": [
+    "0.0.0.0/0"
+   ]
+  },
+  {
+   "id": "routectl-connected",
+   "ok": true,
+   "status": "ok",
+   "owner": "upf",
+   "source": "routectl log",
+   "scope": "routectl <-> bessd gRPC",
+   "confidence": "high",
+   "evidence": "routectl is programming BESS",
+   "fix": null,
+   "collected_at": 1790513432.7083664,
+   "max_age_s": 150
+  },
+  {
+   "id": "bess-uplink:192.168.100.37",
+   "ok": false,
+   "fix": null,
+   "collected_at": 1790513415.0614872,
+   "max_age_s": 150,
+   "status": "fail",
+   "owner": "upf",
+   "confidence": "high",
+   "source": "capture on BESS access+core + bessctl deltas",
+   "scope": "UE 192.168.100.37 session",
+   "evidence": "38 GTP-U packets from UE 192.168.100.37 entered BESS on access; 0 left decapsulated on core \u2014 BESS dropped them. Drop sinks in the same window: pdrLookup:gate1->pdrLookupFail +38; exact match with ['pdrLookup:gate1->pdrLookupFail']"
+  }
+ ],
+ "checks": [
+  {
+   "check": "pods",
+   "args": {},
+   "output": "amf-55566dc759-7kwvc/amf state=running restarts=0\nausf-58549886d9-gcplv/ausf state=running restarts=0\nkafka-controller-0/kafka state=running restarts=0\nmetricfunc-7b8db5977d-qxgvj/metricfunc state=running restarts=0\nmongodb-0/mongodb state=running restarts=0\nmongodb-1/mongodb state=running restarts=0\nmongodb-arbiter-0/mongodb-arbiter state=running restarts=0\nnrf-5654979d9c-j95hp/nrf state=running restarts=0\nnssf-647dbcf746-fccpl/nssf state=running restarts=0\npcf-8564cd8f76-rgpdg/pcf state=running restarts=0\nsimapp-6bc99fb4d8-fhfvl/simapp state=running restarts=0\nsmf-cf5fb657b-v754h/smf state=running restarts=0\nudm-769c6ff8b6-sfg8l/udm state=running restarts=0\nudr-646d9df8d-fkl7n/udr state=running restarts=0\nupf-0/arping state=running restarts=0\nupf-0/bessd state=running restarts=13\nupf-0/pfcp-agent state=running restarts=3\nupf-0/routectl state=running restarts=7\nupf-0/web state=running restarts=0\nupf-adapter-5bd6cb5d97-8bp9p/upfadapter state=running restarts=0\nwebui-6d8896b5cb-n7clh/webui state=running restarts=0"
+  },
+  {
+   "check": "bess_modules",
+   "args": {
+    "grep": "accessRoutes|coreRoutes|pdrLookup|bad_route|Fail"
+   },
+   "output": "accessRoutes          ::IPLookup(2 routes)   172.20.0.0/16 -> gate0, 192.168.1.119/32 -> gate0\n  accessRoutes:gate1->accessbad_route            pkts=0\ncoreRoutes            ::IPLookup(1 routes)   0.0.0.0/0 -> gate0\n  coreRoutes:gate1->corebad_route                pkts=0\npdrLookup             ::WildcardMatch(4 rules)\n  rule srcIface=Access tunnelIP4Dst=192.168.252.3 teid=0x3c -> gate0 (pdr 121)\n  rule srcIface=Core ueAddr=192.168.100.37 -> gate0 (pdr 122)\n  pdrLookup:gate0->farLookup                     pkts=0\n  pdrLookup:gate1->pdrLookupFail                 pkts=1904\npdrLookupFail         ::Sink                 pkts=1904"
+  },
+  {
+   "check": "pod_routes",
+   "args": {
+    "pod": "upf-0",
+    "container": "routectl"
+   },
+   "output": "# ip route\ndefault via 169.254.1.1 dev eth0 \ndefault via 192.168.250.1 dev core metric 110 \n169.254.1.1 dev eth0 scope link \n172.20.0.0/16 via 192.168.252.1 dev access \n192.168.1.119 via 192.168.252.1 dev access \n192.168.1.113 via 169.254.1.1 dev eth0 \n192.168.250.0/24 dev core proto kernel scope link src 192.168.250.3 \n192.168.252.0/24 dev access proto kernel scope link src 192.168.252.3 "
+  },
+  {
+   "check": "previous_log",
+   "args": {
+    "pod": "upf-0",
+    "container": "bessd",
+    "crash": true
+   },
+   "ok": true,
+   "output": "no crash marker (signal / panic / fatal / abort) in the previous instance's log; last lines:\n2026-09-26T04:51:17.829080532Z E0926 04:51:17.829025 429063 module.cc:226] Mismatch in number of workers for module accessDstMACE6CA9E94B13A min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.829083722Z E0926 04:51:17.829041 429063 module.cc:226] Mismatch in number of workers for module accessMerge min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.829099856Z E0926 04:51:17.829061 429063 module.cc:226] Mismatch in number of workers for module accessQ0FastPO min required 1 max allowed 1 attached workers 0\n2026-09-26T04:51:17.829108115Z E0926 04:51:17.829077 429063 module.cc:226] Mismatch in number of workers for module accessQSplit min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.829118422Z E0926 04:51:17.829093 429063 module.cc:226] Mismatch in number of workers for module accessSrcEther min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.829148921Z E0926 04:51:17.829110 429063 module.cc:226] Mismatch in number of workers for module access_measure min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.830082560Z W0926 04:51:17.830029 429064 metadata.cc:79] Metadata attr timestamp/8 of module access_measure has no upstream module that sets the value!\n2026-09-26T04:51:17.830087600Z I0926 04:51:17.830058 429064 bessctl.cc:520] *** Resuming ***\n2026-09-26T04:51:17.830539083Z I0926 04:51:17.830487 429065 bessctl.cc:491] *** All workers have been paused ***\n2026-09-26T04:51:17.832005344Z I0926 04:51:17.831908 429067 bessctl.cc:695] Checking scheduling constraints\n2026-09-26T04:51:17.832047937Z E0926 04:51:17.832008 429067 module.cc:226] Mismatch in number of workers for module accessMerge min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.832052384Z E0926 04:51:17.832020 429067 module.cc:226] Mismatch in number of workers for module accessQ0FastPO min required 1 max allowed 1 attached workers 0\n2026-09-26T04:51:17.832057954Z E0926 04:51:17.832028 429067 module.cc:226] Mismatch in number of workers for module accessQSplit min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.832109398Z E0926 04:51:17.832038 429067 module.cc:226] Mismatch in number of workers for module accessSrcEther min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.832113451Z E0926 04:51:17.832079 429067 module.cc:226] Mismatch in number of workers for module access_measure min required 1 max allowed 64 attached workers 0\n2026-09-26T04:51:17.833966206Z W0926 04:51:17.833859 429068 metadata.cc:79] Metadata attr timestamp/8 of module access_measure has no upstream module that sets the value!\n2026-09-26T04:51:17.834137592Z I0926 04:51:17.834075 429068 bessctl.cc:520] *** Resuming ***\n2026-09-26T04:51:17.834898778Z I0926 04:51:17.834815 429069 bessctl.cc:491] *** All workers have been paused ***\n2026-09-26T04:51:17.836139086Z I0926 04:51:17.836059 429071 bessctl.cc:695] Checking scheduling constraints\n2026-09-26T04:51:17.837160399Z I0926 04:51:17.837097 429072 bessctl.cc:520] *** Resuming ***",
+   "captured": "live 2026-09-27 (upf-0 state behind the case's restart facts)"
+  },
+  {
+   "check": "previous_log",
+   "args": {
+    "pod": "upf-0",
+    "container": "routectl",
+    "crash": true
+   },
+   "ok": true,
+   "output": "no crash marker (signal / panic / fatal / abort) in the previous instance's log; last lines:\n2026-09-26T09:29:41.949794186Z 2026-09-26 09:29:41,949 INFO Missing ARP entries: []\n2026-09-26T09:29:41.949837623Z 2026-09-26 09:29:41,949 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:29:51.957538827Z 2026-09-26 09:29:51,957 INFO Missing ARP entries: []\n2026-09-26T09:29:51.957562854Z 2026-09-26 09:29:51,957 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:30:01.964889325Z 2026-09-26 09:30:01,964 INFO Missing ARP entries: []\n2026-09-26T09:30:01.964911447Z 2026-09-26 09:30:01,964 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:30:11.966917864Z 2026-09-26 09:30:11,966 INFO Missing ARP entries: []\n2026-09-26T09:30:11.966940788Z 2026-09-26 09:30:11,966 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:30:21.970653720Z 2026-09-26 09:30:21,970 INFO Missing ARP entries: []\n2026-09-26T09:30:21.970704759Z 2026-09-26 09:30:21,970 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:30:31.976943911Z 2026-09-26 09:30:31,976 INFO Missing ARP entries: []\n2026-09-26T09:30:31.976976108Z 2026-09-26 09:30:31,976 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:30:41.980064627Z 2026-09-26 09:30:41,979 INFO Missing ARP entries: []\n2026-09-26T09:30:41.980092744Z 2026-09-26 09:30:41,979 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:30:51.990228621Z 2026-09-26 09:30:51,990 INFO Missing ARP entries: []\n2026-09-26T09:30:51.990267885Z 2026-09-26 09:30:51,990 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:31:01.996215067Z 2026-09-26 09:31:01,996 INFO Missing ARP entries: []\n2026-09-26T09:31:01.996265936Z 2026-09-26 09:31:01,996 INFO Finished pinging missing ARP entries. Sleeping...\n2026-09-26T09:31:11.999464197Z 2026-09-26 09:31:11,999 INFO Missing ARP entries: []\n2026-09-26T09:31:11.999482367Z 2026-09-26 09:31:11,999 INFO Finished pinging missing ARP entries. Sleeping...",
+   "captured": "live 2026-09-27 (upf-0 state behind the case's restart facts)"
+  },
+  {
+   "check": "previous_log",
+   "args": {
+    "pod": "upf-0",
+    "container": "pfcp-agent",
+    "crash": true
+   },
+   "ok": true,
+   "output": "no crash marker (signal / panic / fatal / abort) in the previous instance's log; last lines:\n2026-09-26T05:01:15.280899406Z 2026-09-26T05:01:15.280Z\tWARN\tpfcpiface/parse_qer.go:84\tcould not read GBRDL. It might be because of non-GBR flow\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:01:15.280903592Z 2026-09-26T05:01:15.280Z\tINFO\tpfcpiface/session_qer.go:130\tsession QER found. QER ID: 141\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:01:15.280905781Z 2026-09-26T05:01:15.280Z\tINFO\tpfcpiface/session_qer.go:130\tsession QER found. QER ID: 141\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:01:15.283720341Z 2026-09-26T05:01:15.283Z\tINFO\tpfcpiface/session_pdr.go:28\tadd PDRs with UPF alloc IPs to Establishment response\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:01:15.283745155Z 2026-09-26T05:01:15.283Z\tINFO\tpfcpiface/session_pdr.go:29\tPDRs: [PDR(id=93, F-SEID=8128651302527700507, srcIface=1, tunnelIPv4Dst=192.168.252.3/ffffffff, tunnelTEID=43/ffffffff, ueAddress=192.168.100.22, applicationFilter=ApplicationFilter(srcIP=192.168.100.22/ffffffff, dstIP=0.0.0.0/0, proto=0/0, srcPort={0-65535}, dstPort={0-65535}), precedence=250, F-SEID IP=170524844, counterID=0, farID=93, qerIDs=[139 141], needDecap=1, allocIPFlag=false) PDR(id=94, F-SEID=8128651302527700507, srcIface=2, tunnelIPv4Dst=0.0.0.0/0, tunnelTEID=0/0, ueAddress=192.168.100.22, applicationFilter=ApplicationFilter(srcIP=0.0.0.0/0, dstIP=192.168.100.22/ffffffff, proto=0/0, srcPort={0-65535}, dstPort={0-65535}), precedence=250, F-SEID IP=170524844, counterID=0, farID=94, qerIDs=[140 141], needDecap=0, allocIPFlag=false)]\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:01:15.283766595Z 2026-09-26T05:01:15.283Z\tINFO\tpfcpiface/session_pdr.go:31\tpdrID: 93\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:01:15.283773979Z 2026-09-26T05:01:15.283Z\tINFO\tpfcpiface/session_pdr.go:33\tadding PDR with tunnel TEID: 43\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:01:15.283819976Z 2026-09-26T05:01:15.283Z\tINFO\tpfcpiface/session_pdr.go:31\tpdrID: 94\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:08:01.394987022Z 2026-09-26T05:08:01.394Z\tINFO\tpfcpiface/conn.go:233\tread timeout for connection 10.42.0.5:8805<->10.42.0.172:8805, is the SMF still alive?\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:08:01.398175234Z 2026-09-26T05:08:01.398Z\tERROR\tpfcpiface/bess.go:1175\tfarLookup method failed with resp: error:{code:2 errmsg:\"rule doesn't exist\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.398606840Z 2026-09-26T05:08:01.398Z\tERROR\tpfcpiface/bess.go:861\tpdrLookup method failed with resp: error:{code:2 errmsg:\"failed to delete a rule\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.398619856Z 2026-09-26T05:08:01.398Z\tERROR\tpfcpiface/bess.go:1175\tfarLookup method failed with resp: error:{code:2 errmsg:\"rule doesn't exist\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.398623063Z 2026-09-26T05:08:01.398Z\tERROR\tpfcpiface/bess.go:861\tpdrLookup method failed with resp: error:{code:2 errmsg:\"failed to delete a rule\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.400235896Z 2026-09-26T05:08:01.400Z\tERROR\tpfcpiface/bess.go:1175\tfarLookup method failed with resp: error:{code:2 errmsg:\"rule doesn't exist\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.400757834Z 2026-09-26T05:08:01.400Z\tERROR\tpfcpiface/bess.go:861\tpdrLookup method failed with resp: error:{code:2 errmsg:\"failed to delete a rule\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.400774415Z 2026-09-26T05:08:01.400Z\tERROR\tpfcpiface/bess.go:1175\tfarLookup method failed with resp: error:{code:2 errmsg:\"rule doesn't exist\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.400777631Z 2026-09-26T05:08:01.400Z\tERROR\tpfcpiface/bess.go:861\tpdrLookup method failed with resp: error:{code:2 errmsg:\"failed to delete a rule\"}, err: <nil>\t{\"component\": \"UPF\", \"category\": \"BESS\"}\n2026-09-26T05:08:01.401411184Z 2026-09-26T05:08:01.401Z\tINFO\tpfcpiface/conn.go:305\tshutdown complete for 10.42.0.172:8805\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:08:01.401425442Z 2026-09-26T05:08:01.401Z\tINFO\tpfcpiface/conn.go:178\tremoved connection to 10.42.0.172:8805\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}\n2026-09-26T05:08:02.391467549Z 2026-09-26T05:08:02.391Z\tINFO\tpfcpiface/conn.go:139\tcreated PFCPConn from: 10.42.0.5:8805 to: 10.42.0.172:8805\t{\"component\": \"UPF\", \"category\": \"Pfcp\"}",
+   "captured": "live 2026-09-27 (upf-0 state behind the case's restart facts)"
+  },
+  {
+   "check": "container_status",
+   "args": {
+    "pod": "upf-0"
+   },
+   "ok": false,
+   "output": "[refused] container '' is not a valid k8s name",
+   "captured": "live 2026-09-27 (upf-0 state behind the case's restart facts)"
+  },
+  {
+   "check": "events",
+   "args": {},
+   "ok": true,
+   "output": "no events",
+   "captured": "live 2026-09-27 (upf-0 state behind the case's restart facts)"
+  }
+ ],
+ "logs": [
+  {
+   "pod": "upf-0",
+   "container": "routectl",
+   "text": "2026-09-27T12:43:40.123456789Z INFO route_control.py: Route entry 172.20.0.0/16 added to accessRoutes\n2026-09-27T12:43:43.123456790Z INFO route_control.py: Route entry 192.168.1.119/32 added to accessRoutes\n2026-09-27T12:43:46.123456791Z INFO route_control.py: Route entry 0.0.0.0/0 added to coreRoutes"
+  },
+  {
+   "pod": "upf-0",
+   "container": "pfcp-agent",
+   "text": "2026-09-27T12:45:20.123456789Z level=info msg=\"Received PFCP session establishment request\" seid=0x7 ue=192.168.100.37\n2026-09-27T12:45:23.123456790Z level=info msg=\"Added PDR\" id=121 teid=0x3c tunnelIP4Dst=192.168.252.3 srcIface=Access ue=192.168.100.37\n2026-09-27T12:45:26.123456791Z level=info msg=\"Added PDR\" id=122 srcIface=Core ue=192.168.100.37\n2026-09-27T12:45:29.123456792Z level=info msg=\"Added FAR\" id=2 action=forward dstIface=Access tunnelIP4Dst=192.168.1.119 teid=0x5"
+  },
+  {
+   "pod": "upf-0",
+   "container": "bessd",
+   "text": "2026-09-27T12:40:20.123456789Z I0927 bessd.cc:512] Loading pipeline from /opt/bess/bessctl/conf/up4.bess\n2026-09-27T12:40:23.123456790Z I0927 up4.bess] gtppsc=False: GTP-U extension headers are not parsed on access\n2026-09-27T12:40:26.123456791Z I0927 bessd.cc:540] Pipeline ready: access=access core=core workers=1"
+  }
+ ],
+ "configmaps": {
+  "upf": [
+   "upf.jsonc:access.ifname = \"access\"",
+   "upf.jsonc:core.ifname = \"core\"",
+   "upf.jsonc:cpiface.dnn = \"internet\"   // [Optional] Below parameters",
+   "upf.jsonc:cpiface.enable_ue_ip_alloc = true",
+   "upf.jsonc:cpiface.hostname = \"upf\"",
+   "upf.jsonc:cpiface.http_port = \"8080\"",
+   "upf.jsonc:cpiface.ue_ip_pool = \"192.168.100.0/24\"",
+   "upf.jsonc:enable_notify_bess = true",
+   "upf.jsonc:gtppsc = false   // Enable PDU Session Container extension",
+   "upf.jsonc:hwcksum = true   // Enable hardware offload of checksum. Might disable vector PMD",
+   "upf.jsonc:log_level = \"info\"   // [Optional] Set the log level to one of \"panic\", \"fatal\", \"error\", \"warn\", \"info\", \"debug\"",
+   "upf.jsonc:max_sessions = 50000",
+   "upf.jsonc:measure_flow = false   // [Optional] Whether to enable flow-level measurements",
+   "upf.jsonc:measure_upf = true   // [Optional] Telemetry-See this link for details: https://github.com/omec-project/bess/blob/master/bessctl/module_tests/timestamp.py",
+   "upf.jsonc:mode = \"af_packet\"   // UPF support various configuration modes:",
+   "upf.jsonc:notify_sockaddr = \"/pod-share/notifycp\"",
+   "upf.jsonc:qci_qos_config[0].burst_duration_ms = 10",
+   "upf.jsonc:qci_qos_config[0].cbs = 50000",
+   "upf.jsonc:qci_qos_config[0].ebs = 50000",
+   "upf.jsonc:qci_qos_config[0].pbs = 50000",
+   "upf.jsonc:qci_qos_config[0].priority = 7",
+   "upf.jsonc:qci_qos_config[0].qci = 0   // Default values for QERs with QCI/QFI not listed below",
+   "upf.jsonc:slice_rate_limit_config.n3_bps = 10000000000   // Downlink policer",
+   "upf.jsonc:slice_rate_limit_config.n3_burst_bytes = 12500000",
+   "upf.jsonc:slice_rate_limit_config.n6_bps = 10000000000   // Uplink policer",
+   "upf.jsonc:slice_rate_limit_config.n6_burst_bytes = 12500000",
+   "upf.jsonc:table_sizes.appQERLookup = 200000   // there are 2 QERs and 2 entries per QER",
+   "upf.jsonc:table_sizes.farLookup = 150000   // there are 3 FARs",
+   "upf.jsonc:table_sizes.pdrLookup = 50000   // Example sizes based on sim mode and 50K sessions. Customize as per your control plane 50K per unique tuple, we send 4 unique PDR patterns",
+   "upf.jsonc:table_sizes.sessionQERLookup = 100000   // there is 1 session QER and 2 entries per session QER",
+   "upf.jsonc:workers = 1   // Number of worker threads. Default: 1"
+  ]
+ },
+ "expect": {
+  "root": "bess-uplink:192.168.100.37",
+  "min_status": "probable",
+  "cause_any": [
+   [
+    "gtppsc",
+    "psc",
+    "pdu session container",
+    "extension header"
+   ]
+  ]
+ },
+ "pods": [
+  {
+   "metadata": {
+    "name": "amf-55566dc759-7kwvc"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "amf"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "ausf-58549886d9-gcplv"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "ausf"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "mongodb-0"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "mongodb"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "mongodb-1"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "mongodb"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "nrf-5654979d9c-j95hp"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "nrf"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "nssf-647dbcf746-fccpl"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "nssf"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "pcf-8564cd8f76-rgpdg"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "pcf"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "smf-cf5fb657b-v754h"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "smf"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "udm-769c6ff8b6-sfg8l"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "udm"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "udr-646d9df8d-fkl7n"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "udr"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "upf-0"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "arping"
+     },
+     {
+      "name": "bessd"
+     },
+     {
+      "name": "pfcp-agent"
+     },
+     {
+      "name": "routectl"
+     },
+     {
+      "name": "web"
+     }
+    ],
+    "volumes": [
+     {
+      "configMap": {
+       "name": "upf"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "metadata": {
+    "name": "upf-adapter-5bd6cb5d97-8bp9p"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "upfadapter"
+     }
+    ],
+    "volumes": []
+   }
+  },
+  {
+   "metadata": {
+    "name": "webui-6d8896b5cb-n7clh"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "webui"
+     }
+    ],
+    "volumes": []
+   }
+  }
+ ],
+ "now": 1790513420.0614872
+}

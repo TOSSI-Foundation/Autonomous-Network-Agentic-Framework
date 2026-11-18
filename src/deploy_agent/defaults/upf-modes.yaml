@@ -1,0 +1,21 @@
+# What each user-plane mode needs from the server. Data, not code: edit to add a driver or change a limit.
+# Driver names are the Linux kernel drivers (/sys/class/net/<nic>/device/driver).
+
+dpdk:
+  # NICs whose kernel driver has a DPDK poll-mode driver (DPDK supported-NICs list)
+  drivers: [i40e, ice, iavf, ixgbe, ixgbevf, igb, igc, e1000e, mlx5_core, mlx4_core, bnxt_en, virtio_net, vmxnet3,
+            ena, qede, enic, txgbe, ngbe, hns3]
+  # these keep the kernel driver (bifurcated): no vfio-pci binding needed
+  bifurcated: [mlx5_core, mlx4_core]
+  hugepages_gb: 4                 # hugepage memory the UPF needs
+  cpu_flags_x86: [sse4_2]         # the minimum instruction set DPDK is built for on x86_64
+
+af_xdp:
+  min_kernel: "5.4"
+  # drivers with native (zero-copy capable) XDP; any other NIC only gets generic XDP — no faster than AF_PACKET
+  native_drivers: [i40e, ice, iavf, ixgbe, ixgbevf, igb, igc, mlx5_core, mlx4_core, bnxt_en, virtio_net, veth, ena,
+                   qede, stmmac, tsnep, nfp]
+
+cndp:
+  min_kernel: "5.4"
+  hugepages_gb: 2                 # CNDP's buffer pools use hugepages

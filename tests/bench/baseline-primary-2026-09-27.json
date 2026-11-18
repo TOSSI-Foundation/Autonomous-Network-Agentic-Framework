@@ -1,0 +1,758 @@
+{
+ "summary": {
+  "primary": {
+   "cases": 10,
+   "errors": 0,
+   "accuracy": 0.4,
+   "root_accuracy": 0.8,
+   "cause_accuracy": 0.375,
+   "proven_rate": 0.25,
+   "false_proof_rate": 0.0,
+   "median_seconds": 158.45,
+   "tokens": 589668
+  }
+ },
+ "results": [
+  {
+   "case": "gtppsc-off-uplink-pdr-miss",
+   "model": "primary",
+   "roots": [
+    "bess-uplink:192.168.100.37"
+   ],
+   "root": "bess-uplink:192.168.100.37",
+   "root_ok": true,
+   "status": "proven",
+   "cause": "packets die in pdrLookup (pdrLookupFail): they carry a TEID / UE address no rule in BESS matches \u2014 the session is not (or no longer) programmed in BESS, or the gNB still uses a released session",
+   "rounds": 4,
+   "seconds": 249.6,
+   "checks_asked": 8,
+   "checks_missing": 2,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "bess_modules",
+     "args": {
+      "grep": "accessRoutes|coreRoutes|pdrLookup|bad_route|Fail"
+     },
+     "recorded": true
+    },
+    {
+     "check": "pod_routes",
+     "args": {
+      "pod": "upf-0",
+      "container": "routectl"
+     },
+     "recorded": true
+    },
+    {
+     "check": "configmap",
+     "args": {
+      "name": "upf",
+      "grep": "gtppsc|mode|ifname|ue_ip_pool|measure"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "upf-0",
+      "container": "routectl",
+      "pattern": "route|[Aa]dd.*route|[Dd]el.*route"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "upf-0",
+      "container": "pfcp-agent",
+      "pattern": "192\\.168\\.100\\.37"
+     },
+     "recorded": true
+    },
+    {
+     "check": "bess_modules",
+     "args": {
+      "grep": "pdrLookup|GTP-U|teid"
+     },
+     "recorded": false
+    },
+    {
+     "check": "bess_modules",
+     "args": {
+      "grep": "pdrLookup|farLookup"
+     },
+     "recorded": false
+    }
+   ],
+   "llm_calls": 7,
+   "prompt_tokens": 45688,
+   "completion_tokens": 9122,
+   "reason": "H1 supported by ['bess-uplink:192.168.100.37', 'check:1']; every alternative contradicted; last LLM answer unusable: check bess_modules {'grep': 'pdrLookup|farLookup'} is a near-repeat of check:7 {'grep': 'pdrLookup|farLookup'} (same target, almost the same filter) \u2014 it cannot show anything new; loo",
+   "cause_ok": false,
+   "status_ok": true,
+   "correct": false
+  },
+  {
+   "case": "mongo-no-primary",
+   "model": "primary",
+   "roots": [
+    "gnb-n2",
+    "mongo-primary",
+    "nf-ready:webui"
+   ],
+   "root": "mongo-primary",
+   "root_ok": true,
+   "status": "probable",
+   "cause": "The MongoDB replica set has no PRIMARY because mongodb-0 and mongodb-1 both entered SECONDARY state without electing a PRIMARY, likely due to a split-brain or network partition preventing quorum, causing dependent services like webui to fail on startup when attempting to connect to MongoDB.",
+   "rounds": 4,
+   "seconds": 143.9,
+   "checks_asked": 4,
+   "checks_missing": 3,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "previous_log",
+     "args": {
+      "pod": "webui-6d8896b5cb-n7clh",
+      "container": "webui",
+      "crash": true
+     },
+     "recorded": false
+    },
+    {
+     "check": "log_window",
+     "args": {
+      "pod": "mongodb-0",
+      "container": "mongodb",
+      "around": "2026-09-27T12:50:10Z",
+      "before_s": 60,
+      "after_s": 10,
+      "grep": "election|replSet|PRIMARY|SECONDARY|election failed|not electable"
+     },
+     "recorded": false
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "mongodb-0",
+      "container": "mongodb",
+      "pattern": "replSet.*election|not electable|no primary"
+     },
+     "recorded": false
+    }
+   ],
+   "llm_calls": 6,
+   "prompt_tokens": 49977,
+   "completion_tokens": 4376,
+   "reason": "alternatives not ruled out: ['H2', 'H3']; support is thin (['mongo-primary']; needs >= 2 incl. an executed check); last LLM answer unusable: check log_window {'pod': 'mongodb-0', 'container': 'mongodb', 'around': '2026-09-27T12:50:10Z', 'before_s': 60, 'after_s': 10, 'grep': 'election|replSet|PRIMAR",
+   "cause_ok": true,
+   "status_ok": true,
+   "correct": true
+  },
+  {
+   "case": "negative-amf-retry-recovers",
+   "model": "primary",
+   "roots": [
+    "log-anomaly:7c1e0b9a44d2"
+   ],
+   "root": "log-anomaly:7c1e0b9a44d2",
+   "root_ok": true,
+   "status": "probable",
+   "cause": "SMF service endpoint temporarily unreachable at the network level (e.g., DNS resolution delay, transient network partition, or slow response causing context deadline exceeded)",
+   "rounds": 2,
+   "seconds": 99.2,
+   "checks_asked": 4,
+   "checks_missing": 1,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "log_window",
+     "args": {
+      "pod": "amf-55566dc759-7kwvc",
+      "container": "amf",
+      "around": "2026-09-27T12:46:20Z",
+      "before_s": 30,
+      "after_s": 15
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "amf-55566dc759-7kwvc",
+      "container": "amf",
+      "pattern": "retrying.*discovery"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_window",
+     "args": {
+      "pod": "smf-cf5fb657b-v754h",
+      "container": "smf",
+      "around": "2026-09-27T12:46:13Z",
+      "before_s": 10,
+      "after_s": 10
+     },
+     "recorded": false
+    }
+   ],
+   "llm_calls": 3,
+   "prompt_tokens": 26813,
+   "completion_tokens": 3412,
+   "reason": "support is thin (['check:1']; needs >= 2 incl. an executed check); last LLM answer unusable: check log_window {'pod': 'smf-cf5fb657b-v754h', 'container': 'smf', 'around': '2026-09-27T12:46:13Z', 'before_s': 10, 'after_s': 10, 'previous': True} is a near-repeat of check:3 {'pod': 'smf-cf5fb657b-v754h",
+   "false_proof": false,
+   "cause_ok": true,
+   "correct": true
+  },
+  {
+   "case": "negative-drops-for-released-session",
+   "model": "primary",
+   "roots": [
+    "bess-drops"
+   ],
+   "root": "bess-drops",
+   "root_ok": true,
+   "status": "probable",
+   "cause": "packets arrive at pdrLookup gate1 because they carry a TEID / UE address that is not in any PDR rule \u2014 the session was never or no longer programmed in BESS, or the gNB reused a released session",
+   "rounds": 5,
+   "seconds": 231.1,
+   "checks_asked": 7,
+   "checks_missing": 2,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "bess_modules",
+     "args": {
+      "grep": "accessRoutes|coreRoutes|pdrLookup|bad_route|Fail"
+     },
+     "recorded": true
+    },
+    {
+     "check": "pod_routes",
+     "args": {
+      "pod": "upf-0",
+      "container": "routectl"
+     },
+     "recorded": true
+    },
+    {
+     "check": "configmap",
+     "args": {
+      "name": "upf",
+      "grep": "gtppsc|mode|ifname|ue_ip_pool|measure"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "upf-0",
+      "container": "routectl",
+      "pattern": "route|[Aa]dd.*route|[Dd]el.*route"
+     },
+     "recorded": true
+    },
+    {
+     "check": "bess_modules",
+     "args": {
+      "grep": "pdrLookup|farLookup|ueAddr|teid|tunnelIP4Dst"
+     },
+     "recorded": false
+    },
+    {
+     "check": "bess_modules",
+     "args": {
+      "grep": "farLookup"
+     },
+     "recorded": false
+    }
+   ],
+   "llm_calls": 9,
+   "prompt_tokens": 57495,
+   "completion_tokens": 7856,
+   "reason": "support is thin (['check:1']; needs >= 2 incl. an executed check); last LLM answer unusable: check bess_modules {'grep': 'farLookup'} is a near-repeat of check:6 {'grep': 'farLookup'} (same target, almost the same filter) \u2014 it cannot show anything new; look elsewhere or conclude",
+   "false_proof": false,
+   "cause_ok": true,
+   "correct": true
+  },
+  {
+   "case": "nrf-stale-ausf-old-plmn",
+   "model": "primary",
+   "roots": [
+    "ue:001010100007488",
+    "log:amf"
+   ],
+   "root": "ue:001010100007488",
+   "root_ok": true,
+   "status": "undetermined",
+   "cause": "",
+   "rounds": 8,
+   "seconds": 592.1,
+   "checks_asked": 8,
+   "checks_missing": 1,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "log_window",
+     "args": {
+      "pod": "amf-55566dc759-7kwvc",
+      "container": "amf",
+      "around": "2026-09-27T12:48:50Z",
+      "before_s": 30,
+      "after_s": 30,
+      "grep": "AUSF|ausf|NRF.*discovery|cache.*miss"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "amf-55566dc759-7kwvc",
+      "container": "amf",
+      "pattern": "cache miss for nftype AUSF"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "amf-55566dc759-7kwvc",
+      "container": "amf",
+      "pattern": "NRF.*discovery.*AUSF|AUSF.*NRF.*response"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "amf-55566dc759-7kwvc",
+      "container": "amf",
+      "pattern": "consumer/nf_discovery\\.go.*discovery.*AUSF|discovery.*AUSF.*NRF"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_window",
+     "args": {
+      "pod": "amf-55566dc759-7kwvc",
+      "container": "amf",
+      "around": "2026-09-27T12:40:25Z",
+      "before_s": 10,
+      "after_s": 10,
+      "grep": "discovery.*AUSF|AUSF.*discovery|consumer/nf_discovery"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "amf-55566dc759-7kwvc",
+      "container": "amf",
+      "pattern": "discovery request for nftype AUSF sent to NRF"
+     },
+     "recorded": true
+    },
+    {
+     "check": "configmap",
+     "args": {
+      "name": "amfcfg",
+      "grep": "NRF|nrf|endpoint|url|host|port"
+     },
+     "recorded": false
+    }
+   ],
+   "llm_calls": 11,
+   "prompt_tokens": 111609,
+   "completion_tokens": 22580,
+   "reason": "no hypothesis has verified support without a verified contradiction; last LLM answer unusable: check log_search {'pod': 'amf-55566dc759-7kwvc', 'container': 'amf', 'pattern': 'discovery request for nftype AUSF sent to NRF'} is a near-repeat of check:6 {'pod': 'amf-55566dc759-7kwvc', 'container': 'am",
+   "cause_ok": false,
+   "status_ok": false,
+   "correct": false
+  },
+  {
+   "case": "real-subscriber-not-provisioned",
+   "model": "primary",
+   "roots": [
+    "gnb-n2",
+    "subscriber:001010100007489"
+   ],
+   "root": "subscriber:001010100007489",
+   "root_ok": true,
+   "status": "probable",
+   "cause": "the database the UDR reads (authentication) holds no authenticationSubscription record for imsi-001010100007489, while it holds them for registered subscribers",
+   "rounds": 3,
+   "seconds": 151.9,
+   "checks_asked": 8,
+   "checks_missing": 0,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "mongo_collections",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "mongo_find",
+     "args": {
+      "db": "authentication",
+      "collection": "subscriptionData.authenticationData.authenticationSubscription",
+      "filter": {},
+      "limit": 1
+     },
+     "recorded": true
+    },
+    {
+     "check": "mongo_find",
+     "args": {
+      "db": "authentication",
+      "collection": "subscriptionData.authenticationData.authenticationSubscription",
+      "filter": {
+       "ueId": "imsi-001010100007489"
+      }
+     },
+     "recorded": true
+    },
+    {
+     "check": "mongo_find",
+     "args": {
+      "db": "authentication",
+      "collection": "subscriptionData.authenticationData.authenticationSubscription",
+      "filter": {
+       "ueId": {
+        "$regex": "0007489"
+       }
+      }
+     },
+     "recorded": true
+    },
+    {
+     "check": "mongo_find",
+     "args": {
+      "db": "local",
+      "collection": "oplog.rs",
+      "filter": {
+       "op": "d",
+       "ns": "authentication.subscriptionData.authenticationData.authenticationSubscription"
+      },
+      "limit": 5
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "webui-6d8896b5cb-n7clh",
+      "container": "webui",
+      "pattern": "001010100007489"
+     },
+     "recorded": true
+    },
+    {
+     "check": "configmap",
+     "args": {
+      "name": "udr",
+      "grep": "mongo|DbName|[Uu]rl"
+     },
+     "recorded": true
+    }
+   ],
+   "llm_calls": 5,
+   "prompt_tokens": 32887,
+   "completion_tokens": 5689,
+   "reason": "support is thin (['subscriber:001010100007489']; needs >= 2 incl. an executed check); the LLM has no further check that could separate the hypotheses",
+   "cause_ok": true,
+   "status_ok": false,
+   "correct": false
+  },
+  {
+   "case": "route-to-gnb-via-eth0",
+   "model": "primary",
+   "roots": [
+    "upf-route-to-gnb"
+   ],
+   "root": "upf-route-to-gnb",
+   "root_ok": true,
+   "status": "proven",
+   "cause": "BESS accessRoutes only contains 172.20.0.0/16 because routectl programs accessRoutes only from routes attached to the access interface, but the kernel routes 192.168.1.119 via eth0 (not access), so routectl never adds it to accessRoutes.",
+   "rounds": 1,
+   "seconds": 30.0,
+   "checks_asked": 7,
+   "checks_missing": 0,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "bess_modules",
+     "args": {
+      "grep": "accessRoutes|coreRoutes|pdrLookup|bad_route|Fail"
+     },
+     "recorded": true
+    },
+    {
+     "check": "pod_routes",
+     "args": {
+      "pod": "upf-0",
+      "container": "routectl"
+     },
+     "recorded": true
+    },
+    {
+     "check": "pod_routes",
+     "args": {
+      "pod": "upf-0",
+      "container": "routectl",
+      "dst": "192.168.1.119"
+     },
+     "recorded": true
+    },
+    {
+     "check": "configmap",
+     "args": {
+      "name": "upf",
+      "grep": "gtppsc|mode|ifname|ue_ip_pool|measure"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "upf-0",
+      "container": "routectl",
+      "pattern": "192\\.168\\.1\\.119|[Aa]dd.*route|[Dd]el.*route"
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "upf-0",
+      "container": "pfcp-agent",
+      "pattern": "192\\.168\\.100\\.37"
+     },
+     "recorded": true
+    }
+   ],
+   "llm_calls": 2,
+   "prompt_tokens": 8183,
+   "completion_tokens": 1434,
+   "reason": "H1 supported by ['bess-access-routes', 'check:3']; every alternative contradicted",
+   "cause_ok": true,
+   "status_ok": true,
+   "correct": true
+  },
+  {
+   "case": "smf-counter-ip-outside-pool",
+   "model": "primary",
+   "roots": [
+    "ue-ip-pool"
+   ],
+   "root": "ue-ip-pool",
+   "root_ok": true,
+   "status": "undetermined",
+   "cause": "",
+   "rounds": 4,
+   "seconds": 165.0,
+   "checks_asked": 4,
+   "checks_missing": 2,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "previous_log",
+     "args": {
+      "pod": "upf-0",
+      "container": "bessd",
+      "crash": true
+     },
+     "recorded": true
+    },
+    {
+     "check": "log_search",
+     "args": {
+      "pod": "upf-0",
+      "container": "bessd",
+      "pattern": "Mismatch in number of workers"
+     },
+     "recorded": false
+    },
+    {
+     "check": "previous_log",
+     "args": {
+      "pod": "upf-0",
+      "container": "bessd",
+      "crash": true,
+      "grep": "Mismatch in number of workers"
+     },
+     "recorded": false
+    }
+   ],
+   "llm_calls": 5,
+   "prompt_tokens": 48882,
+   "completion_tokens": 5200,
+   "reason": "no hypothesis has verified support without a verified contradiction; last LLM answer unusable: check previous_log {'pod': 'upf-0', 'container': 'bessd', 'crash': True, 'tail': 50} is a near-repeat of check:1 {'pod': 'upf-0', 'container': 'bessd', 'crash': True} (same target, almost the same filter) ",
+   "cause_ok": false,
+   "status_ok": false,
+   "correct": false
+  },
+  {
+   "case": "smf-stale-upf-pod-ip",
+   "model": "primary",
+   "roots": [
+    "pfcp-association"
+   ],
+   "root": "pfcp-association",
+   "root_ok": false,
+   "status": "undetermined",
+   "cause": "",
+   "rounds": 4,
+   "seconds": 140.0,
+   "checks_asked": 4,
+   "checks_missing": 3,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "container_status",
+     "args": {
+      "pod": "upf-0",
+      "container": "pfcp-agent"
+     },
+     "recorded": false
+    },
+    {
+     "check": "configmap",
+     "args": {
+      "name": "smfcfg",
+      "grep": "smf.*ip|smf.*host|smf.*port|upf.*ip|upf.*host|upf.*port"
+     },
+     "recorded": false
+    },
+    {
+     "check": "configmap",
+     "args": {
+      "name": "smfcfg"
+     },
+     "recorded": false
+    }
+   ],
+   "llm_calls": 7,
+   "prompt_tokens": 50106,
+   "completion_tokens": 5796,
+   "reason": "no hypothesis has verified support without a verified contradiction; last LLM answer unusable: check configmap {'name': 'smfcfg'} repeats one already run (same target and filter; only the window or size differs) \u2014 look somewhere else (another container, pod_timeline, log_search, configmap) or conclu",
+   "cause_ok": false,
+   "status_ok": false,
+   "correct": false
+  },
+  {
+   "case": "upf-no-net-admin",
+   "model": "primary",
+   "roots": [
+    "pfcp-association",
+    "bess-pdr-rules"
+   ],
+   "root": "pfcp-association",
+   "root_ok": false,
+   "status": "undetermined",
+   "cause": "",
+   "rounds": 6,
+   "seconds": 233.4,
+   "checks_asked": 6,
+   "checks_missing": 3,
+   "asked": [
+    {
+     "check": "pods",
+     "args": {},
+     "recorded": true
+    },
+    {
+     "check": "previous_log",
+     "args": {
+      "pod": "upf-0",
+      "container": "pfcp-agent",
+      "crash": true
+     },
+     "recorded": true
+    },
+    {
+     "check": "bess_modules",
+     "args": {
+      "grep": "PDR|FAR|QER"
+     },
+     "recorded": false
+    },
+    {
+     "check": "previous_log",
+     "args": {
+      "pod": "upf-0",
+      "container": "bessd",
+      "crash": true
+     },
+     "recorded": true
+    },
+    {
+     "check": "previous_log",
+     "args": {
+      "pod": "upf-0",
+      "container": "bessd",
+      "crash": true,
+      "grep": "worker|Worker|attach|Attach"
+     },
+     "recorded": false
+    },
+    {
+     "check": "previous_log",
+     "args": {
+      "pod": "upf-0",
+      "container": "bessd",
+      "crash": true,
+      "grep": "Mismatch in number of workers"
+     },
+     "recorded": false
+    }
+   ],
+   "llm_calls": 9,
+   "prompt_tokens": 81665,
+   "completion_tokens": 10898,
+   "reason": "no hypothesis has verified support without a verified contradiction; last LLM answer unusable: check previous_log {'pod': 'upf-0', 'container': 'bessd', 'crash': True, 'grep': 'Mismatch in number of workers'} is a near-repeat of check:5 {'pod': 'upf-0', 'container': 'bessd', 'crash': True, 'grep': '",
+   "cause_ok": false,
+   "status_ok": false,
+   "correct": false
+  }
+ ],
+ "at": "2026-09-27T14:06:29Z"
+}

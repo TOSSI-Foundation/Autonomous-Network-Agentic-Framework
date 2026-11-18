@@ -1,0 +1,61 @@
+# The MASTER agent (operator 2026-09-26: the former assurance agent; it
+# masters the OCUDU agents too). It coordinates the CP, UPF, infra and OCUDU CU/DU agents:
+# keeps every agent's facts, judges the end-to-end service, runs the incident registry and grants the ONE repair
+# lease of the whole system. It never changes the network itself. Apply on its own:
+#   kubectl apply -f deploy/k8s-master.yaml
+# Needs the namespace, ServiceAccount, ConfigMap and Secret `tossi-an-tokens` from k8s.yaml, and the tool gateway.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: master-agent, namespace: tossi-an, labels: {app: master-agent}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: master-agent}}
+  template:
+    metadata: {labels: {app: master-agent}}
+    spec:
+      serviceAccountName: tossicore-agent
+      enableServiceLinks: false   # no <SERVICE>_PORT env from Services: master-a2a would set MASTER_A2A_PORT=tcp://...
+      containers:
+        - name: agent
+          image: tossi-an-agents:0.1
+          imagePullPolicy: IfNotPresent
+          env: [{name: AGENT_MODULE, value: master_agent},
+                 {name: AGENT_NAME, value: master-agent},     # it masters every agent (TossiCore and OCUDU)
+                 {name: MASTER_MODE, value: judge},              # judge + incidents + lease; agents heal themselves
+                 {name: MASTER_INTERVAL_S, value: "30"},
+                 {name: MASTER_STATUS_PORT, value: "8090"},       # status API for the TossiAN portal
+                 {name: AGENT_MAX_STATE_CHANGES, value: "0"},     # the master never changes the network
+                 {name: TOSSIAN_TOOLGATEWAY_URL, value: "http://toolgateway.tossi-an:8181"},
+                 {name: TOSSIAN_TOOLGATEWAY_MANDATORY, value: "1"},
+                 {name: TOSSIAN_GOVERNANCE_MODE, value: "off"},
+                 {name: TOSSIAN_FREEZE_ACTIONS, value: "on"},
+                 {name: TOSSIAN_AGENT_TOKEN, valueFrom: {secretKeyRef: {name: tossi-an-tokens, key: TOSSIAN_AGENT_TOKEN}}},
+                 {name: TOSSIAN_OPERATOR_TOKEN, valueFrom: {secretKeyRef: {name: tossi-an-tokens, key: TOSSIAN_OPERATOR_TOKEN}}},
+                 {name: AGENT_ADVERTISE_URL, value: "http://master-a2a.tossi-an:8000"},  # A2A-T endpoint
+                 {name: PYTHONUNBUFFERED, value: "1"}]
+          # TossiKB (optional): where it runs, its address and this site's key (Secret tossi-an-kb, set on the NMS TossiKB
+          # page) — without it TossiAN runs exactly as before
+          envFrom: [{configMapRef: {name: tossi-an-config}}, {secretRef: {name: tossi-an-kb, optional: true}}]
+          ports: [{containerPort: 8090, name: status}, {containerPort: 8000, name: a2a}]
+          volumeMounts: [{name: agent-state, mountPath: /var/lib/tossi-an}]   # incidents.json, actions.json
+      volumes:
+        - {name: agent-state, hostPath: {path: /var/lib/tossi-an, type: DirectoryOrCreate}}
+        - {name: store, persistentVolumeClaim: {claimName: tossi-an-store}}
+---
+# status API the TossiAN portal reads (incidents, verdict, diagnoses, facts, activity). NodePort so the portal on the
+# host reaches it at 127.0.0.1:30890.
+apiVersion: v1
+kind: Service
+metadata: {name: master-agent, namespace: tossi-an}
+spec:
+  type: NodePort
+  selector: {app: master-agent}
+  ports: [{port: 8090, targetPort: 8090, nodePort: 30890, name: status}]
+---
+# the master agent's A2A-T endpoint (session-state, repair-lease, incident-event) — in-cluster only
+apiVersion: v1
+kind: Service
+metadata: {name: master-a2a, namespace: tossi-an}
+spec:
+  selector: {app: master-agent}
+  ports: [{port: 8000, targetPort: 8000, name: a2a}]
