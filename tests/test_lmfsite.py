@@ -204,3 +204,25 @@ def test_sync_finds_the_gnb_on_this_cores_amf_whatever_the_sd_notation():
     assert out["cores"] == {"host": "applied"}
     (pl,) = got
     assert [c["nrCellId"] for c in pl["cells"]] == ["0000066c0"] and len(pl["satellites"]) == 1   # only this AMF's gNB
+
+
+def test_a_site_with_an_older_ocudu_keeps_its_own_ecid_quantities():
+    from deploy_agent import lmfsite
+    assert lmfsite.positioning(False)["ecid"]["quantities"] == ["cell-ID", "sS-RSRP"]
+    assert lmfsite.positioning(False, {"ecid_quantities": ["cell-ID", "rSRP"]})["ecid"]["quantities"] == ["cell-ID", "rSRP"]
+
+
+def test_the_nef_step_is_done_only_when_it_runs_the_pinned_image():
+    """Live 2026-11-18: the NEF step checked only that a NEF existed, so a newly pinned NEF image was never rolled out."""
+    import yaml as _y
+    from deploy_agent import blueprint, engine
+    steps = _y.safe_load(open(os.path.join(os.path.dirname(engine.__file__), "defaults", "tossi-core.yaml")))["steps"]
+    check = next(s["check"] for s in steps if s["name"] == "nef")
+    d = tempfile.mkdtemp()
+    open(os.path.join(d, "release.yaml"), "w").write("release:\n  images:\n    nef: reg/nef:2\n")
+    bp = {"release": {"dir": d}, "kube": "kubectl", "namespace": "tossi-core"}
+    dep = engine.Deployer.__new__(engine.Deployer)
+    dep.bp, dep.fp, dep.dir = bp, "fp", d
+    cmd = dep._cmd(check)
+    assert "= 'reg/nef:2'" in cmd and "test -n 'reg/nef:2'" in cmd and "{image" not in cmd
+    assert blueprint.release_images(bp) == {"nef": "reg/nef:2"}

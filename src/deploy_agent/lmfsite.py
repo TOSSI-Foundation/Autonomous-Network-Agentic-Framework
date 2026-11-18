@@ -185,8 +185,9 @@ def positioning(ntn_on: bool, site: dict | None = None) -> dict:
     """The LMF's positioning block: E-CID with the quantities OCUDU answers, Multi-RTT over NTN when a satellite is
     known (the site file's lmf.ntn.solver overrides its numbers)."""
     solver = {**NTN, **(((site or {}).get("ntn") or {}).get("solver") or {})}
+    quantities = list((site or {}).get("ecid_quantities") or ECID_QUANTITIES)   # an older OCUDU: the site says rSRP
     return {"ellipseConfidence": 68, "maxResponseSeconds": 30,
-            "ecid": {"enabled": True, "quantities": list(ECID_QUANTITIES)},
+            "ecid": {"enabled": True, "quantities": quantities},
             "uplink": {"enabled": False},
             "ntn": {"enabled": True, "satellitesFile": SATELLITES_FILE, **solver} if ntn_on else {"enabled": False}}
 

@@ -125,7 +125,8 @@ steps:
   - name: nef
     title: The NEF (the core's network exposure function)
     when: nef
-    check: "{kube} -n {namespace} get deploy nef >/dev/null 2>&1"
+    # it runs the image the release pins (a NEF that only exists is not enough: a new pin must roll it out)
+    check: "test -n '{image.nef}' && test \"$({kube} -n {namespace} get deploy nef -o jsonpath='{{.spec.template.spec.containers[0].image}}' 2>/dev/null)\" = '{image.nef}'"
     run_on: host
     apply: "{release.dir}/tossi make --target {target.name} tossi-nef-install"
     owned: true

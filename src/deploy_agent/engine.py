@@ -253,6 +253,13 @@ class Deployer:
         addr = str((self.bp.get("nms") or {}).get("address") or "")
         if "{address_setup}" in tpl or "{address_undo}" in tpl:
             extra.update(address_setup=netplan.address_setup(addr), address_undo=netplan.address_undo(addr))
+        # {image.<name>}: the image the release pins under that name ('' when it pins none), so a step's check can ask
+        # "does it run the pinned image?" (live 2026-11-18: the NEF step checked only that a NEF existed, and a newly
+        # pinned NEF image was never rolled out)
+        names = re.findall(r"\{image\.([\w-]+)\}", tpl)
+        if names:
+            pinned = bpmod.release_images(self.bp)
+            extra.update({f"image.{n}": str(pinned.get(n) or "") for n in names})
         return bpmod.render(tpl, self.bp, extra)
 
     def _sh(self, tpl: str, log: str, timeout: int = 600, on: str | None = None, task=None) -> tuple[int, str]:
