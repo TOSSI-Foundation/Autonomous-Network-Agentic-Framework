@@ -1,17 +1,19 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """architecture_api.py — the master seen as what it is (operator decision 2026-11-19): the Multi-Domain Orchestrator
-(MDO) and the Multi-Agent Orchestrator (MAO), each with its named parts, read from the state the master already
-keeps; and a TMF921-style door to the Intent Management Function.
+(MDO), which handles every domain (Core, RAN, Cloud) end to end, and the Multi-Agent Orchestrator (MAO), which handles
+every agent; each with its named parts, read from the state the master already keeps; and a TMF921-style door to the
+Intent Management Function.
 
-  GET /api/v1/agents/mdo   intents, the Cross-Domain Agent's view, the domain layer, the Network Inventory
-  GET /api/v1/agents/mao   the Agent Registry, Arbitration (leases), AI Gateway, Agent Lifecycle Manager, Action
-                           Gateway and Audit Trail
+  GET /api/v1/agents/mdo   intents, the Cross-Domain Agent (incidents by domain), the Service Orchestrator, the
+                           Network Inventory (every network function, server and known-good stack), the domain layer
+  GET /api/v1/agents/mao   the Agent Registry, the Action Coordinator (who acts on what, and its rules), the AI
+                           Gateway, the Agent Manager (which agent runs where), the Action Gateway and the Audit Trail
   POST/GET /tmf-api/intentManagement/v5/intent[/<id>]   an intent as TMF921 shapes it, into the same intent flow the
                            NMS uses (read against the live network first; a change waits for the operator)
 
 Read-only views and one more entrance to an existing flow: nothing here changes what the agents do. Every view keeps
-to names, counts and states — never a key or a token."""
+to names, states and counts — never a key or a token."""
 import time
 from datetime import datetime, timezone
 
@@ -19,6 +21,7 @@ from TossiAN_core import architecture as arch
 
 TMF_BASE = "/tmf-api/intentManagement/v5/intent"
 RECENT = 10
+REPORTING_S = 180          # an agent whose last facts are older than this is not reporting (as the Agents page says)
 
 
 def _iso(t) -> str | None:
@@ -28,21 +31,25 @@ def _iso(t) -> str | None:
         return None
 
 
-def _facts_counts() -> tuple[dict[str, int], dict[str, int]]:
-    """Per agent: how many facts it published, and how many of them fail."""
+def _facts() -> dict:
     from master_agent import status_api
+    return dict(status_api._facts)
+
+
+def _facts_counts(facts: dict) -> tuple[dict[str, int], dict[str, int]]:
+    """Per agent: how many facts it published, and how many of them fail."""
     total, failing = {}, {}
-    for agent, rec in dict(status_api._facts).items():
+    for agent, rec in facts.items():
         fs = [f for f in (rec or {}).get("facts") or [] if isinstance(f, dict)]
         total[agent] = len(fs)
         failing[agent] = sum(1 for f in fs if f.get("status") == "fail")
     return total, failing
 
 
-def _agents() -> set[str]:
+def _agents(facts: dict) -> set[str]:
     """Every agent the master knows: the ones that publish facts and the fleet's instances."""
-    from master_agent import status_api, supervisor
-    known = set(status_api._facts)
+    from master_agent import supervisor
+    known = set(facts)
     try:
         known |= set(supervisor.instances())
     except Exception:  # noqa: BLE001
@@ -50,27 +57,42 @@ def _agents() -> set[str]:
     return known
 
 
+def _network_functions(facts: dict) -> list[str]:
+    """Every network function the agents watch, by its readiness fact ("nf-ready:<name>")."""
+    names = {str(f.get("id"))[len("nf-ready:"):] for rec in facts.values() for f in (rec or {}).get("facts") or []
+             if isinstance(f, dict) and str(f.get("id") or "").startswith("nf-ready:")}
+    return sorted(n for n in names if n)
+
+
 def _open_incidents() -> list[dict]:
     from master_agent import incidents
     return [i for i in incidents.snapshot().get("incidents") or [] if i.get("status") not in ("resolved", "closed")]
 
 
+def _brief(cid: str) -> dict:
+    c = arch.COMPONENTS[cid]
+    return {"id": cid, "component": c["name"], "job": c["job"], "standard": c["standard"]}
+
+
 def mdo_view() -> dict:
-    """The Multi-Domain Orchestrator: what must hold end to end, and how it stands."""
-    from master_agent import inventory, known_good, status_api, understand
-    total, failing = _facts_counts()
+    """The Multi-Domain Orchestrator: what must hold end to end across Core, RAN and Cloud, and how it stands."""
+    from master_agent import known_good, servers_api, status_api, understand
+    facts = _facts()
+    total, failing = _facts_counts(facts)
     opened = _open_incidents()
     verdict = dict(status_api._verdict or {})
     try:
-        inv = inventory.snapshot().get("instances") or []
+        servers = [{"name": s.get("name"), "address": s.get("address"), "connected": bool(s.get("connected"))}
+                   for s in servers_api.listing().get("servers") or []]
     except Exception:  # noqa: BLE001
-        inv = []
+        servers = []
     try:
-        kg = known_good.listing()
+        kg = [{"last_seen": r.get("last_seen"), "times": r.get("times"), "servers": sorted((r.get("servers") or {}))}
+              for r in known_good.listing()][:RECENT]
     except Exception:  # noqa: BLE001
         kg = []
     return {
-        "name": arch.LAYER_NAME[arch.MDO], "short": "MDO",
+        "name": arch.LAYER_NAME[arch.MDO], "short": "MDO", "handles": arch.LAYER_HANDLES[arch.MDO],
         "intent_management_function": {
             **_brief("intent-management-function"),
             "recent": [{k: r.get(k) for k in ("execution_id", "intent", "status", "started")}
@@ -80,51 +102,62 @@ def mdo_view() -> dict:
             **_brief("cross-domain-agent"),
             "overall": (verdict.get("overall") or {}).get("health", "unknown"),
             "open_incidents": len(opened),
-            "incidents": [{k: i.get(k) for k in ("id", "root", "agent", "status", "opened")} for i in opened[:RECENT]]},
+            "incidents": [{**{k: i.get(k) for k in ("id", "root", "agent", "status", "opened", "title")},
+                           "domain": arch.tier_of(i.get("agent") or "")["domain"]} for i in opened[:RECENT]]},
         "service_orchestrator": {**_brief("service-orchestrator"),
-                                 "runs_in": "the Core Deployment Agent (core-RAN links: /api/deploy/links)"},
-        "network_inventory": {**_brief("network-inventory"), "nf_instances": len(inv),
-                              "known_good_stacks": len(kg) if isinstance(kg, list) else 0},
-        "domains": arch.domains(_agents(), failing, total, opened),
+                                 "runs_in": "the Core Deployment Agent: a gNB matched to its core (PLMN, TAC, slice, "
+                                            "N3 route), from the Deploy page"},
+        "network_inventory": {**_brief("network-inventory"), "network_functions": _network_functions(facts),
+                              "servers": servers, "known_good": kg},
+        "domains": arch.domains(_agents(facts), failing, total, opened),
         "updated": time.time()}
 
 
 def mao_view() -> dict:
-    """The Multi-Agent Orchestrator: which agents there are, who may change what, who gets model time, where each
-    agent runs, the one door to act and the record of it all."""
+    """The Multi-Agent Orchestrator: every agent there is, who may act on what right now and by which rules, who
+    gets model time, where each agent runs, the one door to act, and the record of it all."""
     from master_agent import incidents, journal, models_api, status_api, supervisor
     from TossiAN_core import toolgateway
+    facts = _facts()
+    now = time.time()
     leases = incidents.snapshot().get("leases") or []
     budget = status_api._llm_budget()
     fleet = supervisor.snapshot()
+    inst = fleet.get("instances") or {}
     try:
         models = models_api.current()
     except Exception:  # noqa: BLE001
         models = {}
-    agents = sorted(_agents())
+    agents = []
+    for a in sorted(_agents(facts) | {"master"}):
+        ts = float((facts.get(a) or {}).get("ts") or 0)
+        agents.append({"agent": a, **arch.tier_of(a), "server": (inst.get(a) or {}).get("server"),
+                       "reporting": a == "master" or (bool(ts) and now - ts <= REPORTING_S)})
+    changes = journal.snapshot(limit=RECENT).get("changes") or []
     return {
-        "name": arch.LAYER_NAME[arch.MAO], "short": "MAO",
-        "agent_registry": {**_brief("agent-registry"), "agents": [{"agent": a, **arch.tier_of(a)} for a in agents]},
-        "arbitration_function": {**_brief("arbitration-function"), "leases": len(leases),
-                                 "held": [{k: le.get(k) for k in ("holder", "root", "fault", "since", "addresses")}
-                                          for le in leases[:RECENT]]},
+        "name": arch.LAYER_NAME[arch.MAO], "short": "MAO", "handles": arch.LAYER_HANDLES[arch.MAO],
+        "agent_registry": {**_brief("agent-registry"), "agents": agents,
+                           "reporting": sum(1 for a in agents if a["reporting"])},
+        "action_coordinator": {
+            **_brief("action-coordinator"), "leases": len(leases),
+            "held": [{k: le.get(k) for k in ("holder", "root", "fault", "since", "addresses")} for le in leases[:RECENT]],
+            "rules": {"max_parallel": incidents.MAX_REPAIRS, "lease_expires_s": incidents.LEASE_TTL_S,
+                      "settle_s": incidents.SETTLE_S}},
         "ai_gateway": {**_brief("ai-gateway"),
                        "models": {role: v.get("name") for v in (budget.get("models") or {}).values()
                                   for role in [v.get("role")]},
-                       "running": len(budget.get("running") or []), "waiting": len(budget.get("waiting") or []),
+                       "running": [{k: r.get(k) for k in ("root", "holder", "for_s")} for r in budget.get("running") or []],
+                       "waiting": len(budget.get("waiting") or []),
                        "configured": bool((models.get("main") or {}).get("url"))},
-        "agent_lifecycle_manager": {**_brief("agent-lifecycle-manager"),
-                                    "instances": [{"agent": a, **{k: s.get(k) for k in ("server", "stack", "role")}}
-                                                  for a, s in sorted((fleet.get("instances") or {}).items())]},
+        "agent_manager": {**_brief("agent-manager"),
+                          "instances": [{"agent": a, **{k: s.get(k) for k in ("server", "stack", "role")}}
+                                        for a, s in sorted(inst.items())]},
         "action_gateway": {**_brief("action-gateway"), "enabled": bool(toolgateway.GATEWAY_URL)},
-        "audit_trail": {**_brief("audit-trail"), "recent_changes": len(journal.snapshot(limit=50).get("changes") or []),
-                        "recent_activity": len(list(status_api._activity))},
-        "updated": time.time()}
-
-
-def _brief(cid: str) -> dict:
-    c = arch.COMPONENTS[cid]
-    return {"component": c["name"], "job": c["job"], "standard": c["standard"]}
+        "audit_trail": {**_brief("audit-trail"), "recent_changes": len(changes),
+                        "changes": [{k: c.get(k) for k in ("id", "ts", "by", "action", "target")} for c in changes],
+                        "activity": [{k: e.get(k) for k in ("ts", "kind", "agent", "detail")}
+                                     for e in list(status_api._activity)[:RECENT]]},
+        "updated": now}
 
 
 # ---- TMF921-style door to the Intent Management Function -------------------------------------------------------

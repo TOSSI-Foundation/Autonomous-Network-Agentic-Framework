@@ -63,7 +63,7 @@ def test_the_domain_layer_groups_agents_facts_and_incidents():
 def test_every_named_component_maps_to_todays_code():
     names = {c["name"] for c in arch.COMPONENTS.values()}
     for must in ("Intent Management Function", "Cross-Domain Agent", "Service Orchestrator", "Network Inventory",
-                 "Agent Registry", "Arbitration Function", "AI Gateway", "Agent Lifecycle Manager", "Action Gateway",
+                 "Agent Registry", "Action Coordinator", "AI Gateway", "Agent Manager", "Action Gateway",
                  "Audit Trail", "Experience Store", "Knowledge Base", "Telemetry & Analytics"):
         assert must in names, must
     assert set(arch.components("mdo")) == {"intent-management-function", "cross-domain-agent", "service-orchestrator",
@@ -72,11 +72,17 @@ def test_every_named_component_maps_to_todays_code():
 
 
 def _stub_master(monkeypatch):
-    from master_agent import (incidents, inventory, journal, known_good, models_api, status_api, supervisor,
-                              understand)
+    import time as _t
+    from master_agent import (incidents, inventory, journal, known_good, models_api, servers_api, status_api,
+                              supervisor, understand)
     monkeypatch.setattr(status_api, "_facts", {
-        "tossicore-upf-agent": {"facts": [{"id": "upf-route-to-gnb", "status": "fail"}, {"id": "x", "status": "ok"}]},
-        "cu-agent": {"facts": [{"id": "cu-n2", "status": "ok"}]}})
+        "tossicore-upf-agent": {"ts": _t.time(), "facts": [{"id": "upf-route-to-gnb", "status": "fail"},
+                                                           {"id": "nf-ready:upf", "status": "ok"}]},
+        "tossicore-cp-agent": {"ts": _t.time(), "facts": [{"id": "nf-ready:amf", "status": "ok"},
+                                                          {"id": "nf-ready:smf", "status": "ok"}]},
+        "cu-agent": {"ts": _t.time() - 900, "facts": [{"id": "cu-n2", "status": "ok"}]}})
+    monkeypatch.setattr(servers_api, "listing", lambda: {"servers": [
+        {"name": "192-168-1-113", "address": "192.168.1.113", "connected": True, "user": "three"}]})
     monkeypatch.setattr(status_api, "_verdict", {"overall": {"health": "degraded"}})
     monkeypatch.setattr(status_api, "_intent_list", lambda: [
         {"execution_id": "local-abc12345", "intent": "why is UE-7488 slow?", "status": "done", "started": 1.0,
@@ -93,7 +99,7 @@ def _stub_master(monkeypatch):
         "leases": [{"holder": "infra-agent", "root": "upf-route-to-gnb", "fault": "f", "since": 6.0,
                     "addresses": ["upf"], "priority": 3}]})
     monkeypatch.setattr(inventory, "snapshot", lambda: {"instances": [{"key": "upf-0"}, {"key": "amf-0"}]})
-    monkeypatch.setattr(known_good, "listing", lambda: [{"server": "one"}])
+    monkeypatch.setattr(known_good, "listing", lambda: [{"last_seen": 9.0, "times": 4, "servers": {"one": {}}}])
     monkeypatch.setattr(understand, "pending", lambda: [{"id": "IR-1234567890", "intent": "scale the UPF",
                                                         "status": "confirm", "created": 2.0}])
     monkeypatch.setattr(journal, "snapshot", lambda limit=50: {"changes": [{"id": 1}, {"id": 2}]})
@@ -111,7 +117,11 @@ def test_the_mdo_view_is_read_from_the_masters_state(monkeypatch):
     assert v["intent_management_function"]["component"] == "Intent Management Function"
     assert v["intent_management_function"]["readings_pending"] == 1
     assert v["cross_domain_agent"]["overall"] == "degraded" and v["cross_domain_agent"]["open_incidents"] == 1
-    assert v["network_inventory"]["nf_instances"] == 2 and v["network_inventory"]["known_good_stacks"] == 1
+    assert v["handles"].startswith("every domain")
+    assert v["network_inventory"]["network_functions"] == ["amf", "smf", "upf"]
+    assert v["network_inventory"]["servers"] == [{"name": "192-168-1-113", "address": "192.168.1.113", "connected": True}]
+    assert v["network_inventory"]["known_good"] == [{"last_seen": 9.0, "times": 4, "servers": ["one"]}]
+    assert v["cross_domain_agent"]["incidents"][0]["domain"] == "core"
     assert v["domains"]["core"]["failing"] == 1 and [i["id"] for i in v["domains"]["core"]["incidents"]] == ["INC-9"]
     assert v["domains"]["cloud"]["agents"] == [{"agent": "infra-agent", "role": "Cloud Domain Agent"}]
 
@@ -121,13 +131,21 @@ def test_the_mao_view_names_its_parts_and_carries_no_key(monkeypatch):
     from master_agent import architecture_api as api
     v = api.mao_view()
     assert v["short"] == "MAO"
-    assert v["arbitration_function"]["leases"] == 1 and v["arbitration_function"]["held"][0]["holder"] == "infra-agent"
-    assert v["ai_gateway"]["models"] == {"primary": "qwen3"} and v["ai_gateway"]["running"] == 1
+    assert v["handles"] == "every agent, in every domain"
+    ac = v["action_coordinator"]
+    assert ac["component"] == "Action Coordinator" and ac["leases"] == 1 and ac["held"][0]["holder"] == "infra-agent"
+    assert set(ac["rules"]) == {"max_parallel", "lease_expires_s", "settle_s"}
+    assert v["ai_gateway"]["models"] == {"primary": "qwen3"} and v["ai_gateway"]["running"] == [{"root": "r",
+                                                                                                "holder": None,
+                                                                                                "for_s": None}]
     assert v["ai_gateway"]["configured"] is True
-    assert {a["agent"] for a in v["agent_registry"]["agents"]} >= {"infra-agent", "tossicore-upf-agent", "cu-agent"}
-    assert v["agent_lifecycle_manager"]["instances"] == [{"agent": "infra-agent", "server": "one", "stack": "",
-                                                         "role": "infra"}]
-    assert v["audit_trail"]["recent_changes"] == 2
+    reg = {a["agent"]: a for a in v["agent_registry"]["agents"]}
+    assert set(reg) >= {"master", "infra-agent", "tossicore-upf-agent", "cu-agent"}
+    assert reg["tossicore-upf-agent"]["reporting"] and not reg["cu-agent"]["reporting"]     # cu-agent: 15 min silent
+    assert reg["infra-agent"]["server"] == "one" and reg["cu-agent"]["role"] == "CU Agent"
+    assert v["agent_manager"]["component"] == "Agent Manager"
+    assert v["agent_manager"]["instances"] == [{"agent": "infra-agent", "server": "one", "stack": "", "role": "infra"}]
+    assert v["audit_trail"]["recent_changes"] == 2 and len(v["audit_trail"]["changes"]) == 2
     assert "sk-SECRET-42" not in json.dumps(v)                       # a model key never leaves the master
 
 

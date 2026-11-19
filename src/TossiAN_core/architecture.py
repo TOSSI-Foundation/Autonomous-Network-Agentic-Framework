@@ -8,9 +8,9 @@ Two orchestrators and three agent tiers, named after the standards so others can
     Intent Management Function (TM Forum IG1253 / TMF921, 3GPP TS 28.312), the Cross-Domain Agent (NGMN: root cause
     across domains, incidents, the decision), the Service Orchestrator (core-RAN stitching) and the Network Inventory.
   * Multi-Agent Orchestrator (MAO): the AGENT-TEAM job — who does each piece, and how safely. Its parts: the Agent
-    Registry, the Arbitration Function (leases: one owner per object), the AI Gateway (model time), the Agent
-    Lifecycle Manager (which agent runs where), the Action Gateway (the only door to change the network) and the
-    Audit Trail.
+    Registry, the Action Coordinator (one agent acts on an object or a problem at a time), the AI Gateway (model
+    time), the Agent Manager (which agent runs where), the Action Gateway (the only door to change the network) and
+    the Audit Trail.
   * Agent tiers (NGMN, 2026): the Cross-Domain Agent -> Domain Agents (Core, RAN, Cloud) -> Specialist Agents.
 
 Nothing here changes behaviour: it maps every named component to the modules and endpoints that already do its job,
@@ -19,6 +19,8 @@ so pages, reports and diagrams say one name for one thing, and the later code re
 MDO, MAO, SHARED, PLATFORM = "mdo", "mao", "shared", "platform"
 LAYER_NAME = {MDO: "Multi-Domain Orchestrator", MAO: "Multi-Agent Orchestrator", SHARED: "Shared services",
               PLATFORM: "Platform"}
+# what each orchestrator handles, in one line (the NMS shows it under each name)
+LAYER_HANDLES = {MDO: "every domain: Core, RAN and Cloud, end to end", MAO: "every agent, in every domain"}
 
 # component id -> what it is called, where it sits, what it does, the standard its name comes from, and today's code
 COMPONENTS: dict[str, dict] = {
@@ -55,10 +57,10 @@ COMPONENTS: dict[str, dict] = {
         "standard": "3GPP TR 23.801-01 agent registration and discovery; TM Forum IG1253D; LFN OpenAN",
         "today": ["registry-center", "TossiAN_core/registry_keep.py"],
         "endpoints": []},
-    "arbitration-function": {
-        "name": "Arbitration Function", "in": MAO,
-        "job": "one owner per object and per problem: repair leases that expire if their holder dies",
-        "standard": "A2A-T Negotiation-T (inter-agent arbitration)",
+    "action-coordinator": {
+        "name": "Action Coordinator", "in": MAO,
+        "job": "lets only one agent act on an object, or on a problem, at a time, and frees it if that agent stops",
+        "standard": "3GPP SON coordination function (TS 32.522); A2A-T Negotiation-T",
         "today": ["master_agent/incidents.py (leases)", "master_agent/ran_handoff.py"],
         "endpoints": ["POST /api/v1/agents/lease"]},
     "ai-gateway": {
@@ -67,10 +69,11 @@ COMPONENTS: dict[str, dict] = {
         "standard": "industry AI gateway",
         "today": ["master_agent/llm_budget.py", "master_agent/llm_proxy.py", "master_agent/models_api.py"],
         "endpoints": ["POST /api/v1/agents/model-slot", "GET /api/v1/agents/models", "/api/v1/agents/llm/v1/*"]},
-    "agent-lifecycle-manager": {
-        "name": "Agent Lifecycle Manager", "in": MAO,
-        "job": "starts, stops and binds agents to the stacks and servers they watch",
-        "standard": "NGMN agent lifecycle management; 3GPP SA5 Rel-20 management of AI agents",
+    "agent-manager": {
+        "name": "Agent Manager", "in": MAO,
+        "job": "decides which agents run and where: binds each agent to the server and stack it watches, starts, "
+               "stops and updates them",
+        "standard": "3GPP SA5 Rel-20 management of AI agents; NGMN agent lifecycle management",
         "today": ["master_agent/supervisor.py", "TossiAN_core/fleet.py", "TossiAN_core/handover.py"],
         "endpoints": ["GET /api/v1/agents/fleet"]},
     "action-gateway": {
