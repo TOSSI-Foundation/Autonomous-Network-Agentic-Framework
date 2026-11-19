@@ -997,6 +997,22 @@ class _Handler(BaseHTTPRequestHandler):
         if p.startswith("/api/v1/agents/intent/"):        # one intent's run: plan steps, status, results, answer
             r = _intent_run(p.rsplit("/", 1)[1])
             return self._send(200 if r.get("ok") else 404, r)
+        if p in ("/api/v1/agents/mdo", "/api/v1/agents/mao"):   # the master as MDO + MAO (operator token, like /fleet)
+            from master_agent import architecture_api
+            from TossiAN_core import config as _cfg
+            if _cfg.operator_identity(self.headers.get("Authorization", "")) is None:
+                return self._send(401, {"ok": False, "error": "operator token required (open the portal)"})
+            return self._send(200, architecture_api.mdo_view() if p.endswith("/mdo") else architecture_api.mao_view())
+        tmf = _tmf_path(p)
+        if tmf is not None:                               # TMF921-style intents: the Intent Management Function
+            from master_agent import architecture_api
+            from TossiAN_core import config as _cfg
+            if _cfg.operator_identity(self.headers.get("Authorization", "")) is None:
+                return self._send(401, {"code": "401", "reason": "operator token required"})
+            if not tmf:
+                return self._send(200, architecture_api.tmf_list())
+            rec = architecture_api.tmf_get(tmf)
+            return self._send(200, rec) if rec else self._send(404, {"code": "404", "reason": "no such intent"})
         return self._send(404, {"error": "not found", "path": p})
 
     def do_POST(self):  # noqa: N802
@@ -1022,6 +1038,10 @@ class _Handler(BaseHTTPRequestHandler):
         return self._route_post(p, body)
 
     def _route_post(self, p: str, body: dict):
+        if p in _TMF_PATHS:                                  # TMF921-style intent -> the same flow as the Intent page
+            from master_agent import architecture_api
+            code, out = architecture_api.tmf_create(body)
+            return self._send(code, out)
         if p == "/api/v1/agents/knowledge/search":          # what TossiAN knows, for the RAN team's agents
             from master_agent import knowledge_api
             code, out = knowledge_api.search(body)
@@ -1181,9 +1201,22 @@ class _Handler(BaseHTTPRequestHandler):
 
 _CHANGE_OPS = "/api/v1/agents/change-records/"   # POST <id>/<op>: the operator's decisions (operator token)
 _PROFILE_OPS = "/api/v1/agents/profiles"         # POST: add / replace / delete a profile (operator token)
+_TMF_BASE = "/tmf-api/intentManagement/v5/intent"     # TMF921 Intent Management API (and the same under the NMS proxy)
+_TMF_PATHS = {_TMF_BASE, "/api/v1/agents" + _TMF_BASE}
 _OPERATOR_ROUTES = {"/api/v1/agents/intent", "/api/v1/agents/remediate", "/api/v1/agents/execute",
                     "/api/v1/agents/reject", "/api/v1/agents/servers", "/api/v1/agents/models",
-                    "/api/v1/agents/kb"}
+                    "/api/v1/agents/kb"} | _TMF_PATHS
+
+
+def _tmf_path(p: str) -> str | None:
+    """A TMF921 intent path -> "" for the collection, the intent's id for one intent, None for any other path."""
+    for base in _TMF_PATHS:
+        if p == base:
+            return ""
+        if p.startswith(base + "/"):
+            iid = p[len(base) + 1:]
+            return iid if re.fullmatch(r"[0-9A-Za-z-]{4,64}", iid) else None
+    return None
 
 
 STARTED_AT: float | None = None     # when this master began serving (None: not a serving master, e.g. under test)
