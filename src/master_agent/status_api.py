@@ -997,12 +997,13 @@ class _Handler(BaseHTTPRequestHandler):
         if p.startswith("/api/v1/agents/intent/"):        # one intent's run: plan steps, status, results, answer
             r = _intent_run(p.rsplit("/", 1)[1])
             return self._send(200 if r.get("ok") else 404, r)
-        if p in ("/api/v1/agents/mdo", "/api/v1/agents/mao"):   # the master as MDO + MAO (operator token, like /fleet)
+        if p in ("/api/v1/agents/mdo", "/api/v1/agents/shared", "/api/v1/agents/mao"):   # the MDO and the shared
+            # services (/mao: their old name); operator token, like /fleet
             from master_agent import architecture_api
             from TossiAN_core import config as _cfg
             if _cfg.operator_identity(self.headers.get("Authorization", "")) is None:
                 return self._send(401, {"ok": False, "error": "operator token required (open the portal)"})
-            return self._send(200, architecture_api.mdo_view() if p.endswith("/mdo") else architecture_api.mao_view())
+            return self._send(200, architecture_api.mdo_view() if p.endswith("/mdo") else architecture_api.shared_view())
         tmf = _tmf_path(p)
         if tmf is not None:                               # TMF921-style intents: the Intent Management Function
             from master_agent import architecture_api

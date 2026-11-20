@@ -7,8 +7,9 @@ Intent Management Function.
 
   GET /api/v1/agents/mdo   intents, the Cross-Domain Agent (incidents by domain), the Service Orchestrator, the
                            Network Inventory (every network function, server and known-good stack), the domain layer
-  GET /api/v1/agents/mao   the Agent Registry, the Action Coordinator (who acts on what, and its rules), the AI
-                           Gateway, the Agent Manager (which agent runs where), the Action Gateway and the Audit Trail
+  GET /api/v1/agents/shared   the services under every agent and every MAO: the Agent Registry, the Action Coordinator
+                           (the one lock: who acts on what, and its rules), the AI Gateway, the Agent Manager (which agent
+                           runs where), the Action Gateway and the Audit Trail (/api/v1/agents/mao: the same, its old name)
   POST/GET /tmf-api/intentManagement/v5/intent[/<id>]   an intent as TMF921 shapes it, into the same intent flow the
                            NMS uses (read against the live network first; a change waits for the operator)
 
@@ -109,13 +110,25 @@ def mdo_view() -> dict:
                                             "N3 route), from the Deploy page"},
         "network_inventory": {**_brief("network-inventory"), "network_functions": _network_functions(facts),
                               "servers": servers, "known_good": kg},
-        "domains": arch.domains(_agents(facts), failing, total, opened),
+        "domains": arch.domains(_agents(facts), failing, total, opened, reporting=_reporting(facts),
+                                leases=_leases()),
         "updated": time.time()}
 
 
-def mao_view() -> dict:
-    """The Multi-Agent Orchestrator: every agent there is, who may act on what right now and by which rules, who
-    gets model time, where each agent runs, the one door to act, and the record of it all."""
+def _reporting(facts: dict) -> set[str]:
+    now = time.time()
+    return {a for a, rec in facts.items() if now - float((rec or {}).get("ts") or 0) <= REPORTING_S}
+
+
+def _leases() -> list[dict]:
+    from master_agent import incidents
+    return incidents.snapshot().get("leases") or []
+
+
+def shared_view() -> dict:
+    """The services under every agent and every MAO: every agent there is, the one lock (who may act on what right
+    now, and by which rules), who gets model time, where each agent runs, the one door to act, and the record of it all.
+    Never per domain: a fault can cross domains."""
     from master_agent import incidents, journal, models_api, status_api, supervisor
     from TossiAN_core import toolgateway
     facts = _facts()
@@ -135,7 +148,7 @@ def mao_view() -> dict:
                        "reporting": a == "master" or (bool(ts) and now - ts <= REPORTING_S)})
     changes = journal.snapshot(limit=RECENT).get("changes") or []
     return {
-        "name": arch.LAYER_NAME[arch.MAO], "short": "MAO", "handles": arch.LAYER_HANDLES[arch.MAO],
+        "name": arch.LAYER_NAME[arch.SHARED], "short": "Shared", "handles": arch.LAYER_HANDLES[arch.SHARED],
         "agent_registry": {**_brief("agent-registry"), "agents": agents,
                            "reporting": sum(1 for a in agents if a["reporting"])},
         "action_coordinator": {
@@ -218,3 +231,6 @@ def tmf_get(iid: str) -> dict | None:
         return None
     return _tmf(iid, run.get("psop_name"), run.get("intent") or "", run.get("status"), run.get("started"),
                 {"answer": run.get("answer")})
+
+
+mao_view = shared_view      # its old name (the NMS 0.1.30 reads /api/v1/agents/mao)

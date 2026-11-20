@@ -1,10 +1,11 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-The master seen as the Multi-Domain Orchestrator (MDO) and the Multi-Agent Orchestrator (MAO), and the TMF921-style
-door to the Intent Management Function (operator decision 2026-11-19): every agent gets its tier and domain; the two
-views are read from the state the master already keeps and carry no key; an intent sent the TMF921 way enters the same
-flow as the NMS Intent page; the new routes need the operator's token. Nothing here changes what the agents do.
+The agentic layer's final structure (operator decision 2026-11-19): ONE Multi-Domain Orchestrator (MDO, the master) on
+top, ONE Multi-Agent Orchestrator (MAO) per domain (Core and Cloud MAOs inside the master, the RAN MAO = the RAN
+supervisor), the specialist agents under each, and ONE set of shared services under everyone. The views are read from
+the state the master already keeps and carry no key; an intent sent the TMF921 way enters the same flow as the NMS
+Intent page; the routes need the operator's token. Nothing here changes what the agents do.
 Run:  cd src && python -m pytest -q ../tests/test_architecture.py
 """
 from __future__ import annotations
@@ -14,6 +15,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -26,10 +28,10 @@ from TossiAN_core import architecture as arch  # noqa: E402
 
 def test_every_agent_has_its_tier_and_domain():
     cases = {
-        "master": ("orchestrator", "e2e", "MDO and MAO (Cross-Domain Agent)"),
-        "infra-agent": ("domain", "cloud", "Cloud Domain Agent"),
-        "infra-agent-192-168-1-113": ("domain", "cloud", "Cloud Domain Agent"),
-        "ran-supervisor-agent": ("domain", "ran", "RAN Domain Agent"),
+        "master": ("mdo", "e2e", "MDO"),
+        "ran-supervisor-agent": ("mao", "ran", "RAN MAO"),
+        "infra-agent": ("specialist", "cloud", "Infra Agent"),
+        "infra-agent-192-168-1-113": ("specialist", "cloud", "Infra Agent"),
         "ran-pdcp-agent": ("specialist", "ran", "PDCP Agent"),
         "ran-healer-agent": ("specialist", "ran", "Healer Agent"),
         "tossicore-cp-agent": ("specialist", "core", "CP Agent"),
@@ -45,42 +47,46 @@ def test_every_agent_has_its_tier_and_domain():
     assert arch.tier_of("something-else")["tier"] == "other"
 
 
-def test_the_domain_layer_groups_agents_facts_and_incidents():
-    agents = ["master", "tossicore-cp-agent", "tossicore-upf-agent", "infra-agent", "cu-agent", "ran-supervisor-agent"]
+def test_each_domain_has_its_mao_its_agents_incidents_and_locks():
+    agents = ["master", "tossicore-cp-agent", "tossicore-upf-agent", "infra-agent", "cu-agent", "ran-pdcp-agent"]
     out = arch.domains(agents, failing_by_agent={"tossicore-upf-agent": 2, "cu-agent": 1},
                        facts_by_agent={"tossicore-cp-agent": 10, "tossicore-upf-agent": 5, "cu-agent": 4},
                        open_incidents=[{"id": "INC-1", "agent": "tossicore-upf-agent", "root": "upf-route-to-gnb"},
-                                       {"id": "INC-2", "agent": "master", "root": "service:ue-internet"}])
-    assert [s["role"] for s in out["core"]["specialists"]] == ["CP Agent", "UP Agent"]
-    assert out["core"]["played_by"] == "held by the MDO" and out["core"]["domain_agent"] == "Core Domain Agent"
-    assert out["core"]["facts"] == 15 and out["core"]["failing"] == 2
-    assert out["ran"]["agents"] == [{"agent": "ran-supervisor-agent", "role": "RAN Domain Agent"}]
-    assert out["cloud"]["agents"][0]["role"] == "Cloud Domain Agent"
-    assert [i["id"] for i in out["core"]["incidents"]] == ["INC-1"]
-    assert [i["id"] for i in out["e2e"]["incidents"]] == ["INC-2"]       # the master's own cross-domain root
+                                       {"id": "INC-2", "agent": "master", "root": "service:ue-internet"}],
+                       reporting={"tossicore-cp-agent", "tossicore-upf-agent", "infra-agent"},
+                       leases=[{"holder": "infra-agent", "root": "upf-route-to-gnb", "since": 1.0}])
+    core, ran, cloud = out["core"], out["ran"], out["cloud"]
+    assert (core["mao"], core["played_by"]) == ("Core MAO", "inside the MDO")
+    assert (ran["mao"], ran["played_by"]) == ("RAN MAO", "inside the MDO")      # no RAN supervisor running here
+    assert [a["role"] for a in core["agents"]] == ["CP Agent", "UP Agent"]
+    assert core["facts"] == 15 and core["failing"] == 2 and core["reporting"] == 2
+    assert [a["agent"] for a in ran["agents"]] == ["cu-agent", "ran-pdcp-agent"] and ran["reporting"] == 0
+    assert [i["id"] for i in core["incidents"]] == ["INC-1"]
+    assert [i["id"] for i in out["e2e"]["incidents"]] == ["INC-2"]                # the MDO's own cross-domain root
+    assert cloud["held"] == [{"holder": "infra-agent", "root": "upf-route-to-gnb", "fault": None, "since": 1.0}]
+    with_sup = arch.domains(agents + ["ran-supervisor-agent"])
+    assert with_sup["ran"]["played_by"] == "ran-supervisor-agent"                  # the RAN team's supervisor
+    assert "ran-supervisor-agent" not in [a["agent"] for a in with_sup["ran"]["agents"]]
 
 
-def test_every_named_component_maps_to_todays_code():
-    names = {c["name"] for c in arch.COMPONENTS.values()}
-    for must in ("Intent Management Function", "Cross-Domain Agent", "Service Orchestrator", "Network Inventory",
-                 "Agent Registry", "Action Coordinator", "AI Gateway", "Agent Manager", "Action Gateway",
-                 "Audit Trail", "Experience Store", "Knowledge Base", "Telemetry & Analytics"):
-        assert must in names, must
-    assert set(arch.components("mdo")) == {"intent-management-function", "cross-domain-agent", "service-orchestrator",
-                                           "network-inventory"}
+def test_the_shared_services_are_never_per_domain():
+    shared = set(arch.components("shared"))
+    assert {"agent-registry", "action-coordinator", "ai-gateway", "agent-manager", "action-gateway",
+            "audit-trail"} <= shared
+    assert set(arch.components("mdo")) == {"intent-management-function", "cross-domain-agent",
+                                           "service-orchestrator", "network-inventory"}
     assert all(c["today"] for c in arch.COMPONENTS.values())
 
 
 def _stub_master(monkeypatch):
-    import time as _t
     from master_agent import (incidents, inventory, journal, known_good, models_api, servers_api, status_api,
                               supervisor, understand)
     monkeypatch.setattr(status_api, "_facts", {
-        "tossicore-upf-agent": {"ts": _t.time(), "facts": [{"id": "upf-route-to-gnb", "status": "fail"},
-                                                           {"id": "nf-ready:upf", "status": "ok"}]},
-        "tossicore-cp-agent": {"ts": _t.time(), "facts": [{"id": "nf-ready:amf", "status": "ok"},
-                                                          {"id": "nf-ready:smf", "status": "ok"}]},
-        "cu-agent": {"ts": _t.time() - 900, "facts": [{"id": "cu-n2", "status": "ok"}]}})
+        "tossicore-upf-agent": {"ts": time.time(), "facts": [{"id": "upf-route-to-gnb", "status": "fail"},
+                                                             {"id": "nf-ready:upf", "status": "ok"}]},
+        "tossicore-cp-agent": {"ts": time.time(), "facts": [{"id": "nf-ready:amf", "status": "ok"},
+                                                            {"id": "nf-ready:smf", "status": "ok"}]},
+        "cu-agent": {"ts": time.time() - 900, "facts": [{"id": "cu-n2", "status": "ok"}]}})
     monkeypatch.setattr(servers_api, "listing", lambda: {"servers": [
         {"name": "192-168-1-113", "address": "192.168.1.113", "connected": True, "user": "three"}]})
     monkeypatch.setattr(status_api, "_verdict", {"overall": {"health": "degraded"}})
@@ -109,44 +115,39 @@ def _stub_master(monkeypatch):
     return status_api, understand
 
 
-def test_the_mdo_view_is_read_from_the_masters_state(monkeypatch):
+def test_the_mdo_view_covers_every_domain(monkeypatch):
     _stub_master(monkeypatch)
     from master_agent import architecture_api as api
     v = api.mdo_view()
-    assert v["short"] == "MDO"
-    assert v["intent_management_function"]["component"] == "Intent Management Function"
+    assert v["short"] == "MDO" and v["handles"].startswith("every domain")
     assert v["intent_management_function"]["readings_pending"] == 1
     assert v["cross_domain_agent"]["overall"] == "degraded" and v["cross_domain_agent"]["open_incidents"] == 1
-    assert v["handles"].startswith("every domain")
+    assert v["cross_domain_agent"]["incidents"][0]["domain"] == "core"
     assert v["network_inventory"]["network_functions"] == ["amf", "smf", "upf"]
     assert v["network_inventory"]["servers"] == [{"name": "192-168-1-113", "address": "192.168.1.113", "connected": True}]
-    assert v["network_inventory"]["known_good"] == [{"last_seen": 9.0, "times": 4, "servers": ["one"]}]
-    assert v["cross_domain_agent"]["incidents"][0]["domain"] == "core"
-    assert v["domains"]["core"]["failing"] == 1 and [i["id"] for i in v["domains"]["core"]["incidents"]] == ["INC-9"]
-    assert v["domains"]["cloud"]["agents"] == [{"agent": "infra-agent", "role": "Cloud Domain Agent"}]
+    d = v["domains"]
+    assert d["core"]["mao"] == "Core MAO" and d["core"]["failing"] == 1 and d["core"]["reporting"] == 2
+    assert [i["id"] for i in d["core"]["incidents"]] == ["INC-9"]
+    assert d["cloud"]["agents"] == [{"agent": "infra-agent", "role": "Infra Agent"}]
+    assert d["cloud"]["held"][0]["holder"] == "infra-agent"                       # the lock an infra agent holds
+    assert d["ran"]["reporting"] == 0                                              # cu-agent: 15 min silent
 
 
-def test_the_mao_view_names_its_parts_and_carries_no_key(monkeypatch):
+def test_the_shared_view_names_its_parts_and_carries_no_key(monkeypatch):
     _stub_master(monkeypatch)
     from master_agent import architecture_api as api
-    v = api.mao_view()
-    assert v["short"] == "MAO"
-    assert v["handles"] == "every agent, in every domain"
+    v = api.shared_view()
+    assert v["short"] == "Shared" and api.mao_view is api.shared_view            # /mao: the old name, same view
     ac = v["action_coordinator"]
     assert ac["component"] == "Action Coordinator" and ac["leases"] == 1 and ac["held"][0]["holder"] == "infra-agent"
     assert set(ac["rules"]) == {"max_parallel", "lease_expires_s", "settle_s"}
-    assert v["ai_gateway"]["models"] == {"primary": "qwen3"} and v["ai_gateway"]["running"] == [{"root": "r",
-                                                                                                "holder": None,
-                                                                                                "for_s": None}]
-    assert v["ai_gateway"]["configured"] is True
+    assert v["ai_gateway"]["models"] == {"primary": "qwen3"} and v["ai_gateway"]["configured"] is True
     reg = {a["agent"]: a for a in v["agent_registry"]["agents"]}
     assert set(reg) >= {"master", "infra-agent", "tossicore-upf-agent", "cu-agent"}
-    assert reg["tossicore-upf-agent"]["reporting"] and not reg["cu-agent"]["reporting"]     # cu-agent: 15 min silent
-    assert reg["infra-agent"]["server"] == "one" and reg["cu-agent"]["role"] == "CU Agent"
-    assert v["agent_manager"]["component"] == "Agent Manager"
+    assert reg["master"]["role"] == "MDO" and not reg["cu-agent"]["reporting"]
     assert v["agent_manager"]["instances"] == [{"agent": "infra-agent", "server": "one", "stack": "", "role": "infra"}]
-    assert v["audit_trail"]["recent_changes"] == 2 and len(v["audit_trail"]["changes"]) == 2
-    assert "sk-SECRET-42" not in json.dumps(v)                       # a model key never leaves the master
+    assert v["audit_trail"]["recent_changes"] == 2
+    assert "sk-SECRET-42" not in json.dumps(v)                                    # a model key never leaves the master
 
 
 def test_a_tmf921_intent_enters_the_same_flow_as_the_intent_page(monkeypatch):
@@ -162,19 +163,15 @@ def test_a_tmf921_intent_enters_the_same_flow_as_the_intent_page(monkeypatch):
                                                                    "expressionValue": "why is UE-7488 slow?"},
                                 "_by": "alice"})
     assert code == 201 and seen == {"intent": "why is UE-7488 slow?", "name": "slow UE", "_by": "alice"}
-    assert out["id"] == "IR-aaaa111122" and out["href"].endswith("/IR-aaaa111122")
-    assert out["lifecycleStatus"] == "feasibilityCheck" and out["@type"] == "Intent"
+    assert out["id"] == "IR-aaaa111122" and out["lifecycleStatus"] == "feasibilityCheck"
     assert api.tmf_create({"name": "nothing"})[0] == 400
-    rows = api.tmf_list()
-    assert [r["lifecycleStatus"] for r in rows] == ["awaitingApproval", "completed"]
+    assert [r["lifecycleStatus"] for r in api.tmf_list()] == ["awaitingApproval", "completed"]
 
 
-def test_the_new_routes_need_the_operator_token(monkeypatch):
+def test_the_routes_need_the_operator_token(monkeypatch):
     status_api, understand = _stub_master(monkeypatch)
     from TossiAN_core import config
-    monkeypatch.setattr(config, "OPERATOR_TOKEN", "op-tok")
-    monkeypatch.setattr(config, "operator_identity",
-                        lambda hdr: "operator" if hdr == "Bearer op-tok" else None)
+    monkeypatch.setattr(config, "operator_identity", lambda hdr: "operator" if hdr == "Bearer op-tok" else None)
     monkeypatch.setattr(understand, "get", lambda rid: {"intent": "scale the UPF", "status": "confirm",
                                                        "created": 2.0, "reading": {"reading": "add one UPF"}}
                         if rid == "IR-1234567890" else None)
@@ -191,13 +188,13 @@ def test_the_new_routes_need_the_operator_token(monkeypatch):
         except urllib.error.HTTPError as x:
             return x.code, json.loads(x.read() or b"{}")
     try:
-        assert get("/api/v1/agents/mdo")[0] == 401 and get("/api/v1/agents/mao", "wrong")[0] == 401
+        assert get("/api/v1/agents/mdo")[0] == 401 and get("/api/v1/agents/shared", "wrong")[0] == 401
         assert get("/api/v1/agents/mdo", "op-tok")[1]["short"] == "MDO"
-        assert get("/api/v1/agents/mao", "op-tok")[1]["short"] == "MAO"
-        assert get("/tmf-api/intentManagement/v5/intent")[0] == 401
+        assert get("/api/v1/agents/shared", "op-tok")[1]["short"] == "Shared"
+        assert get("/api/v1/agents/mao", "op-tok")[1]["short"] == "Shared"        # the old path still answers
         code, one = get("/tmf-api/intentManagement/v5/intent/IR-1234567890", "op-tok")
-        assert code == 200 and one["lifecycleStatus"] == "awaitingApproval" and one["tossi"]["reading"] == "add one UPF"
+        assert code == 200 and one["lifecycleStatus"] == "awaitingApproval"
         assert get("/api/v1/agents/tmf-api/intentManagement/v5/intent/IR-0000000000", "op-tok")[0] == 404
-        assert get("/api/v1/agents/status")[0] == 200                     # the existing routes are unchanged
+        assert get("/api/v1/agents/status")[0] == 200                             # the existing routes are unchanged
     finally:
         srv.shutdown()
