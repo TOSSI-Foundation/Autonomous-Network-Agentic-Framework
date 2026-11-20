@@ -253,6 +253,7 @@ def test_the_ran_extras_are_optional_on_the_platform():
     steps = {s["name"]: s for s in _y.safe_load(open(os.path.join(os.path.dirname(__file__), "..", "src",
                                                                   "deploy_agent", "defaults", "platform.yaml")))["steps"]}
     assert steps["ran-agent"].get("optional") and steps["ran-services"].get("optional")
+    assert steps["smo-agent"].get("optional") and steps["smo-ops-agent"].get("optional")
     assert not steps["nms"].get("optional") and not steps["agents"].get("optional")
     assert "images.yml" in steps["images"]["check"] and "images.yml" in steps["images"]["apply"]   # its list loads again
 
@@ -659,7 +660,7 @@ def test_a_core_on_another_server_is_refused_until_the_nms_is_reachable_from_the
 def test_the_platform_installs_nms_and_agents_with_no_user_plane_checks():
     bp = blueprint.load(kind="platform")
     assert [s["name"] for s in bp["steps"]] == ["target", "kubernetes", "images", "nms", "monitoring", "learning", "agents", "ran-agent",
-                                               "ran-services", "nms-address"]
+                                               "ran-services", "smo-agent", "smo-ops-agent", "nms-address"]
     from deploy_agent import preflight
     names = [c["name"] for c in preflight.run(bp, Server())]
     assert not any(n.startswith("upf") or n == "earlier core's host network" for n in names)
