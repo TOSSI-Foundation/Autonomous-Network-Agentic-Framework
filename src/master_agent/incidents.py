@@ -614,6 +614,41 @@ RECENT_S = 900                 # a report after its problem closed (the learning
 STALL_S = int(os.getenv("TOSSIAN_INCIDENT_STALL_S", "900"))   # Investigating longer than this, no fix: the operator's
 
 
+_RAN_ROLES = ("cu-agent", "du-agent")
+_RAN_ROOTS = ("gnb-n2", "ng-setup", "cu-", "du-", "ran-")
+
+
+def ran_lead() -> str:
+    """Why no agent can fix a RAN-owned root when no RAN runs (live 2026-11-20: three's Kubernetes was reinstalled, the
+    RAN was never deployed again, and gnb-n2 read 'investigated 1129 min without a fix TossiAN can make'). From the
+    Agent Manager's fleet view: a RAN stack (the catalog's stacks whose roles are the CU and DU agents) that is waiting,
+    or none at all. '' while a RAN stack is bound (then the RAN's own agents own the problem)."""
+    try:
+        from master_agent import supervisor
+        from TossiAN_core import fleet
+        snap, cat = supervisor.snapshot(), (fleet.catalog().get("stacks") or {})
+    except Exception:  # noqa: BLE001 — no fleet view: say nothing rather than guess
+        return ""
+    ran = {k for k, c in cat.items() if any(r in _RAN_ROLES for r in (c or {}).get("roles") or [])}
+    waiting = []
+    for key, st in sorted((snap.get("status") or {}).items()):
+        server, _, stack = str(key).partition("/")
+        if stack not in ran:
+            continue
+        if (st or {}).get("state") == "bound":
+            return ""
+        waiting.append((server, stack, (st or {}).get("why") or (st or {}).get("state") or "not running"))
+    if waiting:
+        server, stack, why = waiting[0]
+        return (f"no RAN is running: the {stack} stack on {server} is {why.split(' — ')[0]} — deploy it from the NMS "
+                f"(TOSSI RAN, Deploy); the RAN's agents bind to it by themselves")
+    return "no RAN is deployed on any server — deploy one from the NMS (TOSSI RAN, Deploy)"
+
+
+def _ran_owned(root: str, owner: str = "") -> bool:
+    return owner == "ran" or str(root).startswith(_RAN_ROOTS)
+
+
 def attach(report: dict) -> None:
     """An agent's activity report that names its problem (root fact) becomes an event of that problem's incident —
     opened if the agent acted before the judge cycle saw the fault (a sentinel repair takes seconds)."""
@@ -893,8 +928,10 @@ def problems(facts: dict | None = None, limit: int = 40, by_agent: dict | None =
             lead = next((str(e.get("detail") or "") for e in reversed(ev) if e.get("kind") in ("proven", "diagnosing")
                          and str(e.get("detail") or "").partition(": ")[2].strip()), "")
             status = "needs-you"
-            needs = {"detail": f"investigated for {int((time.time() - float(inc.get('opened') or 0)) // 60)} min without "
-                               f"a fix TossiAN can make" + (f" — best lead: {lead.partition(': ')[2][:200]}" if lead else "")}
+            ran = ran_lead() if _ran_owned(inc["root"], str(inc.get("owner") or "")) else ""
+            needs = {"detail": ran or (f"investigated for {int((time.time() - float(inc.get('opened') or 0)) // 60)} min "
+                                       f"without a fix TossiAN can make"
+                                       + (f" — best lead: {lead.partition(': ')[2][:200]}" if lead else ""))}
         # the fact as the incident's OWN agent reports it: two servers' infra agents both have pods-not-unhealthy (live
         # 2026-10-28: the healthy copy from one was taken for three's failing one — the incident lost its plain title)
         f = (by_agent or {}).get((inc.get("agent"), inc["root"])) or (facts or {}).get(inc["root"]) or {}

@@ -174,7 +174,8 @@ def shape(tool: str, args) -> str:
     if tool in ("node", "host", "shell", "exec"):
         cmd = str((args or {}).get("cmd") if isinstance(args, dict) else " ".join(argv))
         first = (_shell_parts(cmd) or [""])[0].split()
-        return f"{tool} {'-'.join(w for w in first[:3] if not w.startswith('-') and not re.search(r'[\d/=]', w))}"
+        words = "-".join(w for w in first[:3] if not w.startswith("-") and not re.search(r"[\d/=]", w))
+        return f"{tool} {words}"                        # no backslash inside an f-string: Python 3.10 hosts load this
     return tool
 
 

@@ -76,7 +76,7 @@ def _brief(cid: str) -> dict:
 
 
 def mdo_view() -> dict:
-    """The Multi-Domain Orchestrator: what must hold end to end across Core, RAN and Cloud, and how it stands."""
+    """The Multi-Domain Orchestrator: what must hold end to end across Core, RAN, Cloud and SMO, and how it stands."""
     from master_agent import known_good, servers_api, status_api, understand
     facts = _facts()
     total, failing = _facts_counts(facts)
@@ -110,9 +110,26 @@ def mdo_view() -> dict:
                                             "N3 route), from the Deploy page"},
         "network_inventory": {**_brief("network-inventory"), "network_functions": _network_functions(facts),
                               "servers": servers, "known_good": kg},
-        "domains": arch.domains(_agents(facts), failing, total, opened, reporting=_reporting(facts),
-                                leases=_leases()),
+        "domains": _ran_state(arch.domains(_agents(facts) | _ran_mao(), failing, total, opened,
+                                           reporting=_reporting(facts), leases=_leases())),
         "updated": time.time()}
+
+
+def _ran_mao() -> set[str]:
+    """The RAN MAO is the RAN team's supervisor: it is there while the master reaches their service, RAN or no RAN."""
+    from master_agent import ran_layers
+    return {"ran-supervisor-agent"} if ran_layers.STATUS.get("answering") else set()
+
+
+def _ran_state(doms: dict) -> dict:
+    """What the RAN domain is doing: watching a RAN, or waiting for one (and why, from the Agent Manager)."""
+    from master_agent import incidents, ran_layers
+    d = doms.get(arch.RAN)
+    if isinstance(d, dict):
+        st = ran_layers.STATUS
+        d["state"] = ("not connected" if not st.get("answering") else "watching a RAN" if st.get("watching")
+                      else "waiting: " + (incidents.ran_lead() or "no RAN feeds the RAN agents"))
+    return doms
 
 
 def _reporting(facts: dict) -> set[str]:
@@ -178,7 +195,10 @@ def shared_view() -> dict:
 _LIFECYCLE = {"understanding": "feasibilityCheck", "questions": "feasibilityCheck", "confirm": "awaitingApproval",
               "confirmed": "inProgress", "planning": "inProgress", "ready": "inProgress", "planned": "inProgress",
               "running": "inProgress", "done": "completed", "completed": "completed", "answered": "completed",
-              "failed": "failed", "cancelled": "cancelled", "expired": "cancelled"}
+              "failed": "failed", "cancelled": "cancelled", "expired": "cancelled",
+              # a run's own words (the Orchestration Center and the direct answer): success / error
+              "success": "completed", "ok": "completed", "error": "failed", "rolled-back": "failed",
+              "refused": "failed"}
 
 
 def _text_of(body: dict) -> str:
@@ -224,8 +244,16 @@ def tmf_get(iid: str) -> dict | None:
     from master_agent import status_api, understand
     rec = understand.get(iid)
     if rec:
-        return _tmf(iid, None, rec.get("intent") or "", rec.get("status"), rec.get("created"),
-                    {"reading": (rec.get("reading") or {}).get("reading"), "execution_id": rec.get("execution_id")})
+        # once a reading has a run, the RUN says how the intent stands (live 2026-11-20: a question answered in seconds
+        # read "inProgress" for ever, because the reading itself stays where the hand-off left it)
+        status, eid, answer = rec.get("status"), rec.get("execution_id"), None
+        if eid and status not in ("cancelled", "expired"):
+            run = status_api._intent_run(eid)
+            if run.get("ok") is not False and run.get("status"):
+                status, answer = run.get("status"), run.get("answer")
+        return _tmf(iid, None, rec.get("intent") or "", status, rec.get("created"),
+                    {"reading": (rec.get("reading") or {}).get("reading"), "execution_id": eid,
+                     **({"answer": answer} if answer else {})})
     run = status_api._intent_run(iid)
     if run.get("ok") is False:
         return None

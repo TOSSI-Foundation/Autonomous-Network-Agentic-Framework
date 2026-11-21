@@ -66,7 +66,8 @@ def ensure_key_command() -> str:
 def authorized_line(pubkey: str, from_ips: list[str]) -> str:
     """TossiAN's line for a server's authorized_keys: usable only from the TossiAN host's addresses, no forwarding."""
     ips = ",".join(ip for ip in from_ips if is_ip(ip))
-    return f'{f"from=\"{ips}\"," if ips else ""}no-port-forwarding,no-agent-forwarding,no-X11-forwarding {pubkey.strip()}'
+    origin = f'from="{ips}",' if ips else ""          # no backslash inside an f-string: Python 3.10 hosts load this too
+    return f"{origin}no-port-forwarding,no-agent-forwarding,no-X11-forwarding {pubkey.strip()}"
 
 
 def install_key_command(srv: dict, line: str) -> str:

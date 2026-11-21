@@ -50,6 +50,8 @@ def test_the_record_names_every_occurrence_and_what_fixed_it_and_now(monkeypatch
 
 def test_every_reading_carries_the_record_and_a_quiet_day_says_so(monkeypatch):
     _record()
+    monkeypatch.setattr(understand.time, "time", lambda: NOW)   # "the last hour" is the record's hour, on any day
+    monkeypatch.setattr(journal.time, "time", lambda: NOW)
     monkeypatch.setattr(understand, "site_map", lambda: None)
     monkeypatch.setattr(understand, "status_board", lambda by: {"tool": "status", "args": {}, "out": "ok"})
     monkeypatch.setattr(understand, "cards", lambda: {})

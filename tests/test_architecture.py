@@ -198,3 +198,21 @@ def test_the_routes_need_the_operator_token(monkeypatch):
         assert get("/api/v1/agents/status")[0] == 200                             # the existing routes are unchanged
     finally:
         srv.shutdown()
+
+
+def test_a_tmf921_reading_takes_its_runs_state_and_answer(monkeypatch):
+    status_api, _ = _stub_master(monkeypatch)
+    from master_agent import architecture_api as api, understand
+    readings = {"IR-q": {"id": "IR-q", "intent": "is any gNB connected?", "status": "ready", "created": 1.0,
+                         "execution_id": "local-1", "reading": {"reading": "is any gNB connected?"}},
+                "IR-c": {"id": "IR-c", "intent": "restart NSSF", "status": "confirm", "created": 1.0,
+                         "execution_id": None, "reading": {"reading": "restart NSSF"}},
+                "IR-x": {"id": "IR-x", "intent": "restart NSSF", "status": "cancelled", "created": 1.0,
+                         "execution_id": "local-2", "reading": {}}}
+    monkeypatch.setattr(understand, "get", lambda i: readings.get(i))
+    runs = {"local-1": {"status": "success", "answer": "No gNB is connected."}, "local-2": {"status": "success"}}
+    monkeypatch.setattr(status_api, "_intent_run", lambda e: runs.get(e) or {"ok": False})
+    q = api.tmf_get("IR-q")
+    assert q["lifecycleStatus"] == "completed" and q["tossi"]["answer"] == "No gNB is connected."
+    assert api.tmf_get("IR-c")["lifecycleStatus"] == "awaitingApproval"      # no run yet: the reading's own state
+    assert api.tmf_get("IR-x")["lifecycleStatus"] == "cancelled"             # a cancelled reading stays cancelled

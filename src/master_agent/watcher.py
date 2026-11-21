@@ -337,6 +337,8 @@ def loop() -> None:
     supervisor.start()   # §16: the stacks the operator watches -> agent instances bound to them
     from master_agent import ran_layers
     ran_layers.start()   # the TOSSI RAN layer agents as agents of this TossiAN (when they are connected)
+    from master_agent import smo_bridge
+    smo_bridge.start()   # the TOSSI SMO ops agent as an agent of this TossiAN (when it is connected)
     if MODE == "judge":
         import threading
         t = threading.Thread(target=judge_loop, daemon=True, name="judge")

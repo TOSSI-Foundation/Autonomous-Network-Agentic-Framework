@@ -16,7 +16,7 @@ without the one lock and the Action Gateway. The names below come from the stand
     Registry, the Action Coordinator (one agent acts on an object or a problem at a time), the AI Gateway (model
     time), the Agent Manager (which agent runs where), the Action Gateway (the only door to change the network) and
     the Audit Trail.
-  * Agent tiers (NGMN, 2026): the Cross-Domain Agent -> Domain Agents (Core, RAN, Cloud) -> Specialist Agents.
+  * Agent tiers (NGMN, 2026): the Cross-Domain Agent -> Domain Agents (Core, RAN, Cloud, SMO) -> Specialist Agents.
 
 Nothing here changes behaviour: it maps every named component to the modules and endpoints that already do its job,
 so pages, reports and diagrams say one name for one thing, and the later code rename has a map to follow."""
@@ -24,9 +24,9 @@ so pages, reports and diagrams say one name for one thing, and the later code re
 MDO, MAO, SHARED, PLATFORM = "mdo", "mao", "shared", "platform"
 LAYER_NAME = {MDO: "Multi-Domain Orchestrator", MAO: "Multi-Agent Orchestrator", SHARED: "Shared services",
               PLATFORM: "Platform"}
-MAO_OF = {"core": "Core MAO", "ran": "RAN MAO", "cloud": "Cloud MAO"}
+MAO_OF = {"core": "Core MAO", "ran": "RAN MAO", "cloud": "Cloud MAO", "smo": "SMO MAO"}
 # what each orchestrator handles, in one line (the NMS shows it under each name)
-LAYER_HANDLES = {MDO: "every domain: Core, RAN and Cloud, end to end; it decides what must be done",
+LAYER_HANDLES = {MDO: "every domain: Core, RAN, Cloud and SMO, end to end; it decides what must be done",
                  MAO: "the agents of one domain: who does it there", SHARED: "every agent and every MAO"}
 
 # component id -> what it is called, where it sits, what it does, the standard its name comes from, and today's code
@@ -127,16 +127,17 @@ COMPONENTS: dict[str, dict] = {
 }
 
 ORCHESTRATOR, DOMAIN, SPECIALIST, DEPLOYMENT, OTHER = "orchestrator", "domain", "specialist", "deployment", "other"
-CORE, RAN, CLOUD, E2E = "core", "ran", "cloud", "e2e"
-DOMAINS = (CORE, RAN, CLOUD)
-DOMAIN_TITLE = {CORE: "Core", RAN: "RAN", CLOUD: "Cloud"}
+CORE, RAN, CLOUD, SMO, E2E = "core", "ran", "cloud", "smo", "e2e"
+DOMAINS = (CORE, RAN, CLOUD, SMO)
+DOMAIN_TITLE = {CORE: "Core", RAN: "RAN", CLOUD: "Cloud", SMO: "SMO"}
 # who plays each domain's MAO today: the RAN team's RAN supervisor for the RAN (when it runs); for the Core and the Cloud a
 # thin role inside the master's process (no pod of its own yet). With no RAN supervisor running, the RAN MAO is that role
 # too.
-MAO_TODAY = {CORE: "inside the MDO", RAN: "ran-supervisor-agent", CLOUD: "inside the MDO"}
+MAO_TODAY = {CORE: "inside the MDO", RAN: "ran-supervisor-agent", CLOUD: "inside the MDO", SMO: "inside the MDO"}
 
 _SPECIALIST = (("tossicore-cp-agent", CORE, "CP Agent"), ("tossicore-upf-agent", CORE, "UP Agent"),
-               ("cu-agent", RAN, "CU Agent"), ("du-agent", RAN, "DU Agent"), ("ru-agent", RAN, "RU Agent"))
+               ("cu-agent", RAN, "CU Agent"), ("du-agent", RAN, "DU Agent"), ("ru-agent", RAN, "RU Agent"),
+               ("smo-ops-agent", SMO, "SMO Ops Agent"))
 
 
 def tier_of(agent: str) -> dict:

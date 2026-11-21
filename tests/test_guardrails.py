@@ -41,10 +41,17 @@ def test_tokens_are_checked_in_constant_time_and_required_when_set():
 
 
 def test_an_approval_counts_only_with_the_operator_token():
-    assert gw.decide(req("purge-amf-ue-context"))[0] == "propose"                       # data write: needs a human
-    assert gw.decide(req("purge-amf-ue-context", approved=True))[0] == "propose"        # a CLAIMED approval
-    assert gw.decide(req("purge-amf-ue-context", approved=True, token="agent-secret"))[0] == "propose"
-    assert gw.decide(req("purge-amf-ue-context", approved=True, token="operator-secret"))[0] == "allow"
+    # only security-related actions wait for a human (operator 2026-10-22): a SIM's keys are written by
+    # provision-subscriber, so it is the one to prove that an approval counts only with the operator's token
+    assert gw.decide(req("provision-subscriber"))[0] == "propose"                       # credentials: needs a human
+    assert gw.decide(req("provision-subscriber", approved=True))[0] == "propose"        # a CLAIMED approval
+    assert gw.decide(req("provision-subscriber", approved=True, token="agent-secret"))[0] == "propose"
+    assert gw.decide(req("provision-subscriber", approved=True, token="operator-secret"))[0] == "allow"
+
+
+def test_a_data_write_that_is_not_security_runs_and_its_reason_is_logged():
+    verdict, why = gw.decide(req("purge-amf-ue-context"))                               # needs_approval, no credentials
+    assert verdict == "allow"                                                           # L4: never left waiting
 
 
 def test_approvals_only_for_node_wide_and_data_writes():
