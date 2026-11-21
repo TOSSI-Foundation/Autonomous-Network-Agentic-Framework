@@ -9,7 +9,8 @@ cli.py — `tossi-core`: the one command.
   sudo tossi-core destroy             remove TossiCore (lists it first, asks to confirm, backs up subscribers)
   sudo tossi-core platform            the NMS and the agents on this server, with Kubernetes (./tossi install); on a
                                       terminal it asks once about TossiKB (--kb off|local|online [--kb-url ADDRESS],
-                                      the key from TOSSI_KB_KEY, answers it)
+                                      the key from TOSSI_KB_KEY, answers it); --products core,ran,smo: which products'
+                                      agents it installs (a new server: every one; then the ones it has — only grows)
   tossi-core targets                  where TossiCore can go: this host and every server the agents reach
   --target <server>                   deploy / plan / status / destroy on that server instead of this one
 
@@ -26,7 +27,7 @@ import sys
 import threading
 import time
 
-from deploy_agent import blueprint, engine, kb, questions, runner, selfupdate, subscribers, targets, wizard
+from deploy_agent import blueprint, engine, kb, products, questions, runner, selfupdate, subscribers, targets, wizard
 
 STATE_DIR = os.getenv("TOSSI_DEPLOY_STATE", "/var/lib/tossi/deploy")
 
@@ -183,6 +184,10 @@ def main(argv=None) -> int:
     # not choices=: a typo must not stop the install over an optional part (kb.choose says what is wrong)
     ap.add_argument("--kb", default="", help="platform: TossiKB for the agents: off, local or online (key: TOSSI_KB_KEY)")
     ap.add_argument("--kb-url", default="", help="platform: TossiKB's address, with --kb local or online")
+    ap.add_argument("--products", default="",
+                    help="platform: the products whose agents it installs, e.g. core,ran (core is always in; the choice "
+                         "only grows: what this server has stays). Without it: every product on a new server, else "
+                         "the ones it has")
     args = ap.parse_args(argv)
     say = (lambda *_: None) if args.json else _Steps()
 
@@ -220,6 +225,22 @@ def main(argv=None) -> int:
     state_dir = os.path.join(args.state_dir, "platform") if platform else \
         args.state_dir if t.get("host") else os.path.join(args.state_dir, "targets", t["name"])
     os.makedirs(state_dir, mode=0o700, exist_ok=True)
+    if platform:
+        # which products' agents: install = what was asked, and what this server has; destroy / status / plan = what it
+        # has (a server installed before products were chosen has every one)
+        try:
+            asked = products.parse(args.products) if args.products else None
+        except ValueError as e:
+            print(str(e), file=sys.stderr)
+            return 2
+        chosen = products.chosen(state_dir, asked) if args.action == "platform" else \
+            (products.saved(state_dir) or set(products.ALL))
+        bp = products.steps_for(bp, chosen)
+        if args.action == "platform":
+            products.save(state_dir, chosen)               # the intent first: a run that stops is finished by the next
+            rest = products.left_out(blueprint.load(args.site, kind="platform"), chosen)
+            say("Products: " + ", ".join(p for p in products.PRODUCTS if p in chosen)
+                + (f" (later: ./tossi add {' '.join('--' + r for r in rest)})" if rest else ""))
     d = engine.Deployer(bp, run, state_dir, say=say, host_run=host_run,
                         progress=getattr(say, "progress", None))
     if args.action == "platform":

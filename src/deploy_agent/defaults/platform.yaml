@@ -61,6 +61,7 @@ steps:
     owned: true
     undo: "{release.dir}/tossi make --target host TossiAN-uninstall"
   - name: ran-agent
+    product: ran                  # installed with this product (deploy_agent/products.py)
     title: TOSSI RAN deploy agent
     # the release's TOSSI RAN package (ran/tossi-ran-helm) and how it is installed (deps/ran): a new one rolls it out
     check: "test \"$(cat {state_dir}/ran-agent.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && find ran deps/ran -type f -print0 | sort -z | xargs -0 cat | sha256sum | cut -c1-12)\" && systemctl is-active -q tossi-ran-deploy"
@@ -70,6 +71,7 @@ steps:
     undo: "{release.dir}/tossi make --target host tossi-ran-agent-uninstall"
     optional: true                # an extra: if it fails, the NMS and the agents still go on
   - name: ran-services
+    product: ran                  # installed with this product (deploy_agent/products.py)
     title: TOSSI RAN services (live RAN data, RAN layer agents)
     # after the RAN deploy agent (its kubeconfig and selected cluster): the release's image and how they are deployed
     check: "test \"$(cat {state_dir}/ran-services.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/ran/ran-services.yml {release.dir}/deps/ran/templates/ran-services.yaml.j2 | sha256sum | cut -c1-12)\" && {kube} -n tossi-nms get deploy ran-live ran-agents >/dev/null 2>&1"
@@ -79,6 +81,7 @@ steps:
     undo: "{release.dir}/tossi make --target host tossi-ran-services-uninstall"
     optional: true                # an extra: if it fails, the NMS and the agents still go on
   - name: smo-agent
+    product: smo                  # installed with this product (deploy_agent/products.py)
     title: TOSSI SMO deploy agent
     # the release's SMO deploy agent (smo/smo-agent), how it is installed (deps/smo) and the SMO it installs (release.smo):
     # a new one rolls it out. It only installs itself: the SMO is deployed from the NMS (TOSSI SMO, Deploy)
@@ -89,6 +92,7 @@ steps:
     undo: "{release.dir}/tossi make --target host tossi-smo-agent-uninstall"
     optional: true                # an extra: if it fails, the NMS and the agents still go on
   - name: smo-ops-agent
+    product: smo                  # installed with this product (deploy_agent/products.py)
     title: TOSSI SMO ops agent
     # after the agents (it asks the AI Gateway and takes the change lock of the master) and the SMO deploy agent (it reads
     # its state and shares its lock): the release's ops agent (smo-ops/smo-ops-agent) and how it is installed (deps/smo-ops)
@@ -99,6 +103,7 @@ steps:
     undo: "{release.dir}/tossi make --target host tossi-smo-ops-agent-uninstall"
     optional: true                # an extra: if it fails, the NMS and the agents still go on
   - name: ric-agent
+    product: smo                  # installed with this product (deploy_agent/products.py)
     title: TOSSI Near-RT RIC deploy agent
     # the release's Near-RT RIC deploy agent (ric/ric-agent, nms185's) and how it is installed (deps/ric): a new one rolls it out. Its own
     # folders, so that a new RIC agent never restarts the SMO's. It only installs the agent: the RIC itself is deployed by the operator
@@ -110,6 +115,7 @@ steps:
     undo: "{release.dir}/tossi make --target host tossi-ric-agent-uninstall"
     optional: true                # an extra: if it fails, the NMS and the agents still go on
   - name: o1-agent
+    product: smo                  # installed with this product (deploy_agent/products.py)
     title: TOSSI O1 integration agent
     # the release's O1 integration agent (o1/o1-agent, nms185's) and how it is installed (deps/o1): a new one rolls it out. Its own folders,
     # so that a new O1 agent never restarts the SMO or RIC agents. It runs on the SMO server (it reaches SDNC there) and only installs
