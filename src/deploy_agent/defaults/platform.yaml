@@ -98,6 +98,29 @@ steps:
     owned: true
     undo: "{release.dir}/tossi make --target host tossi-smo-ops-agent-uninstall"
     optional: true                # an extra: if it fails, the NMS and the agents still go on
+  - name: ric-agent
+    title: TOSSI Near-RT RIC deploy agent
+    # the release's Near-RT RIC deploy agent (ric/ric-agent, nms185's) and how it is installed (deps/ric): a new one rolls it out. Its own
+    # folders, so that a new RIC agent never restarts the SMO's. It only installs the agent: the RIC itself is deployed by the operator
+    # from the NMS (TOSSI NRT RIC, Deploy), on this server or another, never on one that runs the RAN
+    check: "test \"$(cat {state_dir}/ric-agent.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && {{ find ric deps/ric -type f -not -path */__pycache__/* -print0 | sort -z | xargs -0 cat; sed -n /^ ric:/,/^ [a-z_]*:/p release.yaml; }} | sha256sum | cut -c1-12)\" && systemctl is-active -q tossi-ric-deploy"
+    run_on: host
+    apply: "{release.dir}/tossi make --target host tossi-ric-agent-install && echo \"{fingerprint}-$(cd {release.dir} && {{ find ric deps/ric -type f -not -path */__pycache__/* -print0 | sort -z | xargs -0 cat; sed -n /^ ric:/,/^ [a-z_]*:/p release.yaml; }} | sha256sum | cut -c1-12)\" > {state_dir}/ric-agent.done"
+    owned: true
+    undo: "{release.dir}/tossi make --target host tossi-ric-agent-uninstall"
+    optional: true                # an extra: if it fails, the NMS and the agents still go on
+  - name: o1-agent
+    title: TOSSI O1 integration agent
+    # the release's O1 integration agent (o1/o1-agent, nms185's) and how it is installed (deps/o1): a new one rolls it out. Its own folders,
+    # so that a new O1 agent never restarts the SMO or RIC agents. It runs on the SMO server (it reaches SDNC there) and only installs
+    # itself: a RAN is added and connected by the operator from the NMS (TOSSI O1, Setup). An o1-agent/start.sh that already runs the same
+    # unit name (tossi-o1-agent) is taken over, with its settings, token and state kept
+    check: "test \"$(cat {state_dir}/o1-agent.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && {{ find o1 deps/o1 -type f -not -path */__pycache__/* -print0 | sort -z | xargs -0 cat; sed -n /^ o1:/,/^ [a-z_]*:/p release.yaml; }} | sha256sum | cut -c1-12)\" && systemctl is-active -q tossi-o1-agent"
+    run_on: host
+    apply: "{release.dir}/tossi make --target host tossi-o1-agent-install && echo \"{fingerprint}-$(cd {release.dir} && {{ find o1 deps/o1 -type f -not -path */__pycache__/* -print0 | sort -z | xargs -0 cat; sed -n /^ o1:/,/^ [a-z_]*:/p release.yaml; }} | sha256sum | cut -c1-12)\" > {state_dir}/o1-agent.done"
+    owned: true
+    undo: "{release.dir}/tossi make --target host tossi-o1-agent-uninstall"
+    optional: true                # an extra: if it fails, the NMS and the agents still go on
   - name: nms-address
     title: NMS address
     when: nms.address

@@ -253,7 +253,29 @@ def test_the_ran_extras_are_optional_on_the_platform():
     steps = {s["name"]: s for s in _y.safe_load(open(os.path.join(os.path.dirname(__file__), "..", "src",
                                                                   "deploy_agent", "defaults", "platform.yaml")))["steps"]}
     assert steps["ran-agent"].get("optional") and steps["ran-services"].get("optional")
-    assert steps["smo-agent"].get("optional") and steps["smo-ops-agent"].get("optional")
+    # the SMO deploy agent is an extra too (it only installs the agent; the SMO is deployed from the NMS), and its undo never
+    # touches the SMO
+    assert steps["smo-agent"].get("optional") and steps["smo-agent"].get("owned")
+    assert "tossi-smo-agent-uninstall" in steps["smo-agent"]["undo"] and "smo" in steps["smo-agent"]["check"]
+    # the SMO ops agent too, in folders of its own: a new ops agent never changes the deploy agent's fingerprint (and so never
+    # restarts the deploy agent, maybe in the middle of an SMO deploy)
+    assert steps["smo-ops-agent"].get("optional") and steps["smo-ops-agent"].get("owned")
+    assert "tossi-smo-ops-agent-uninstall" in steps["smo-ops-agent"]["undo"] and "find smo-ops deps/smo-ops" in steps["smo-ops-agent"]["check"]
+    assert "smo-ops" not in steps["smo-agent"]["check"].replace("find smo deps/smo", "")
+    # the Near-RT RIC deploy agent the same way, in folders of its own (ric, deps/ric): it never changes the SMO agents' fingerprints, and its
+    # undo removes the agent only, never a RIC
+    assert steps["ric-agent"].get("optional") and steps["ric-agent"].get("owned")
+    assert "tossi-ric-agent-uninstall" in steps["ric-agent"]["undo"] and "find ric deps/ric" in steps["ric-agent"]["check"]
+    assert "tossi-ric-deploy" in steps["ric-agent"]["check"] and "tossi-ric-agent-install" in steps["ric-agent"]["apply"]
+    assert "ric" not in steps["smo-agent"]["check"].replace("find smo deps/smo", "").replace("tossi-smo-deploy", "").replace("fingerprint", "")
+    assert "ric" not in steps["smo-ops-agent"]["check"].replace("find smo-ops deps/smo-ops", "").replace("fingerprint", "")
+    # the O1 integration agent the same way, in folders of its own (o1, deps/o1): it never changes the other agents' fingerprints, and its
+    # undo removes the agent only, never a RAN it connected
+    assert steps["o1-agent"].get("optional") and steps["o1-agent"].get("owned")
+    assert "tossi-o1-agent-uninstall" in steps["o1-agent"]["undo"] and "find o1 deps/o1" in steps["o1-agent"]["check"]
+    assert "tossi-o1-agent" in steps["o1-agent"]["check"] and "tossi-o1-agent-install" in steps["o1-agent"]["apply"]
+    for other, own in (("smo-agent", "find smo deps/smo"), ("smo-ops-agent", "find smo-ops deps/smo-ops"), ("ric-agent", "find ric deps/ric")):
+        assert "o1" not in steps[other]["check"].replace(own, "").replace("fingerprint", "").replace("tossi-smo-deploy", "").replace("tossi-smo-ops", "").replace("tossi-ric-deploy", "")
     assert not steps["nms"].get("optional") and not steps["agents"].get("optional")
     assert "images.yml" in steps["images"]["check"] and "images.yml" in steps["images"]["apply"]   # its list loads again
 
@@ -660,7 +682,7 @@ def test_a_core_on_another_server_is_refused_until_the_nms_is_reachable_from_the
 def test_the_platform_installs_nms_and_agents_with_no_user_plane_checks():
     bp = blueprint.load(kind="platform")
     assert [s["name"] for s in bp["steps"]] == ["target", "kubernetes", "images", "nms", "monitoring", "learning", "agents", "ran-agent",
-                                               "ran-services", "smo-agent", "smo-ops-agent", "nms-address"]
+                                               "ran-services", "smo-agent", "smo-ops-agent", "ric-agent", "o1-agent", "nms-address"]
     from deploy_agent import preflight
     names = [c["name"] for c in preflight.run(bp, Server())]
     assert not any(n.startswith("upf") or n == "earlier core's host network" for n in names)
