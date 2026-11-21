@@ -24,6 +24,20 @@ stacks:
     roles: [cu-agent, du-agent]
     executors: ["{infra}", cu-agent, du-agent]
     env: {TOSSICORE_NS: "{namespace}", TOSSIAN_NAMESPACES: "{namespaces}"}
+  # TOSSI SMO (O-RAN SC SMO: onap, nonrtric, smo, its operators), told to the master by the SMO deploy agent. Its own ops
+  # agent (the SMO team's, a service on the TOSSI host) repairs it under the master's lease: no role is bound here, and the
+  # server's infra agent only watches it (infra: read), so two agents never repair the same pod
+  smo:
+    roles: []
+    executors: [smo-ops-agent]
+    infra: read
+    env: {}
+  # the Near-RT RIC (ricplt, ricinfra, ricxapp), told to the master by the RIC deploy agent: watched the same way
+  ric:
+    roles: []
+    executors: []
+    infra: read
+    env: {}
 
 # The rules each role's ServiceAccount (namespace <tag>-access on the target cluster) gets: `namespaced` on each of the
 # stack's namespaces, `cluster` cluster-wide. Same as the agents had in the cluster they ran in, plus
@@ -61,6 +75,12 @@ access:
       - {apiGroups: [""], resources: [nodes], verbs: [get, list, watch]}
       - {apiGroups: [""], resources: [nodes/proxy], verbs: [get]}                   # kubelet configz (read-only)
   du-agent: *ran
+  # the infra agent on the namespaces of a stack another team's agent repairs (catalog `infra: read`): it sees, never changes
+  infra-agent-read:
+    namespaced:
+      - {apiGroups: [""], resources: [pods, services, endpoints, events, configmaps, persistentvolumeclaims], verbs: [get, list, watch]}
+      - {apiGroups: [""], resources: [pods/log], verbs: [get, list]}
+      - {apiGroups: [apps], resources: [deployments, statefulsets, replicasets, daemonsets], verbs: [get, list, watch]}
   infra-agent:
     namespaced:
       - {apiGroups: [""], resources: [configmaps], verbs: [get, list, watch, create, update, patch]}

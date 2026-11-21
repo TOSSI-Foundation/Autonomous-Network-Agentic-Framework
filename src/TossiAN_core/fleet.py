@@ -70,7 +70,11 @@ def rbac_manifest(stacks: dict[str, list[str]], infra_extra: tuple[str, ...] = (
     for stack, nss in stacks.items():
         for role in roles_for(stack):
             roles.setdefault(role, []).extend(nss)
-    roles[INFRA] = sorted({ns for nss in stacks.values() for ns in nss} | set(infra_extra))   # + TossiAN's own, on its host
+    # the infra agent changes what TossiAN repairs; a stack whose own ops agent repairs it (catalog `infra: read`: the SMO,
+    # the Near-RT RIC) is only watched by it, so two agents never repair the same pod
+    read = {ns for st, nss in stacks.items() if (stack_spec(st) or {}).get("infra") == "read" for ns in nss}
+    write = {ns for st, nss in stacks.items() if (stack_spec(st) or {}).get("infra") != "read" for ns in nss}
+    roles[INFRA] = sorted(write | set(infra_extra))   # + TossiAN's own, on its host
     docs: list[dict] = [{"apiVersion": "v1", "kind": "Namespace",
                          "metadata": {"name": ACCESS_NS, "labels": {"app.kubernetes.io/managed-by": TAG}}}]
     lab = {"app.kubernetes.io/managed-by": TAG}
@@ -94,6 +98,16 @@ def rbac_manifest(stacks: dict[str, list[str]], infra_extra: tuple[str, ...] = (
                      {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "ClusterRoleBinding",
                       "metadata": {"name": name, "labels": lab}, "subjects": subj,
                       "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": name}}]
+    ro = (acc.get(INFRA + "-read") or {}).get("namespaced")
+    if ro:
+        sa = sa_name(INFRA)
+        subj = [{"kind": "ServiceAccount", "name": sa, "namespace": ACCESS_NS}]
+        for ns in sorted(read - write - set(infra_extra)):
+            docs += [{"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "Role",
+                      "metadata": {"name": sa, "namespace": ns, "labels": lab}, "rules": ro},
+                     {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding",
+                      "metadata": {"name": sa, "namespace": ns, "labels": lab}, "subjects": subj,
+                      "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": sa}}]
     return json.dumps({"apiVersion": "v1", "kind": "List", "items": docs})
 
 

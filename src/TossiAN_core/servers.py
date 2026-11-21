@@ -169,6 +169,10 @@ STACKS = [
     # as "TossiCore running")
     (CORE, "TossiCore", r"tossi-?core"),
     ("tossiran", "TossiRAN", r"tossi-?ran"),
+    # the SMO and the Near-RT RIC by their namespaces (a workload's text starts with its namespace): their images come
+    # from our Docker Hub under plain names, and a TOSSI agent process named *smo* is not an SMO
+    ("smo", "TOSSI SMO", r"^(onap|nonrtric|smo|strimzi-system|mariadb-operator) "),
+    ("ric", "Near-RT RIC", r"^(ricplt|ricinfra|ricxapp) "),
     ("sdcore", "SD-Core", r"omec-?project|aetherproject|\baether\b|\bomec\b|\bsd-?core\b"),
     ("open5gs", "Open5GS", r"open5gs"),
     ("free5gc", "free5GC", r"free5gc"),
