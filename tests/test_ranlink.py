@@ -504,3 +504,24 @@ def test_a_server_without_kubernetes_offers_the_install_on_the_ran_server_card()
         ts, {"host": ""}, {"host": "https://10.0.0.2:6443"}, {"five": "five: no Kubernetes there yet"})}
     assert not rows["five"]["ok"] and rows["five"]["install"] is True and "installs Kubernetes there first" in rows["five"]["fix"]
     assert "install" not in rows["one"]
+
+
+def test_the_ai_ran_stacks_of_the_ran_agent_are_known_too(tmp_path):
+    """The RAN deploy agent makes <stack>-<feature> for every radio stack (split72-fapi-ml-mcs): Connect finds them."""
+    import yaml as _yaml
+    from deploy_agent import ranlink as _rl
+    cat = {"stacks": [{"name": "split72-fapi", "group": "Radio & RAN", "knobs": ["SITE_VALUES"]},
+                      {"name": "split72-fapi-ml-mcs", "group": "Radio & RAN", "ml": {"knob": "ML_MODE"}},
+                      {"name": "rfsim-gnb", "group": "Simulation", "knobs": []},
+                      {"name": "nms", "group": "Platform"}],
+           "ai": {"ml-mcs": {"knob": "ML_MODE", "feature": "ml_mcs"}, "ml-beam": {"knob": "ML_BEAM"}}}
+    d = tmp_path / "rel"
+    (d / "ran/tossi-ran-helm/agent").mkdir(parents=True)
+    (d / "ran/tossi-ran-helm/agent/stacks.yaml").write_text(_yaml.safe_dump(cat))
+    stacks, _ = _rl.Linker.catalog(object.__new__(_rl.Linker), {"release": {"dir": str(d)}})
+    names = [s["name"] for s in stacks]
+    assert names.count("split72-fapi-ml-mcs") == 1                      # the catalog's own one is not made again
+    assert {"split72-fapi-ml-beam", "rfsim-gnb-ml-mcs", "rfsim-gnb-ml-beam"} <= set(names)
+    assert not any(n.startswith("nms-") for n in names)                 # only radio and simulation stacks
+    beam = next(s for s in stacks if s["name"] == "split72-fapi-ml-beam")
+    assert beam["knobs"] == ["SITE_VALUES", "ML_BEAM"] and beam["variant_of"] == "split72-fapi"

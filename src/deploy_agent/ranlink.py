@@ -589,6 +589,24 @@ def _q(s: str) -> str:
     return shlex.quote(str(s))
 
 
+
+def ai_variants(stacks: list[dict], ai: dict) -> list[dict]:
+    """The AI-RAN stacks the RAN deploy agent makes from its catalog (its ai_variants): every stack of the radio and simulation
+    groups that runs no ML feature, once per feature, named <stack>-<feature> (split72-fapi-ml-mcs), with the feature's knob.
+    A name the catalog already has is not made again."""
+    names = {x.get("name") for x in stacks}
+    out = []
+    for x in stacks:
+        if x.get("group") not in ("Radio & RAN", "Simulation") or x.get("ml") or (x.get("facets") or {}).get("ai"):
+            continue
+        for key, m in ai.items():
+            name = f"{x.get('name')}-{key}"
+            if name in names or not isinstance(m, dict):
+                continue
+            out.append({**x, "name": name, "ml": m, "variant_of": x.get("name"),
+                        "knobs": [*(x.get("knobs") or []), *([m["knob"]] if m.get("knob") else [])]})
+    return out
+
 class Linker:
     """Finds the cores and RAN stacks (view) and connects one pair (apply), step by step, each step said in plain words.
     Its inputs are the deploy agent's own: its targets (with each one's record and answers), each target's blueprint,
@@ -618,7 +636,8 @@ class Linker:
         try:
             with open(os.path.join(d, CATALOG)) as fh:
                 c = yaml.safe_load(fh) or {}
-            return list(c.get("stacks") or []), dict(c.get("knobs") or {})
+            stacks = [x for x in c.get("stacks") or [] if isinstance(x, dict)]
+            return stacks + ai_variants(stacks, c.get("ai") or {}), dict(c.get("knobs") or {})
         except (OSError, yaml.YAMLError):
             return [], {}
 
