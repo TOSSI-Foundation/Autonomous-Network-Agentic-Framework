@@ -271,7 +271,7 @@ def test_connecting_a_gnb_sets_the_route_its_settings_and_waits_for_it_on_the_am
     lk.apply(o["id"], said.append)
     assert any("ip route replace 192.168.252.3/32 via 10.0.0.2" in c for c in did)
     assert agent.saved["split72-gnb"] == {"NODE": "n1", "AMF": "10.0.0.2", "PLMN": "00101", "TAC": "1", "SST": "1",
-                                          "SD": "66051", "DNN": "internet", "CORE_PROFILE": "sd-core"}
+                                          "SD": "66051", "DNN": "internet", "CORE_PROFILE": "tossicore"}
     assert agent.deployed_on == "three" and agent.selected == "host"          # the operator's selection put back
     assert said[-1] == "connected" and any("SIMs: this stack runs no simulated UEs" in s for s in said)
     assert json.load(open(tmp_path / "links.json"))[o["id"]]["stack"] == "split72-gnb"
@@ -422,7 +422,7 @@ def test_setting_a_stack_up_before_its_deploy_saves_the_cores_settings_and_deplo
     lk.prepare("one", "three", "split72-gnb", said.append)
     assert any("ip route replace 192.168.252.3/32 via 10.0.0.2" in c for c in did)          # N3 through the core
     assert agent.saved["split72-gnb"] == {"NODE": "n1", "AMF": "10.0.0.2", "PLMN": "00101", "TAC": "1", "SST": "1",
-                                          "SD": "66051", "DNN": "internet", "CORE_PROFILE": "sd-core"}
+                                          "SD": "66051", "DNN": "internet", "CORE_PROFILE": "tossicore"}
     assert not any(p.endswith("/deploy") for m, p, b in agent.calls)                     # the operator deploys it
     assert said[-1].startswith("ready: deploy split72-gnb on three")
     assert json.load(open(tmp_path / "links.json"))["one->three/split72-gnb"]["stack"] == "split72-gnb"

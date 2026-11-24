@@ -94,7 +94,7 @@ def sd_decimal(hex6: str) -> str:
 def core_settings(core: dict) -> dict:
     """The settings a RAN stack reaches this core with, in the RAN deploy agent's names ('' = the core has none)."""
     return {"AMF": core["amf"], "PLMN": core["plmn"], "TAC": core["tac"], "SST": core["sst"],
-            "SD": sd_decimal(core["sd"]), "DNN": core["dnn"], "CORE_PROFILE": "sd-core"}
+            "SD": sd_decimal(core["sd"]), "DNN": core["dnn"], "CORE_PROFILE": "tossicore"}
 
 
 SHOWN = ("AMF", "PLMN", "TAC", "SST", "SD", "DNN")    # what the page may show of a stack's settings (never a key)
@@ -958,7 +958,7 @@ class Linker:
         say(f"1-2. {stack} has no gNB of its own: its UEs reach TossiCore through their rfsim gNB (connect that one too)")
         extra, imsis = self._sims(ct, core, stack, say)
         settings = {"PLMN": core["plmn"], "SST": core["sst"], "SD": sd_decimal(core["sd"]), "DNN": core["dnn"],
-                    "CORE_PROFILE": "sd-core", **extra}
+                    "CORE_PROFILE": "tossicore", **extra}
         say(f"4. {stack} on {rw}: network {core['plmn']}, slice {core['sst']}/{core['sd'] or '-'}, data network "
             f"{core['dnn']}, then one redeploy (the simulated UEs restart)")
         agent = self.agent_fn()
