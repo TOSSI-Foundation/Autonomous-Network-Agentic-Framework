@@ -45,3 +45,16 @@ def test_a_network_bind_keeps_its_path(monkeypatch):
     monkeypatch.setattr(target, "endpoint", lambda ns, pod, host, port: seen.append((ns, pod, host, port)) or (host, port, ""))
     assert ocudu.reach(cfg("0.0.0.0"), "10.0.0.5", "ran", "gnb-0") == ("10.0.0.5", 8001, "")
     assert seen == [("ran", "gnb-0", "10.0.0.5", 8001)]
+
+
+def test_a_bare_service_name_is_the_service_in_a_watched_namespace(monkeypatch):
+    """A DU config naming its CU 'cu-tossi-ran-cu-f1c' (no namespace) holds an F1-C association to that Service's address."""
+    from TossiAN_core import ocudu
+    monkeypatch.setenv("TOSSIAN_NAMESPACES", "tossi-ran")
+    asked = []
+    monkeypatch.setattr(ocudu, "_svc_ips", lambda name, ns: asked.append((name, ns)) or ({"10.43.62.105"} if ns == "tossi-ran" else set()))
+    assert ocudu._resolve("cu-tossi-ran-cu-f1c") == {"10.43.62.105"} and asked == [("cu-tossi-ran-cu-f1c", "tossi-ran")]
+    ep = {"id": "f1c", "role": "client", "peer": ["cu-tossi-ran-cu-f1c"], "port": 38472}
+    assoc = {"established": True, "rport": 38472, "lport": 36861, "remote": ["10.43.62.105"], "local": ["192.168.1.113"]}
+    monkeypatch.setattr(ocudu, "_alive", lambda a: True)
+    assert ocudu.assoc_state(ep, [assoc])["up"] is True

@@ -102,6 +102,12 @@ _SVC_IPS: dict[str, tuple[float, set[str]]] = {}
 SVC_TTL_S = 30
 
 
+def _watched_ns() -> list[str]:
+    """The namespaces this agent watches (TOSSIAN_NAMESPACES), else its stack's (TOSSICORE_NS)."""
+    raw = os.getenv("TOSSIAN_NAMESPACES") or os.getenv("TOSSICORE_NS") or ""
+    return [n.strip() for n in raw.split(",") if n.strip()]
+
+
 def _svc_ips(name: str, ns: str) -> set[str]:
     """A Service's addresses as the target cluster's API gives them: its cluster IP(s) and every endpoint (a headless
     Service, like the CU's, has only endpoints — the kernel then shows the pod IP)."""
@@ -131,6 +137,13 @@ def _resolve(host: str) -> set[str]:
     m = _SVC_NAME.match(str(host).lower())
     if m:
         ips = _svc_ips(m.group(1), m.group(3))
+        if ips:
+            return ips
+    # a bare Service name (a config's "cu-tossi-ran-cu-f1c") is, as in Kubernetes, the Service in the pod's own namespace:
+    # one of the namespaces this agent watches (live 2026-11-24: the FAPI DU's F1-C read as down while the kernel held it
+    # ESTABLISHED to the CU's Service address, as the name never resolved on the TossiAN host)
+    if re.fullmatch(r"[a-z0-9]([-a-z0-9]*[a-z0-9])?", str(host).lower()):
+        ips = set().union(*[_svc_ips(str(host).lower(), ns) for ns in _watched_ns()] or [set()])
         if ips:
             return ips
     try:
