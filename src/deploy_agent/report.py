@@ -28,6 +28,8 @@ def summary(bp: dict, fp: str, where: str) -> dict:
             "plmn": f"{n.get('plmn', {}).get('mcc')}/{n.get('plmn', {}).get('mnc')}",
             "slice": {k: (n.get("slice") or {}).get(k) for k in ("name", "sst", "sd")}, "dnn": n.get("dnn"),
             "ue_pool": n.get("ue_pool"),
+            # the DNS servers the SMF hands every UE: reachable through any session, the RAN's keep-alive ping target
+            "dns": [str(x) for x in n.get("dns") or []],
             # every data network set up end to end: the agents serve only these (an NMS pool alone is not a service)
             "dnns": [{"dnn": d.get("dnn"), "ue_pool": d.get("ue_pool")} for d in n.get("dnns") or []
                      if isinstance(d, dict) and d.get("dnn")]}

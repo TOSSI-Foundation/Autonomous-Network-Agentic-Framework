@@ -525,3 +525,12 @@ def test_the_ai_ran_stacks_of_the_ran_agent_are_known_too(tmp_path):
     assert not any(n.startswith("nms-") for n in names)                 # only radio and simulation stacks
     beam = next(s for s in stacks if s["name"] == "split72-fapi-ml-beam")
     assert beam["knobs"] == ["SITE_VALUES", "ML_BEAM"] and beam["variant_of"] == "split72-fapi"
+
+
+def test_the_ran_pings_the_dns_server_the_core_gives_its_ues():
+    core = {"amf": "192.0.2.1", "plmn": "00101", "tac": "1", "sst": "1", "sd": "010203", "dnn": "internet",
+            "dns": ["192.0.2.53", "192.0.2.54"]}
+    assert ranlink.core_settings(core)["PING_TARGET"] == "192.0.2.53"
+    assert "PING_TARGET" not in ranlink.core_settings({**core, "dns": []})
+    assert ranlink.core_dns({"dns": ["192.0.2.53"]}) == ["192.0.2.53"]
+    assert ranlink.core_dns({}) == ["8.8.8.8", "1.1.1.1"]          # a record from before: the blueprint's

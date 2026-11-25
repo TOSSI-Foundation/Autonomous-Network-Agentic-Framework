@@ -94,7 +94,10 @@ def sd_decimal(hex6: str) -> str:
 def core_settings(core: dict) -> dict:
     """The settings a RAN stack reaches this core with, in the RAN deploy agent's names ('' = the core has none)."""
     return {"AMF": core["amf"], "PLMN": core["plmn"], "TAC": core["tac"], "SST": core["sst"],
-            "SD": sd_decimal(core["sd"]), "DNN": core["dnn"], "CORE_PROFILE": "tossicore"}
+            "SD": sd_decimal(core["sd"]), "DNN": core["dnn"], "CORE_PROFILE": "tossicore",
+            # what the RAN's simulated UEs ping through their session (keep-alive, ping test): a server the core itself
+            # tells every UE to use
+            **({"PING_TARGET": core["dns"][0]} if core.get("dns") else {})}
 
 
 SHOWN = ("AMF", "PLMN", "TAC", "SST", "SD", "DNN")    # what the page may show of a stack's settings (never a key)
@@ -143,7 +146,16 @@ def core_view(t: dict, upf_n3: str, n3_subnet: str, amf: str) -> dict | None:
             "slice_name": str(sl.get("name") or ""),
             "sd": sd_from_core(sl.get("sd")), "dnn": str(rec.get("dnn") or ""),
             "dnns": [d.get("dnn") for d in rec.get("dnns") or [] if d.get("dnn")],
+            "dns": core_dns(rec),
             "upf_n3": upf_n3, "n3_subnet": n3_subnet}
+
+
+def core_dns(rec: dict) -> list[str]:
+    """The DNS servers the core's SMF gives its UEs: the deploy record's, else (a core deployed before records kept
+    them) the blueprint's, which that deploy used."""
+    from deploy_agent import blueprint
+    got = rec.get("dns") or (blueprint.load().get("network") or {}).get("dns") or []
+    return [str(x) for x in got]
 
 
 def upf_n3(addressing: dict) -> tuple[str, str]:
