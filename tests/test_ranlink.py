@@ -534,3 +534,8 @@ def test_the_ran_pings_the_dns_server_the_core_gives_its_ues():
     assert "PING_TARGET" not in ranlink.core_settings({**core, "dns": []})
     assert ranlink.core_dns({"dns": ["192.0.2.53"]}) == ["192.0.2.53"]
     assert ranlink.core_dns({}) == ["8.8.8.8", "1.1.1.1"]          # a record from before: the blueprint's
+
+
+def test_a_stack_that_declares_its_software_ues_gets_sims():
+    assert ranlink.has_ues({"name": "isac-live-sim", "needs": ["core", "hostnet", "isac-service"], "sim_ues": 1}, {})
+    assert not ranlink.has_ues({"name": "split72-gnb", "needs": ["core", "hostnet"]}, {})

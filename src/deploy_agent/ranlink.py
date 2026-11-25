@@ -208,9 +208,9 @@ def stack_of(release: str, catalog: list[dict], jobs: list[dict]) -> tuple[str |
 
 
 def has_ues(s: dict, knobs: dict) -> bool:
-    """A stack that runs simulated UEs: one that attaches to an rfsim gNB, takes another stack's SIMs, or has a UE
-    count of its own."""
-    return ("rfsim" in (s.get("needs") or []) or bool(s.get("sims_from"))
+    """A stack that runs simulated UEs: one that attaches to an rfsim gNB, takes another stack's SIMs, says how many
+    software UEs it runs (sim_ues: an ISAC UE), or has a UE count of its own."""
+    return ("rfsim" in (s.get("needs") or []) or bool(s.get("sims_from")) or bool(s.get("sim_ues"))
             or any((knobs.get(k) or {}).get("key", k) == "UES" for k in s.get("knobs") or []))
 
 
