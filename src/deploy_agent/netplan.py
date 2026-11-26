@@ -117,14 +117,17 @@ def choose_ports(mode: str, v: dict, named: list[str] | None = None) -> dict:
 
     if mode == "af_packet":
         parent = named[0] if named else default
-        n = nics.get(parent)
+        # the parent may be a bridge, bond or VLAN (the server's network on a VM host, a bonded or VLAN server)
+        logical = {x["name"]: x for x in v.get("ifaces") or []}
+        n = nics.get(parent) or logical.get(parent)
         if not n:
-            return {"why": f"there is no NIC called {parent}" if parent else
+            return {"why": f"there is no interface called {parent}" if parent else
                     "this server has no default route and no physical NIC with an IPv4 address and link — name the NIC "
                     "the user plane should use"}
         if link(n) == "no-carrier":
             return {"why": f"{parent} has no link (no cable, or the other end is down)"}
-        up([parent])
+        if parent in nics:
+            up([parent])
         return {"kind": "macvlan", "parent": parent, "ports": [f"{parent}:access", f"{parent}:core"], "prepare": prep}
 
     if mode == "dpdk":

@@ -997,3 +997,42 @@ def test_a_server_that_does_not_answer_is_said_so_not_read_as_one_without_a_rout
     assert v["unreadable"].endswith("Permission denied (publickey,password).")
     r = upf_modes.check_mode("af_packet", v)
     assert r["verdict"] == "incompatible" and "could not be read" in r["summary"] and "default route" not in r["summary"]
+
+
+
+# --- AF_PACKET on every kind of server: each described as what the probe reads, none of ours (operator 2026-11-26) ----- #
+def _af(nics, default, extra=""):
+    v = um.probe(Server(host=host_probe(nics=nics, default=default, extra=extra)))
+    r = um.check_mode("af_packet", v)
+    from deploy_agent import netplan
+    return r["verdict"], (netplan.choose_ports("af_packet", v, []) or {}).get("parent")
+
+
+def test_af_packet_runs_on_every_kind_of_server():
+    port = lambda n, **kw: nic(n, **{"state": "up", "car": "1", **kw})  # noqa: E731
+    cases = {
+        # a plain server or a KVM/cloud VM (virtio, ENA, gVNIC...): the default route's NIC
+        "plain server / VM": ([port("ens3", driver="virtio_net", ip=1)], "ens3", "", "ens3"),
+        # a VM host: the address and the default route on a bridge over the port (Proxmox vmbr0, libvirt br0)
+        "bridge (VM host)": ([port("eno1", driver="igb", up=1)], "vmbr0", "@@IF vmbr0 bridge up 1 1 192.0.2.5/24,", "vmbr0"),
+        # a bonded server
+        "bond": ([port("eno1", up=1), port("eno2", up=1)], "bond0", "@@IF bond0 bond up 1 1 192.0.2.6/24,", "bond0"),
+        # the server's network on a VLAN
+        "VLAN": ([port("eno1")], "eno1.100", "@@IF eno1.100 vlan up 1 1 192.0.2.7/24,", "eno1.100"),
+        # IPv6 only: no IPv4 default route
+        "IPv6 only": ([port("eno1")], "", "@@DEFAULT6 eno1", "eno1"),
+        # no default route at all (an isolated lab): the port with an address
+        "no default route": ([port("eno1", ip=1), nic("eno2")], "", "", "eno1"),
+        # no default route and no address anywhere: a port with link is enough for macvlan
+        "no route, no address": ([port("eno1")], "", "", "eno1"),
+        # no default route, the address on a bridge only
+        "no route, bridge": ([port("eno1", up=1)], "", "@@IF br0 bridge up 1 1 192.0.2.8/24,", "br0"),
+    }
+    for name, (nics, default, extra, want) in cases.items():
+        verdict_, parent = _af(nics, default, extra)
+        assert verdict_ in ("ready", "prepare") and parent == want, (name, verdict_, parent)
+
+
+def test_af_packet_says_why_only_when_nothing_can_carry_it():
+    verdict_, _ = _af([nic("eno1", state="up", car="0")], "", "")          # the only port has no link
+    assert verdict_ == "incompatible"

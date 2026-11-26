@@ -24,7 +24,7 @@ KEY, OPC = "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210
 
 
 def host_probe(nics=None, iommu=10, vfio="available unloaded", hp="", mem_kb=16 * 1048576, kernel="6.8.0", xsk="y",
-               flags="sse4_2 vmx", default="eno1"):
+               flags="sse4_2 vmx", default="eno1", extra=""):
     """What upf_modes.probe() reads from a host. nics: (name, driver, state, ipv4, totalvfs, numvfs, is_vf, uppers,
     ptp, carrier)."""
     nics = nics if nics is not None else [("eno1", "i40e", "up", 1, 0, 0, 0, 0, 0, "1")]
@@ -33,6 +33,7 @@ def host_probe(nics=None, iommu=10, vfio="available unloaded", hp="", mem_kb=16 
     out += [hp] if hp else ["@@HP 2048kB 0 0", "@@HP 1048576kB 0 0"]
     for i, (n, d, st, ip, tot, num, vf, up, ptp, car) in enumerate(nics):
         out.append(f"@@NIC {n} {d} {st} {ip} {tot} 0000:00:{i:02d}.0 {num} {vf} {up} {ptp} {car}")
+    out += [x for x in extra.splitlines() if x.strip()]          # @@IF / @@DEFAULT6 lines: other kinds of servers
     return "\n".join(out) + "\n"
 
 

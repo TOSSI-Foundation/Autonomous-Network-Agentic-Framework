@@ -101,13 +101,21 @@ for n in /sys/class/net/*; do b=${n##*/}; [ -e $n/device ] || continue
   vu=$(vf_use $n/device)                             # its VFs something uses (vf_use above)
   echo "@@NIC $b ${d:--} $(cat $n/operstate 2>/dev/null) $(ip -o -4 addr show dev $b | wc -l) $(cat $n/device/sriov_totalvfs 2>/dev/null || echo 0) $(basename "$(readlink -f $n/device)") $(ls -d $n/device/virtfn* 2>/dev/null | wc -l) $vf $up $p $(cat $n/carrier 2>/dev/null || echo -) ${vm:--} $vu $(ip -o -4 addr show dev $b | awk '{printf "%s,", $4}' | grep . || echo -) $(cat $n/address 2>/dev/null || echo -) $( { ip neigh show dev $b 2>/dev/null | grep -o 'lladdr [0-9a-f:]*' | cut -d' ' -f2; cat "$l2/$b" 2>/dev/null; } | sort -u | head -40 | tr '\n' ',' | grep . || echo -)"
 done
+# the interfaces with no device of their own that carry the server's network: a bridge (VM hosts: Proxmox vmbr0, libvirt),
+# a bond, a VLAN. AF_PACKET's macvlan sits on any of them; container, Kubernetes and VPN plumbing is not the server's network
+for n in /sys/class/net/*; do b=${n##*/}; [ -e $n/device ] && continue; [ "$b" = lo ] && continue
+  case "$b" in docker*|cni*|flannel*|cali*|veth*|vxlan*|tunl*|kube*|cilium*|weave*|virbr*|lxc*|tap*|vnet*|genev*|nodelocaldns*|tun*|wg*|tailscale*|zt*|br-????????????) continue;; esac
+  k=virtual; [ -d $n/bridge ] && k=bridge; [ -d $n/bonding ] && k=bond; [ -e /proc/net/vlan/$b ] && k=vlan
+  echo "@@IF $b $k $(cat $n/operstate 2>/dev/null) $(ip -o -4 addr show dev $b | wc -l) $(cat $n/carrier 2>/dev/null || echo -) $(ip -o -4 addr show dev $b | awk '{printf "%s,", $4}' | grep . || echo -)"
+done
+echo "@@DEFAULT6 $(ip -o -6 route show default | awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1); exit}}')"
 rm -rf "$l2"
 '''
 
 
 def probe(run) -> dict:
     rc, out = run(_PROBE)                                  # the runner runs it with bash -c
-    v: dict = {"hp": {}, "nics": [], "flags": set()}
+    v: dict = {"hp": {}, "nics": [], "ifaces": [], "flags": set()}
     if "@@ARCH" not in (out or ""):
         # no answer from the server (SSH refused, sudo asked a password, it is down): said as that, never read as a server
         # with no NICs and no default route (live 2026-11-26: four's key was refused once, the NMS said "no default route")
@@ -139,6 +147,14 @@ def probe(run) -> dict:
             v["xsk"] = rest.strip() or None              # "y", "m", or None (config not readable)
         elif tag == "@@DEFAULT":
             v["default_nic"] = rest.strip()
+        elif tag == "@@DEFAULT6":
+            v["default6"] = rest.strip()
+        elif tag == "@@IF":
+            p = rest.split()
+            if len(p) >= 5:
+                v["ifaces"].append({"name": p[0], "kind": p[1], "state": p[2], "ipv4": int(p[3]) if p[3].isdigit() else 0,
+                                    "carrier": {"1": True, "0": False}.get(p[4]), "logical": True,
+                                    "addrs": [a for a in (p[5] if len(p) > 5 else "-").split(",") if a and a != "-"]})
         elif tag == "@@NIC":
             p = rest.split()
             if len(p) >= 6:
@@ -157,17 +173,29 @@ def probe(run) -> dict:
     if not v.get("default_nic") and not v.get("unreadable"):
         # a server with no default route (a lab LAN, an isolated site): its main NIC is still known from what it has, so
         # the user plane is planned on it instead of the deploy stopping for a name (operator 2026-11-26: any server)
-        v["default_nic"], v["default_from"] = main_nic(v["nics"]), "address"
+        v["default_nic"], v["default_from"] = main_nic(v["nics"], v["ifaces"], v.get("default6", "")), "address"
     return v
 
 
-def main_nic(nics: list[dict]) -> str:
-    """The server's main NIC when it has no default route: a physical port (not a VF) with an IPv4 address and no lost
-    link; several: the one with link seen, then the most addresses, then by name. None such: ''."""
-    cand = [n for n in nics if n.get("pci") not in ("", "-", None) and not n.get("is_vf") and n.get("ipv4", 0) > 0
-            and n.get("carrier") is not False]
-    cand.sort(key=lambda n: (n.get("carrier") is not True, -n.get("ipv4", 0), n["name"]))
-    return cand[0]["name"] if cand else ""
+def main_nic(nics: list[dict], ifaces: list[dict] | None = None, default6: str = "") -> str:
+    """The server's main interface when it has no IPv4 default route, on any kind of server (operator 2026-11-26):
+      1 the IPv6 default route's interface
+      2 a physical port (not a VF) with an IPv4 address and link
+      3 a bridge, bond or VLAN with an IPv4 address and link (VM hosts, bonded and VLAN servers)
+      4 a physical port with link (AF_PACKET's macvlan needs layer 2 only, no address on the parent)
+    in each, link seen before link unknown, then the most addresses, then by name. None such: ''."""
+    ifaces = ifaces or []
+    names = {n["name"] for n in nics} | {n["name"] for n in ifaces}
+    if default6 and default6 in names:
+        return default6
+    phys = [n for n in nics if n.get("pci") not in ("", "-", None) and not n.get("is_vf") and n.get("carrier") is not False]
+    logi = [n for n in ifaces if n.get("kind") in ("bridge", "bond", "vlan") and n.get("carrier") is not False]
+    key = lambda n: (n.get("carrier") is not True, -n.get("ipv4", 0), n["name"])  # noqa: E731
+    for tier in ([n for n in phys if n.get("ipv4", 0) > 0], [n for n in logi if n.get("ipv4", 0) > 0],
+                 [n for n in phys if n.get("carrier") is True]):
+        if tier:
+            return sorted(tier, key=key)[0]["name"]
+    return ""
 
 
 def probe_for(bp: dict, run) -> dict:
