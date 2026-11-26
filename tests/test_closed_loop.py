@@ -22,15 +22,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
-os.environ["TOSSIAN_NOISE_GATE"] = "off"   # the investigation machinery under test (the gate: test_fast_path)
-os.environ["TOSSIAN_MASTER_LEASE"] = "off"
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_NOISE_GATE"] = "off"   # the investigation machinery under test (the gate: test_fast_path)
+os.environ["TOSSIANAF_MASTER_LEASE"] = "off"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 os.environ["AGENT_SEMANTIC_MEMORY"] = "off"
 
-import TossiAN_core  # noqa: E402
+import TossiANAF_core  # noqa: E402
 
-sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
-from TossiAN_core import actgate, config, intent_memory, investigate, model, remediation  # noqa: E402
+sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
+from TossiANAF_core import actgate, config, intent_memory, investigate, model, remediation  # noqa: E402
 from infra_agent import domain as infra  # noqa: E402
 
 config.report_action = lambda *a, **k: None
@@ -46,7 +46,7 @@ def test_a_core_function_broken_for_two_minutes_is_acted_on_without_a_phone():
     root = F("sbi-dead-peer", False, first_failed_at=now - 600)
     broken = F("sbi:nrf", False, first_failed_at=now - 600)
     diag = SimpleNamespace(fault_id="fact:sbi-dead-peer", evidence=[])
-    import TossiAN_core.causality as ca
+    import TossiANAF_core.causality as ca
     real = ca.analyze
     ca.analyze = lambda facts: {"explained": {"sbi:nrf": ["sbi-dead-peer"]}, "roots": [], "failed": ["sbi-dead-peer", "sbi:nrf"]}
     try:
@@ -215,8 +215,8 @@ def test_the_operator_lane_never_queues_behind_background_work():
 
 # ---- 6. perception: several UE pools per DNN ------------------------------------------------------------------------
 def test_a_second_pool_for_the_same_dnn_does_not_make_the_first_one_wrong():
-    from TossiAN_core import gnb_state
-    from TossiAN_core.livelog import Source
+    from TossiANAF_core import gnb_state
+    from TossiANAF_core.livelog import Source
     from tossicore_cp_agent import live
     for k in list(live.SOURCES):
         live.SOURCES[k] = Source(k, lambda: None, live.SOURCES[k].container, live.SOURCES[k].handler, sbi=False)
@@ -320,7 +320,7 @@ def test_newest_warning_only_replaces_older_and_runs_only_on_a_free_place():
 def test_every_live_ue_address_is_checked_for_a_way_back_not_only_the_configured_pool():
     """Live 2026-09-30: UE 192.168.140.36 (outside pool 192.168.100.0/24): its uplink left the UPF, 0 packets came
     back — and the host checks read 'ok' because they only looked at the configured pool."""
-    from TossiAN_core import datapath
+    from TossiANAF_core import datapath
     real = (datapath._node, datapath._route_get, datapath._live_ue_ips)
     datapath._node = lambda cmd: ("-A POSTROUTING -s 192.168.100.0/24 -o eno1 -j MASQUERADE" if "iptables" in cmd
                                   else "[]" if " -j " in cmd else "1")
@@ -341,7 +341,7 @@ def test_the_way_back_is_judged_by_what_the_ues_dnn_is_wired_for():
     """Live 2026-09-30: every UE address was held to 'route back via the UPF + NAT' — the IMS DNN (in-site peer, no
     host route or NAT on any of its pools) was 'NAT MISSING' on every cycle and investigated for 450 s."""
     import json as _j
-    from TossiAN_core import datapath
+    from TossiANAF_core import datapath
     real = (datapath._node, datapath._route_get, datapath._live_ue_ips, datapath._cp_view)
 
     def node(cmd):
@@ -388,7 +388,7 @@ def test_the_ue_pools_come_from_the_live_config_not_the_log_history():
 def test_a_ue_packet_that_cannot_fit_n3_after_encapsulation_is_perceived():
     """Live 2026-09-30: UE MTU 1460 + 44 B GTP-U = 1504 > N3 MTU 1500, no MSS clamp — ping worked, the speed test
     stalled, and nothing perceived it. Judged for the DNNs that leave through the host; a clamp must cover both ways."""
-    from TossiAN_core import datapath
+    from TossiANAF_core import datapath
     real = datapath._node
     pools = {"internet": ["192.168.100.0/24"], "ims": ["192.168.101.0/24"]}
     wired = {"internet": (True, True), "ims": (False, False)}
@@ -428,7 +428,7 @@ def test_a_ue_packet_that_cannot_fit_n3_after_encapsulation_is_perceived():
 
 def test_the_mss_clamp_is_guarded_idempotent_and_its_undo_removes_only_its_own_rules():
     import json as _j
-    from TossiAN_core import datapath
+    from TossiANAF_core import datapath
     saved = {k: getattr(datapath, k) for k in ("_node", "_cp_view", "upf_facts", "_route_get", "_recheck")}
     ran, present = [], {"v": False}
 
@@ -450,7 +450,7 @@ def test_the_mss_clamp_is_guarded_idempotent_and_its_undo_removes_only_its_own_r
         ran.clear()
         ok, detail, changed = datapath.set_tcp_mss_clamp("192.168.100.0/24", 1360)
         adds = [c for c in ran if "iptables -t mangle -A" in c]
-        assert ok and changed and len(adds) == 2 and all("--comment tossi-an-mss" in c and "--set-mss 1360" in c for c in adds)
+        assert ok and changed and len(adds) == 2 and all("--comment tossi-anaf-mss" in c and "--set-mss 1360" in c for c in adds)
         assert any("-A PREROUTING -s 192.168.100.0/24" in c for c in adds)
         assert any("-A POSTROUTING -d 192.168.100.0/24" in c for c in adds)
         assert sum("-D FORWARD" in c for c in ran) == 2                                   # its older rules go
@@ -459,7 +459,7 @@ def test_the_mss_clamp_is_guarded_idempotent_and_its_undo_removes_only_its_own_r
         assert ok and not changed and "no-op" in detail
         ran.clear()
         assert datapath.remove_tcp_mss_clamp("192.168.100.0/24", 1360)[0]
-        assert len(ran) == 4 and all("--comment tossi-an-mss" in c for c in ran)
+        assert len(ran) == 4 and all("--comment tossi-anaf-mss" in c for c in ran)
         assert {c.split(" -D ")[1].split()[0] for c in ran} == {"PREROUTING", "POSTROUTING", "FORWARD"}
     finally:
         for k, v in saved.items():
@@ -467,7 +467,7 @@ def test_the_mss_clamp_is_guarded_idempotent_and_its_undo_removes_only_its_own_r
 
 
 def test_a_fault_is_linked_to_the_ue_it_names_not_by_a_rule_for_the_pair():
-    from TossiAN_core import causality
+    from TossiANAF_core import causality
     pool = F("ue-ip-pool", False, bad_ips=["192.168.139.27", "192.168.140.36"])
     ret = F("host-ue-return:192.168.140.36", False, owner="infra")
     other = F("host-ue-return:192.168.100.7", False, owner="infra")
@@ -505,7 +505,7 @@ def test_the_fault_that_breaks_more_of_the_live_ue_ranks_higher_and_takes_a_plac
     facts = [gnb, F("ue-ip-pool", False, bad_ips=["192.168.140.36", "192.168.139.27"]),
              F("host-ue-return:192.168.140.36", False, owner="infra"), F("host-ue-return:192.168.139.27", False, owner="infra"),
              F("nrf-stale-profiles", False), F("ue-service:001010100007488", False, first_failed_at=now - 600)]
-    import TossiAN_core.causality as ca
+    import TossiANAF_core.causality as ca
     real = ca.analyze
     ca.analyze = lambda fs: {"explained": {"host-ue-return:192.168.140.36": ["ue-ip-pool"],
                                            "host-ue-return:192.168.139.27": ["ue-ip-pool"],
@@ -525,7 +525,7 @@ def test_the_fault_that_breaks_more_of_the_live_ue_ranks_higher_and_takes_a_plac
 
 
 def test_a_fault_whose_fix_waits_for_the_operator_is_not_investigated_again():
-    from TossiAN_core import remediation
+    from TossiANAF_core import remediation
     root = {"fact": F("nrf-stale-profiles", False, first_failed_at=time.time() - 900), "explains": []}
     key = investigate.occurrence("tossicore-cp-agent", root["fact"])
     investigate._runs[key] = {"key": key, "phase": "finished", "status": "probable", "started": time.time() - 3000,
@@ -544,8 +544,8 @@ def test_a_fault_whose_fix_waits_for_the_operator_is_not_investigated_again():
 def test_a_guarded_repair_of_a_proven_cause_runs_without_asking_a_risky_one_always_asks():
     """The operator (2026-09-30): "if you have concrete proof, a clear diagnosis and are sure, no approval; if it is
     risky, obviously" — guarded = backed up, preconditions re-checked live, undoable."""
-    from TossiAN_core import toolbox
-    from TossiAN_core.model import Diagnosis
+    from TossiANAF_core import toolbox
+    from TossiANAF_core.model import Diagnosis
     for tool in ("reset-smf-ip-allocator", "deregister-stale-nf", "delete-records", "purge-amf-ue-context"):
         assert toolbox.attrs(tool, True, False, proven=True)["needs_approval"] is False, tool
         assert toolbox.attrs(tool, True, False, proven=False)["needs_approval"] is True, tool
@@ -568,8 +568,8 @@ def test_a_probable_cause_with_a_live_check_is_tried_and_undone_by_itself():
     """The operator (2026-09-30): "all this should be fixed autonomously, the whole process". A probable cause the
     agent CHECKED live is tried with a guarded, undoable action; if it does not clear its fault it is put back — no
     card either way. A guess without a check, or a risky action, still asks."""
-    from TossiAN_core import toolbox
-    from TossiAN_core.model import Diagnosis
+    from TossiANAF_core import toolbox
+    from TossiANAF_core.model import Diagnosis
     def diag(inv):
         return Diagnosis("fact:ue-ip-pool", "x", 0.8, [], [], "causal", {}, "", {"investigation": inv})
     checked = diag({"status": "probable", "proof": ["check:3 smfCount=3 in aether.smfCount", "fact:ue-ip-pool"]})
@@ -600,7 +600,7 @@ def test_a_finished_diagnosis_survives_an_agent_restart():
     """Live 2026-09-30: after a redeploy the finished (probable, checked) ue-ip-pool diagnosis was investigated again
     for 346 s before the fix could run. The stored result of the same occurrence stands."""
     from types import SimpleNamespace
-    from TossiAN_core import memory
+    from TossiANAF_core import memory
     root = {"fact": {"id": "ue-ip-pool", "status": "fail", "owner": "cp", "first_failed_at": 1790730000.0,
                      "evidence": "the SMF assigned 2 UE address(es) OUTSIDE the configured UE pools"}, "explains": []}
     dom = SimpleNamespace(name="tossicore-cp-agent")
@@ -627,8 +627,8 @@ def test_a_cause_the_check_measured_itself_is_proven_and_may_be_repaired_without
     """Live 2026-09-30: the MSS check (1460 + 44 > 1500, no clamp) was investigated 370 s twice, ended undetermined,
     and the gate then said "no live service is failing" — the speed test stayed broken."""
     from types import SimpleNamespace
-    from TossiAN_core import actgate
-    from TossiAN_core.model import Diagnosis
+    from TossiANAF_core import actgate
+    from TossiANAF_core.model import Diagnosis
     f = {"id": "ue-mss:192.168.100.0/24", "status": "fail", "owner": "infra", "cause_measured": True,
          "source": "host ip link + webui DNN MTU + iptables", "evidence": "DNN internet: UE MTU 1460 + 44 B = 1504 > 1500"}
     root = {"fact": f, "explains": []}
@@ -648,7 +648,7 @@ def test_a_cause_the_check_measured_itself_is_proven_and_may_be_repaired_without
 
 
 def test_the_node_headroom_a_new_slice_needs_is_perceived():
-    from TossiAN_core import node_tools, tools
+    from TossiANAF_core import node_tools, tools
     txt = ("Name:               node1\nRoles:              control-plane\nAllocatable:\n  cpu:                40\n"
            "  hugepages-1Gi:      24Gi\n  memory:             106482208Ki\nSystem Info:\n  OS: linux\n"
            "Allocated resources:\n  (Total limits may be over 100 percent, i.e., overcommitted.)\n"
@@ -669,7 +669,7 @@ def test_registrations_that_never_expire_are_measured_linked_and_acted_on():
     """Live 2026-09-30: the NRF is set to expire registrations, but aether.NfProfile had only the _id index — 9
     registrations expired 10 h to 7 days earlier were still REGISTERED; the agents chased 'stale SMF' for 2 days."""
     from types import SimpleNamespace
-    from TossiAN_core import actgate, causality
+    from TossiANAF_core import actgate, causality
     from tossicore_cp_agent import domain as cp, live
     now = time.time()
     prof = [{"type": "AMF", "id": "66d14c2a-aaaa", "ips": ["10.42.0.73"], "status": "REGISTERED", "expire_at": now - 68000},
@@ -690,7 +690,7 @@ def test_registrations_that_never_expire_are_measured_linked_and_acted_on():
         g = cp._expiry_fact(sig)[0]
         assert g["live_expired"] == ["66d14c2a-aaaa"] and "WARNING" in g["evidence"]
         # the TTL index exists: nothing to do
-        sig.probes["nrf_profile_indexes"].append({"name": "tossi_an_ttl_expireAt", "key": {"expireAt": 1}, "ttl": 0})
+        sig.probes["nrf_profile_indexes"].append({"name": "tossi_anaf_ttl_expireAt", "key": {"expireAt": 1}, "ttl": 0})
         assert cp._expiry_fact(sig)[0]["status"] == "ok"
         cp._nrf_config = lambda: {"nfProfileExpiryEnable": False}
         assert cp._expiry_fact(sig)[0]["status"] == "n/a"
@@ -702,7 +702,7 @@ def test_registrations_that_never_expire_are_measured_linked_and_acted_on():
              "stale": [{"id": "66d14c2a-aaaa", "type": "AMF", "ips": ["10.42.0.73"]}]}
     other = {"id": "nrf-stale-profiles", "status": "fail", "owner": "cp", "stale": [{"id": "ffffffff-dddd", "ips": ["10.1.1.1"]}]}
     assert causality._explains(f, stale) and not causality._explains(f, other)
-    from TossiAN_core.model import Diagnosis
+    from TossiANAF_core.model import Diagnosis
     d = Diagnosis("fact:nrf-profile-expiry", "x", 0.95, [], [], "causal", {}, "", None)
     assert actgate.check(d, [{**f, "first_failed_at": now - 600}]) == ""
     assert "no live service" in actgate.check(d, [{**f, "first_failed_at": now - 30}])      # not yet persistent
@@ -751,11 +751,11 @@ def test_the_ttl_index_action_is_guarded_backed_up_and_undoable():
         infra._cp_facts = lambda: [base]
         assert "[dry-run]" in infra._ensure_ttl_index({}, True, True).detail and made == []
         r = infra._ensure_ttl_index({}, True, False)
-        assert r.ok and made == [([("expireAt", 1)], 0, "tossi_an_ttl_expireAt")]
+        assert r.ok and made == [([("expireAt", 1)], 0, "tossi_anaf_ttl_expireAt")]
         assert r.undo["action"] == "drop-ttl-index" and r.undo["args"]["backup"].startswith("nrf-expired-profiles-backup-")
         assert infra._ensure_ttl_index({}, True, False).noop                            # a second time: nothing to do
         u = infra._drop_ttl_index(r.undo["args"], True, False)
-        assert u.ok and dropped == ["tossi_an_ttl_expireAt"] and len(inserted) == 2
+        assert u.ok and dropped == ["tossi_anaf_ttl_expireAt"] and len(inserted) == 2
         assert not infra._drop_ttl_index({"backup": "records-backup-1.json"}, True, False).ok   # only its own backups
     finally:
         infra._cp_facts = real_facts
@@ -770,7 +770,7 @@ def test_a_refusal_is_not_a_failed_fix_and_the_executor_sees_the_nrf_facts():
     """Live 2026-09-30: ensure-ttl-index could not see nrf-profile-expiry (not in the executor's view of the CP facts)
     and refused 6 times; each refusal was reported as a failed action, the gateway's self-assessment fell to 0% and it
     held every later action for approval."""
-    from TossiAN_core import toolgateway
+    from TossiANAF_core import toolgateway
     from infra_agent import domain as infra
     assert "nrf-profile-expiry".startswith(infra._CP_FACTS) and "nrf-stale-subscriptions".startswith(infra._CP_FACTS)
     sent = []
@@ -793,8 +793,8 @@ def test_a_refusal_is_not_a_failed_fix_and_the_executor_sees_the_nrf_facts():
 def test_the_executor_never_hands_a_fault_back_to_an_observer():
     """Live 2026-09-30: the proven NRF expiry fault bounced CP -> infra -> CP every cycle: the executor's model said
     'the CP agent owns it' and handed it back, and nothing was done."""
-    from TossiAN_core import semantic
-    from TossiAN_core.model import Diagnosis
+    from TossiANAF_core import semantic
+    from TossiANAF_core.model import Diagnosis
     seen, delegated = [], []
     decisions = iter([{"thought": "cp owns it", "done": True, "conclusion": "NfProfile lacks a TTL index",
                        "handoff": {"agent": "tossicore-cp-agent", "reason": "owner"}},
@@ -825,8 +825,8 @@ def test_the_executor_never_hands_a_fault_back_to_an_observer():
 def test_a_recalled_fix_that_changes_nothing_is_unlearned():
     """Live 2026-09-30: deregister-stale-nf was learned (wrongly, before no-ops were tracked) as the fix for
     nrf-stale-subscriptions; recalled as a KNOWN fault it ran as a no-op every cycle."""
-    from TossiAN_core import memory
-    from TossiAN_core.model import Diagnosis
+    from TossiANAF_core import memory
+    from TossiANAF_core.model import Diagnosis
     steps = [{"action": "deregister-stale-nf", "args": {}}]
     memory.save_learned_runbook("fact:nrf-stale-subscriptions", steps, worked=True, proof="learned",
                                 context={"result": "cleared (gNB was down)"})
@@ -841,7 +841,7 @@ def test_a_recalled_fix_that_changes_nothing_is_unlearned():
 
 def test_the_same_fix_is_scored_as_one_whatever_else_its_steps_carry():
     """Live 2026-09-30: a wrong fix kept score 1 after 20 failures — each failure was stored with verify_kpi."""
-    from TossiAN_core import memory
+    from TossiANAF_core import memory
     memory.save_learned_runbook("fact:demo-fault", [{"action": "set-upf-route", "args": {"dst": "1.2.3.4/32"}}],
                                 worked=True, proof="x", context={"result": "ok"})
     assert memory.get_learned_runbook("fact:demo-fault")["score"] == 1
@@ -852,7 +852,7 @@ def test_the_same_fix_is_scored_as_one_whatever_else_its_steps_carry():
 
 
 def test_the_gateway_gives_back_the_budget_of_an_action_that_changed_nothing():
-    from TossiAN_core import toolgateway_service as gw
+    from TossiANAF_core import toolgateway_service as gw
     gw._changes.clear()
     for _ in range(3):
         gw._changes["infra-agent"].append(time.time())
@@ -874,8 +874,8 @@ def test_a_step_that_changed_nothing_is_not_part_of_the_learned_fix():
 def test_a_meaning_match_from_embeddings_is_a_hint_for_the_llm_not_a_blind_replay():
     """The operator (2026-10-01): an EXACT fault match from memory may be replayed, but a MEANING match (vector
     similarity) must go to the LLM — which decides, verifies and learns the fix itself."""
-    from TossiAN_core import memory, semantic
-    from TossiAN_core.model import Diagnosis
+    from TossiANAF_core import memory, semantic
+    from TossiANAF_core.model import Diagnosis
     real = (semantic.recall_similar, memory.get_learned_runbook)
     semantic.recall_similar = lambda q, k=3, worked_only=False: [
         {"fault_id": "fact:other-pool", "similarity": 0.95, "text": "SMF counter reset cleared it"}]
@@ -897,8 +897,8 @@ def test_a_meaning_match_from_embeddings_is_a_hint_for_the_llm_not_a_blind_repla
 def test_an_exact_fix_that_stops_working_goes_to_the_llm_with_that_memory():
     """The operator (2026-10-01): if the exact-fault fix is used from memory but still does not fix after 1-2 tries,
     take it to the LLM WITH the memory — 'this worked before, now it is not'."""
-    from TossiAN_core import semantic
-    from TossiAN_core.model import Diagnosis
+    from TossiANAF_core import semantic
+    from TossiANAF_core.model import Diagnosis
     noted = []
     real = semantic.remember_incident
     semantic.remember_incident = lambda agent, fid, alarm, ev, res, worked: noted.append((res, worked))
@@ -916,7 +916,7 @@ def test_an_exact_fix_that_stops_working_goes_to_the_llm_with_that_memory():
 def test_the_host_datapath_read_tool_lets_the_llm_prove_a_stale_mac():
     """The operator (2026-10-01): give the LLM a read-tool to prove the host-datapath cause itself (the stale-MAC
     fault ended UNDETERMINED because its read-tools could not re-measure it)."""
-    from TossiAN_core import checks, datapath
+    from TossiANAF_core import checks, datapath
     assert "host_datapath" in checks.available("infra-agent") and "host_datapath" not in checks.available("tossicore-cp-agent")
     real = datapath.check_invariants
     datapath.check_invariants = lambda f=None, fresh=False: [
@@ -936,7 +936,7 @@ def test_the_host_datapath_read_tool_lets_the_llm_prove_a_stale_mac():
 def test_every_action_declared_reversible_really_returns_an_undo():
     """The rule trusts what an action declares about itself — so the declaration is checked against its code."""
     import inspect
-    from TossiAN_core import toolbox
+    from TossiANAF_core import toolbox
     from infra_agent import domain as infra_domain
     prims = infra_domain.DOMAIN.extra_primitives
     for name, e in toolbox.CATALOG.items():
@@ -949,7 +949,7 @@ def test_the_priority_class_follows_live_impact():
     now = time.time()
     gnb = F("gnb-n2", True, owner="ran")
     journey = F("ue-journey:001010100007488", False, first_failed_at=now - 60)
-    import TossiAN_core.causality as ca
+    import TossiANAF_core.causality as ca
     real = ca.analyze
     ca.analyze = lambda facts: {"explained": {"ue-journey:001010100007488": ["ue-ip-pool"]}, "roots": [], "failed": []}
     try:
@@ -963,7 +963,7 @@ def test_the_priority_class_follows_live_impact():
 
 
 def test_an_agent_without_a_permit_waits_and_says_why_and_releases_when_done():
-    import TossiAN_core
+    import TossiANAF_core
     calls = []
     grant = {"ok": False}
 
@@ -972,8 +972,8 @@ def test_an_agent_without_a_permit_waits_and_says_why_and_releases_when_done():
         if params.get("op") == "acquire":
             return {"granted": grant["ok"], "reason": "sbi-dead-peer is already being investigated by tossicore-cp-agent"}
         return {"released": True}
-    real = (sys.modules.get("TossiAN_core.psop_driver"), investigate._safe_run, config.llm_enabled)
-    sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = SimpleNamespace(call=call)
+    real = (sys.modules.get("TossiANAF_core.psop_driver"), investigate._safe_run, config.llm_enabled)
+    sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = SimpleNamespace(call=call)
     investigate._safe_run = lambda st, *a: st.update(phase="finished", status="probable", finished=time.time())
     config.llm_enabled = lambda: True
     try:
@@ -991,7 +991,7 @@ def test_an_agent_without_a_permit_waits_and_says_why_and_releases_when_done():
             time.sleep(0.05)
         assert st["phase"] == "finished" and ("investigation-lease", "release") in calls   # permit returned
     finally:
-        sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = real[0]
+        sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = real[0]
         investigate._safe_run, config.llm_enabled = real[1], real[2]
 
 
@@ -1030,7 +1030,7 @@ def _root(ev="nrf called 10.42.0.73:29518 4x — no pod or service has that addr
 
 
 def test_the_notebook_keeps_why_each_idea_failed_and_the_next_attempt_starts_from_it():
-    from TossiAN_core import memory
+    from TossiANAF_core import memory
     memory.drop_notebook("tossicore-cp-agent", "sbi-dead-peer")
     root = _root()
     hyps = [{"id": "H1", "cause": "the SMF's NRF registration still lists the old IP 10.42.0.73",
@@ -1055,7 +1055,7 @@ def test_the_notebook_keeps_why_each_idea_failed_and_the_next_attempt_starts_fro
 
 
 def test_attempts_without_progress_end_stuck_and_wake_up_when_the_evidence_changes():
-    from TossiAN_core import memory
+    from TossiANAF_core import memory
     agent, root = "tossicore-cp-agent", _root()
     key = investigate.occurrence(agent, root["fact"])
     memory.save_notebook(agent, "sbi-dead-peer", {"occurrence": key, "attempts": 1, "models": ["primary"],
@@ -1107,7 +1107,7 @@ def test_default_budget_runs_real_faults_in_parallel_with_headroom():
 
 # ---- 9. scale-in is done only when the SMF has let the removed UPF go ------------------------------------------------
 def test_scale_in_checks_the_smf_no_longer_talks_to_the_removed_upf():
-    from TossiAN_core import scaleops
+    from TossiANAF_core import scaleops
     real = scaleops._sh
     line = ('ERROR upf/upf.go:38 send pfcp heartbeat request failed for UPF[{[117 112 102 46 97 101 116 104 101 114 45 '
             '117 112 102 50 46 115 118 99]')
@@ -1126,7 +1126,7 @@ def test_a_scale_in_that_left_its_slice_behind_is_finished_by_the_agent_itself()
     """Live 2026-09-29: the scale-in removed upf2 but its slice stayed in the webconsole (simapp only adds there), so
     the SMF looked for upf2 for hours. The infra agent finishes its own scale-in: deletes slice + device group where
     the SMF reads them, touches nothing else, and restarts the SMF once only if it still holds on."""
-    from TossiAN_core import scaleops
+    from TossiANAF_core import scaleops
     ran, state = [], {"slices": ["default", "slice-upf2"], "smf_uses": True}
 
     def sh(cmd):
@@ -1196,8 +1196,8 @@ def test_datapath_faults_wait_for_a_gnb_and_the_control_plane_does_not():
 def test_a_probable_cause_may_only_propose_what_the_operator_approves():
     """Live 2026-09-29: the NRF/SMF causes were right but 'probable' — nothing reached the operator. A probable cause
     with check-backed support may PROPOSE an approval-gated action; it never changes the stack on its own."""
-    from TossiAN_core import diagnosis as dg
-    from TossiAN_core.model import Diagnosis
+    from TossiANAF_core import diagnosis as dg
+    from TossiANAF_core.model import Diagnosis
     inv = {"status": "probable", "phase": "finished", "proof": ["check:2: aether.Subscriptions: 28 of 78 record(s)"]}
     d = Diagnosis("fact:nrf-stale-subscriptions", "x", 0.8, [], [], "causal", {}, "", {"investigation": inv})
     assert dg.awaiting_diagnosis(d, SimpleNamespace(runbooks={})) == ""                  # may propose
@@ -1221,7 +1221,7 @@ def test_dead_nrf_subscriptions_are_seen_before_they_fail():
     f = cp._stale_subscriptions(SimpleNamespace(probes={"nrf_subscriptions": subs}), {"10.42.0.91"})[0]
     assert f["status"] == "fail" and f["peers"] == ["10.42.0.164", "10.42.0.73"] and f["counts"]["10.42.0.73"] == 28
     assert "28 from AMF at 10.42.0.73" in f["evidence"] and "namf-callback/v1/nf-status-notify" in f["evidence"]
-    from TossiAN_core import causality
+    from TossiANAF_core import causality
     dead = F("sbi-dead-peer", False, callers=["nrf"], peers=["10.42.0.164"])
     assert causality._explains(f, dead)                                   # the calls go to one of its callbacks
     assert not causality._explains(f, F("sbi-dead-peer", False, callers=["amf"], peers=["10.9.9.9"]))
@@ -1234,7 +1234,7 @@ def test_dead_nrf_subscriptions_are_seen_before_they_fail():
 def test_an_approved_fix_is_remembered_as_working_only_once_its_fault_cleared():
     """Live 2026-09-29: the approved deregistration cleared nrf-stale-profiles within a minute, yet memory kept it as
     'executed, not verified' — the next occurrence would not start from it."""
-    from TossiAN_core import memory, semantic
+    from TossiANAF_core import memory, semantic
     seq, saved, said = iter(["fail", "fail", "ok"]), [], []
     real = (remediation._fact_status, remediation.time.sleep, memory.remember, semantic.remember_incident,
             config.report_action)
@@ -1270,8 +1270,8 @@ def test_an_approved_fix_is_remembered_as_working_only_once_its_fault_cleared():
 def test_the_executor_judges_a_hand_off_with_the_facts_it_was_handed():
     """Live 2026-09-29: the infra agent refused the NRF's dead subscriptions — 'explains none of the failing services'
     — because it never perceives sbi:nrf itself; the CP agent had handed it over with the cause."""
-    from TossiAN_core.model import Diagnosis
-    import TossiAN_core.causality as ca
+    from TossiANAF_core.model import Diagnosis
+    import TossiANAF_core.causality as ca
     now = time.time()
     root = F("nrf-stale-subscriptions", False, peers=["10.42.0.73"], callers=["nrf"])
     nrf = F("sbi:nrf", False, first_failed_at=now - 3600)
@@ -1293,8 +1293,8 @@ def test_a_fix_the_executor_learned_is_recalled_when_the_same_thing_breaks_under
     """Live 2026-09-29: the executor had learned and verified 'set the gNB route + restart routectl' for
     upf-route-to-gnb. The same broken route came back as an effect of restart:bessd, was looked up under that name
     only, and a connected UE had no data for hours."""
-    from TossiAN_core import memory
-    from TossiAN_core.model import Diagnosis
+    from TossiANAF_core import memory
+    from TossiANAF_core.model import Diagnosis
     steps = [{"action": "set-upf-route", "args": {"dev": "access", "dst": "192.168.1.119/32"}},
              {"action": "restart-upf-container", "args": {"container": "routectl"}}]
     ctx = {"problem": {"evidence": ["BESS has no access route to gNB N3 ['192.168.1.119'] (access routes: "
@@ -1324,8 +1324,8 @@ def test_a_fix_the_executor_learned_is_recalled_when_the_same_thing_breaks_under
 def test_memory_recalls_a_verified_fix_for_the_root_itself_and_for_a_similar_incident():
     """Recall is by what is broken and by similarity (bge-m3 embeddings in Milvus) — not only by the fault's name —
     and a recalled fix is used only on the same objects."""
-    from TossiAN_core import memory, semantic
-    from TossiAN_core.model import Diagnosis
+    from TossiANAF_core import memory, semantic
+    from TossiANAF_core.model import Diagnosis
     route = [{"action": "set-upf-route", "args": {"dev": "access", "dst": "192.168.1.119/32"}},
              {"action": "restart-upf-container", "args": {"container": "routectl"}}]
     ctx = {"problem": {"evidence": ["BESS has no access route to gNB N3 ['192.168.1.119'] (access routes: [])"]}}
@@ -1359,7 +1359,7 @@ def test_memory_recalls_a_verified_fix_for_the_root_itself_and_for_a_similar_inc
 
 
 def test_an_approved_fix_that_cleared_its_fault_is_learned_with_its_steps():
-    from TossiAN_core import memory, semantic
+    from TossiANAF_core import memory, semantic
     saved = []
     real = (remediation._fact_status, remediation.time.sleep, memory.remember, semantic.remember_incident,
             config.report_action, memory.save_learned_runbook)
@@ -1387,8 +1387,8 @@ def test_an_action_that_changed_nothing_is_never_credited_as_the_fix():
     """Live 2026-09-30: 'no stale NRF registration to repair' was VERIFIED and learned as the fix for
     nrf-stale-subscriptions — the fault had gone quiet because the gNB was down, not because of the action."""
     from types import SimpleNamespace
-    from TossiAN_core import datapath, toolgateway
-    from TossiAN_core.model import ActionResult, Diagnosis
+    from TossiANAF_core import datapath, toolgateway
+    from TossiANAF_core.model import ActionResult, Diagnosis
     from infra_agent import domain as infra
     d = Diagnosis("fact:nrf-stale-subscriptions", "x", 0.9, ["e"], [], "causal", {}, "", None)
     dom = SimpleNamespace(name="infra-agent", extra_primitives={})
@@ -1412,7 +1412,7 @@ def test_an_action_that_changed_nothing_is_never_credited_as_the_fix():
 
 
 def test_a_fault_that_goes_quiet_because_the_gnb_left_is_not_a_verified_fix():
-    from TossiAN_core import memory, semantic
+    from TossiANAF_core import memory, semantic
     saved = []
     real = (remediation._fact_status, remediation.time.sleep, memory.save_learned_runbook, remediation._gnb_up,
             semantic.remember_incident, config.report_action)
@@ -1432,7 +1432,7 @@ def test_a_fault_that_goes_quiet_because_the_gnb_left_is_not_a_verified_fix():
 
 
 def test_the_dead_peer_explains_only_the_errors_that_involve_it():
-    from TossiAN_core import causality
+    from TossiANAF_core import causality
     dead = F("sbi-dead-peer", False, callers=["nrf"], peers=["10.42.0.73"])
     nrf = model.fact("log:nrf", False, "cp", "Notify fail: Post https://10.42.0.73:29518/...", source="t", scope="s")
     smf_reg = model.fact("log:smf", False, "cp", "register SMF instance to NRF failed 500", source="t", scope="s")
@@ -1443,7 +1443,7 @@ def test_the_dead_peer_explains_only_the_errors_that_involve_it():
 
 
 def test_the_llm_can_ask_where_a_value_is_stored():
-    from TossiAN_core import checks
+    from TossiANAF_core import checks
     data = {"aether": {"Subscriptions": [{"_id": i, "nfStatusNotificationUri":
                                           f"https://10.42.0.{73 if i < 3 else 171}:29518/namf-callback/v1/nf-status-notify"}
                                          for i in range(5)],
@@ -1492,7 +1492,7 @@ def test_the_llm_can_ask_where_a_value_is_stored():
 
 
 def test_attempts_that_end_with_no_cause_are_no_progress_and_end_stuck():
-    from TossiAN_core import memory
+    from TossiANAF_core import memory
     agent = "tossicore-cp-agent"
     root = _root("nrf called 10.42.0.73:29518 — no pod has that address (no-cause test)")
     root["fact"]["id"] = "sbi-dead-peer-nocause"
@@ -1512,7 +1512,7 @@ def test_attempts_that_end_with_no_cause_are_no_progress_and_end_stuck():
 
 
 def test_a_fault_that_persists_through_a_restart_keeps_its_onset_and_its_notebook():
-    from TossiAN_core.state import PersistentDict
+    from TossiANAF_core.state import PersistentDict
     ts = time.time() - 60                                               # a recent onset (relative, so it never rots)
     a = PersistentDict("onsets-test")
     a.pop("sbi-dead-peer", None)
@@ -1527,8 +1527,8 @@ def test_a_fault_that_persists_through_a_restart_keeps_its_onset_and_its_noteboo
 def test_a_learned_fix_for_another_incidents_objects_is_not_replayed():
     """Live 2026-10-14: a delete-records learned on 2026-09-30 for the dead subscribers 10.42.0.73/.149 was replayed every
     cycle against today's .64/.171 — it could only be refused. Such a fix goes to the LLM with the current facts."""
-    from TossiAN_core import remediation
-    from TossiAN_core.model import Diagnosis
+    from TossiANAF_core import remediation
+    from TossiANAF_core.model import Diagnosis
     real = remediation._fact_record
     remediation._fact_record = lambda fid: {"id": fid, "peers": ["10.42.0.64", "10.42.0.171"]}
     try:

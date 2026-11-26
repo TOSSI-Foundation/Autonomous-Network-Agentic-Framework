@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""A target on the TossiAN host's own cluster is reached directly (live 2026-10-29: through the target access's forward,
+"""A target on the TossiANAF host's own cluster is reached directly (live 2026-10-29: through the target access's forward,
 Prometheus in `monitoring` was unreachable — every KPI None), and a TossiCore without an Aether webui still tells the
 agents its UE pools and DNN MTU (the NMS config server the NFs poll — the UE-MSS check had never run)."""
 import base64
@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import target, tools  # noqa: E402
+from TossiANAF_core import target, tools  # noqa: E402
 
 
 def test_same_ca_means_same_cluster_and_no_forward(tmp_path, monkeypatch):

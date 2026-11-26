@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""What TossiAN knows, for the RAN team's agents (master_agent/knowledge_api): past incidents, skills and TossiKB in
+"""What TossiANAF knows, for the RAN team's agents (master_agent/knowledge_api): past incidents, skills and TossiKB in
 one answer; a source that is down gives nothing; identities never reach a source."""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 os.environ.setdefault("AGENT_MEMORY_PATH", os.path.join(tempfile.mkdtemp(), "skillhub.db"))
 from master_agent import knowledge_api  # noqa: E402
-from TossiAN_core import knowledge, semantic, skillrag  # noqa: E402
+from TossiANAF_core import knowledge, semantic, skillrag  # noqa: E402
 
 
 def test_one_answer_from_memory_skills_and_tossikb_with_no_identity(monkeypatch):

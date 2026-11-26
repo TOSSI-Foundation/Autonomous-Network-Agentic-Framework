@@ -3,7 +3,7 @@
 """
 Operator 2026-10-21: a stalled investigation asks "is it affecting our stack?". Not affecting: find what can be found,
 save it, stop (the operator may ask for a deep investigation). Affecting: say so, keep at it. When it comes again,
-TossiAN knows it was researched, checks whether it affects the stack NOW, and only then proceeds — with that context.
+TossiANAF knows it was researched, checks whether it affects the stack NOW, and only then proceeds — with that context.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import model  # noqa: E402
+from TossiANAF_core import model  # noqa: E402
 
 
 def _fresh(monkeypatch, serving=True):
@@ -89,7 +89,7 @@ def test_a_parked_root_gets_no_model_time(monkeypatch):
 
 
 def test_the_agents_research_starts_from_what_was_found(monkeypatch):
-    from TossiAN_core import remediation
+    from TossiANAF_core import remediation
     fnd = {"root": "bess-drops", "cause": "replies to released sessions", "times": 2, "researched_min": 16}
     monkeypatch.setattr(remediation.urllib.request, "urlopen",
                         lambda url, timeout=5: io.BytesIO(json.dumps(fnd).encode()))

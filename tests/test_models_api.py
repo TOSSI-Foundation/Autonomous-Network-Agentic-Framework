@@ -67,7 +67,7 @@ def test_save_keeps_what_answers_in_the_agents_secret_and_never_what_does_not(se
     data = applied[0]["stringData"]
     assert data["A2AT_LLM_BASE_URL"] == base and data["A2AT_LLM_MODEL"] == "qwen3-coder-next"
     assert data["DIAG_LLM_MODEL"] == "other" and data["A2AT_LLM_API_KEY"] == models_api.LOCAL_KEY
-    assert applied[0]["metadata"]["name"] == "tossi-an-models"
+    assert applied[0]["metadata"]["name"] == "tossi-anaf-models"
     applied.clear()
     r = models_api.save({"main": {"url": "http://127.0.0.1:9/v1"}}, "admin")
     assert not r["ok"] and "main model" in r["error"] and applied == []

@@ -14,8 +14,8 @@ import urllib.request
 
 from deploy_agent import runner
 
-MASTER_URL = os.getenv("TOSSIAN_MASTER_URL", "http://127.0.0.1:30890").rstrip("/")
-SSH_DIR = os.getenv("TOSSIAN_SSH_DIR", "/var/lib/tossi-an/ssh")
+MASTER_URL = os.getenv("TOSSIANAF_MASTER_URL", "http://127.0.0.1:30890").rstrip("/")
+SSH_DIR = os.getenv("TOSSIANAF_SSH_DIR", "/var/lib/tossi-anaf/ssh")
 HOST = {"name": "host", "address": "", "user": "", "port": 22, "host": True, "connected": True, "reachable": True}
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 
@@ -53,14 +53,14 @@ def find(name: str | None, opener=urllib.request.urlopen) -> dict:
     t = next((t for t in ts if t.get("name") == name), None)
     if t is None and name in own_names():
         # this host by its own name, before the master lists it again (live 2026-10-29: for a minute after every
-        # agents restart the Deploy page answered "192-168-1-111 is not a server TossiAN reaches" — about itself)
+        # agents restart the Deploy page answered "192-168-1-111 is not a server TossiANAF reaches" — about itself)
         return {**next(x for x in ts if x.get("host")), "name": name}
     if t is None:
-        raise ValueError(f"{name} is not a server TossiAN reaches: add it on the NMS Servers page first")
+        raise ValueError(f"{name} is not a server TossiANAF reaches: add it on the NMS Servers page first")
     if t.get("host"):
         return t
     if not t.get("connected"):
-        raise ValueError(f"{name} is added but TossiAN has not reached it yet (its SSH key install, or the server is down)")
+        raise ValueError(f"{name} is added but TossiANAF has not reached it yet (its SSH key install, or the server is down)")
     return t
 
 

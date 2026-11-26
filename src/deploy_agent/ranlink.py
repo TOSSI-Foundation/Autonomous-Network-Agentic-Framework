@@ -475,7 +475,7 @@ def connected_from(gnbs: dict, addresses: set[str]) -> bool:
 
 def access_rows(ts: list[dict], ctx_err: dict[str, str], api_of: dict[str, str], said: dict[str, str]) -> list[dict]:
     """How the RAN agents on this server reach each server: through its Kubernetes API (a context of the RAN deploy
-    agent's kubeconfig, read once over TossiAN's SSH). ctx_err: each context -> "" (it answered) or why not;
+    agent's kubeconfig, read once over TossiANAF's SSH). ctx_err: each context -> "" (it answered) or why not;
     said: what the last try to add a server's context said."""
     out = []
     for t in ts:
@@ -483,7 +483,7 @@ def access_rows(ts: list[dict], ctx_err: dict[str, str], api_of: dict[str, str],
         where = f"{name} (this server)" if t.get("host") else name
         row = {"server": name, "where": where, "ok": False, "how": "", "why": "", "fix": ""}
         if not t.get("host") and not t.get("connected"):
-            row.update(why="TossiAN's SSH key is not on it yet", fix="connect it on the NMS Servers page")
+            row.update(why="TossiANAF's SSH key is not on it yet", fix="connect it on the NMS Servers page")
         elif ctx not in ctx_err:
             line = said.get(name, "")
             if "no Kubernetes" in line:
@@ -500,7 +500,7 @@ def access_rows(ts: list[dict], ctx_err: dict[str, str], api_of: dict[str, str],
                                "or add the server with the SSH user root")
             elif "not added" in line:
                 row.update(why=f"its admin kubeconfig could not be read {line.split('not added', 1)[1].strip()}",
-                           fix="check its Kubernetes (kubeadm, RKE2 or K3s) and that TossiAN's SSH user may use sudo")
+                           fix="check its Kubernetes (kubeadm, RKE2 or K3s) and that TossiANAF's SSH user may use sudo")
             elif t.get("host"):
                 row.update(why="this server's own context is missing", fix="update the platform (it is added then)")
             else:
@@ -781,7 +781,7 @@ class Linker:
         rt = next((t for t in ts if t.get("host")), None) if o["ran"]["server"] == "host" else next(
             (t for t in ts if t["name"] == o["ran"]["server"]), None)
         if rt is None:
-            raise RuntimeError(f"{o['ran']['where']} is not a server TossiAN reaches (NMS Servers page)")
+            raise RuntimeError(f"{o['ran']['where']} is not a server TossiANAF reaches (NMS Servers page)")
         errs: list[str] = []
         got = self.cores([ct], errs)
         if not got:
@@ -896,7 +896,7 @@ class Linker:
         if ct is None:
             raise RuntimeError(f"no TossiCore server named {core_server}")
         if rt is None:
-            raise RuntimeError(f"{server} is not a server TossiAN reaches (NMS Servers page)")
+            raise RuntimeError(f"{server} is not a server TossiANAF reaches (NMS Servers page)")
         errs: list[str] = []
         got = self.cores([ct], errs)
         if not got:

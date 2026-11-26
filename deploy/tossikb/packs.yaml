@@ -8,7 +8,7 @@
 #        "spec:38.133/...", "spec:scf/222/..." -> "spec:222/...") and as the urn itself otherwise ("sbi:29.503/...",
 #        "ngap:38.413/...", "fapi:222.10.00/...", "code:ocudu/...", "quirk:aerial/...")
 #   repos: prefixes of a code-search repository ("free5gc/", "oai/oai-cn5g-") — shards are named org%2Frepo
-#   stacks: the agents' stack ids (TossiAN_core/servers.py STACKS) a server watches or deployed that need the pack
+#   stacks: the agents' stack ids (TossiANAF_core/servers.py STACKS) a server watches or deployed that need the pack
 version: v1
 packs:
   base:

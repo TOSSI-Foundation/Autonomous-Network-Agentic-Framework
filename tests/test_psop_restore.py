@@ -6,7 +6,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-from TossiAN_core import psop_driver  # noqa: E402
+from TossiANAF_core import psop_driver  # noqa: E402
 
 
 def test_a_resolved_or_acting_run_is_restored_and_a_declined_one_asked_again():
@@ -21,7 +21,7 @@ def test_a_resolved_or_acting_run_is_restored_and_a_declined_one_asked_again():
 
 
 def test_only_an_executor_that_changed_something_marks_a_failed_fix():
-    from TossiAN_core import remediation
+    from TossiANAF_core import remediation
     assert not remediation.handoff_acted(None)                                              # no answer
     assert not remediation.handoff_acted({"resolved": False, "reason": "not acting: the service is delivered"})
     assert not remediation.handoff_acted({"resolved": False, "steps": [{"ok": False, "detail": "refused: x"}]})

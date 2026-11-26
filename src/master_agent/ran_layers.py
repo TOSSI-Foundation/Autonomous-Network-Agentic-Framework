@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """
 ran_layers.py — the TOSSI RAN layer agents (the RAN team's ran-agents service: PHY, MAC, RLC, PDCP, RRC, slice, RU,
-healer, supervisor) as agents of this TossiAN. Every EVERY_S the master reads their state from that service
+healer, supervisor) as agents of this TossiANAF. Every EVERY_S the master reads their state from that service
 (TOSSI_RAN_AGENTS_URL, with its token TOSSI_RAN_AGENTS_TOKEN) and keeps:
   - each one's facts in its own facts store, as every agent publishes them: the judge, the NMS Agents section and the
     incident registry see them like the CU and DU agents (an agent in error, or the service's kill switch, is a fault;
@@ -21,9 +21,9 @@ import threading
 import time
 import urllib.request
 
-from TossiAN_core.model import fact
+from TossiANAF_core.model import fact
 
-# where each layer agent sits under this TossiAN's agents, from its own layer: the DU's layers under the DU agent, the
+# where each layer agent sits under this TossiANAF's agents, from its own layer: the DU's layers under the DU agent, the
 # CU's under the CU agent, the rest (RU, operations) under the RAN supervisor, which reports to the master and takes
 # the CU and DU agents under it. A parent that does not run is skipped (the NMS shows the next one up).
 LAYER_PARENT = {"phy": "du-agent", "mac": "du-agent", "rlc": "du-agent",
@@ -32,7 +32,7 @@ SUPERVISOR_LAYER = "all"
 MASTER = "master"
 URL = os.getenv("TOSSI_RAN_AGENTS_URL", "").rstrip("/")
 TOKEN = os.getenv("TOSSI_RAN_AGENTS_TOKEN", "")
-EVERY_S = int(os.getenv("TOSSIAN_RAN_LAYERS_EVERY_S", "30"))
+EVERY_S = int(os.getenv("TOSSIANAF_RAN_LAYERS_EVERY_S", "30"))
 ORG = "ran"
 # the bridge as the NMS shows it (its RAN agents tab): whether this master reaches their service and whether a RAN feeds
 # them; never assumed: None until the first round
@@ -90,7 +90,7 @@ def title_of(a: dict) -> str:
 # what a layer agent found in its last run (its detectors' words) is a fault of the CU or DU in the master's picture,
 # so TOSSI's agents and these see the same problem as one incident with one owner (operator 2026-11-14); kept while
 # its last run is this recent; the numbers in a finding are left out of its id ("5 late UL packets" stays one incident)
-FINDING_S = int(os.getenv("TOSSIAN_RAN_FINDING_S", "900"))
+FINDING_S = int(os.getenv("TOSSIANAF_RAN_FINDING_S", "900"))
 _ELEMENT = {"pdcp": "the CU", "sdap": "the CU", "rrc": "the CU", "phy": "the DU", "mac": "the DU", "rlc": "the DU",
             "ru": "the DU (fronthaul)"}
 
@@ -176,7 +176,7 @@ def _register(c: dict) -> None:
 
 
 def _round(state: dict) -> None:
-    from TossiAN_core.registry_keep import card_present
+    from TossiANAF_core.registry_keep import card_present
     from master_agent import status_api
     view = read()
     now = time.time()

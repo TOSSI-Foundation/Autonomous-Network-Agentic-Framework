@@ -19,10 +19,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 
-from TossiAN_core import memory, remediation  # noqa: E402
-from TossiAN_core.model import Diagnosis  # noqa: E402
+from TossiANAF_core import memory, remediation  # noqa: E402
+from TossiANAF_core.model import Diagnosis  # noqa: E402
 
 
 class _Domain:
@@ -84,7 +84,7 @@ def test_a_model_down_session_is_not_counted_saved_held_or_escalated(monkeypatch
 def test_a_hold_for_the_operator_made_by_another_agent_version_is_looked_at_again():
     """Live 2026-11-03: a 'needs you' made by the version that misread the phc2sys fact held it 6 h after the fixed
     version shipped (the new words came after the 600 characters the hold compares)."""
-    from TossiAN_core import config
+    from TossiANAF_core import config
     remediation._NEEDS_OP.clear()
     d = _diag()
     remediation._hold(d, None, "phc2sys misconfiguration")

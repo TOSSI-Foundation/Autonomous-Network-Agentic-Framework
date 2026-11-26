@@ -20,7 +20,7 @@ PHONE = "001010100007488"
 
 
 def _phone_asks_only_ims(monkeypatch, record):
-    from TossiAN_core import datapath
+    from TossiANAF_core import datapath
     live = _cp()
     live._webui(live.SOURCES["webui"], time.time(), "Dnn:ims UeIpPool:172.251.0.0/16")
     monkeypatch.setattr(datapath, "deploy_record", lambda: record)

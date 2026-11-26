@@ -788,7 +788,7 @@ def test_the_master_is_told_which_server_got_the_core_and_a_refusal_is_said(monk
             pass
     srv = http.server.HTTPServer(("127.0.0.1", 0), Master)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    monkeypatch.setenv("TOSSIAN_MASTER_URL", f"http://127.0.0.1:{srv.server_address[1]}")
+    monkeypatch.setenv("TOSSIANAF_MASTER_URL", f"http://127.0.0.1:{srv.server_address[1]}")
     try:
         assert report.deployed("host", "tossicore", True, this_host=True) == ""
         assert got[-1] == {"server": "", "stack": "tossicore", "deployed": True, "self": True}
@@ -796,16 +796,16 @@ def test_the_master_is_told_which_server_got_the_core_and_a_refusal_is_said(monk
         assert got[-1]["server"] == "192-168-1-113" and got[-1]["self"] is False
         said: list[str] = []
         bp = blueprint.load()
-        bp["target"] = {"name": "host", "server": "host"}                  # the core on the TossiAN host itself
+        bp["target"] = {"name": "host", "server": "host"}                  # the core on the TossiANAF host itself
         engine.Deployer(bp, Server(), tempfile.mkdtemp(), say=said.append)._tell_agents(True)
         assert got[-1]["self"] is True and got[-1]["server"] == "" and not said
-        answer.update(ok=False, error="nine is not a server TossiAN reaches")
+        answer.update(ok=False, error="nine is not a server TossiANAF reaches")
         bp["target"] = {"name": "nine", "server": "nine"}
         engine.Deployer(bp, Server(), tempfile.mkdtemp(), say=said.append)._tell_agents(True)
-        assert got[-1]["server"] == "nine" and any("not a server TossiAN reaches" in x and "Servers page" in x for x in said)
+        assert got[-1]["server"] == "nine" and any("not a server TossiANAF reaches" in x and "Servers page" in x for x in said)
     finally:
         srv.shutdown()
-    monkeypatch.setenv("TOSSIAN_MASTER_URL", "http://127.0.0.1:9")      # nothing there: said, never raised
+    monkeypatch.setenv("TOSSIANAF_MASTER_URL", "http://127.0.0.1:9")      # nothing there: said, never raised
     assert "did not answer" in report.deployed("host", "tossicore", True, this_host=True)
 
 

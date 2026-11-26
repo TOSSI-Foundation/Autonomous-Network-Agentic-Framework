@@ -23,7 +23,7 @@ from http.server import ThreadingHTTPServer
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 os.environ.setdefault("AGENT_MEMORY_PATH", os.path.join(tempfile.mkdtemp(), "skillhub.db"))
 
-from TossiAN_core import architecture as arch  # noqa: E402
+from TossiANAF_core import architecture as arch  # noqa: E402
 
 
 def test_every_agent_has_its_tier_and_domain():
@@ -170,7 +170,7 @@ def test_a_tmf921_intent_enters_the_same_flow_as_the_intent_page(monkeypatch):
 
 def test_the_routes_need_the_operator_token(monkeypatch):
     status_api, understand = _stub_master(monkeypatch)
-    from TossiAN_core import config
+    from TossiANAF_core import config
     monkeypatch.setattr(config, "operator_identity", lambda hdr: "operator" if hdr == "Bearer op-tok" else None)
     monkeypatch.setattr(understand, "get", lambda rid: {"intent": "scale the UPF", "status": "confirm",
                                                        "created": 2.0, "reading": {"reading": "add one UPF"}}

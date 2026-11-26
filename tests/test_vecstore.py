@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import vecstore  # noqa: E402
+from TossiANAF_core import vecstore  # noqa: E402
 
 
 def test_insert_search_query_delete_with_milvus_filters(tmp_path):
@@ -40,7 +40,7 @@ def test_an_unsafe_filter_is_refused(tmp_path):
 
 
 def test_semantic_memory_uses_the_sqlite_store(tmp_path, monkeypatch):
-    from TossiAN_core import semantic
+    from TossiANAF_core import semantic
     monkeypatch.setattr(vecstore, "_CLIENT", {"c": vecstore.Client(str(tmp_path / "v.db"))})
     monkeypatch.setattr(semantic, "_client", None)
     monkeypatch.setattr(semantic, "_client_tried", False)

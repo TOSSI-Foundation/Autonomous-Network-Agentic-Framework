@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_STATE_DIR"] = _DIR
 
-from TossiAN_core import knowledge  # noqa: E402
+from TossiANAF_core import knowledge  # noqa: E402
 from master_agent import incidents, kb_api, status_api  # noqa: E402
 
 KEY = "site-key-1"
@@ -92,25 +92,25 @@ def test_only_what_works_is_kept_and_the_key_is_never_answered(monkeypatch):
     r = kb_api.save({"mode": "local", "url": KB + "/", "key": KEY}, "admin")
     assert r["ok"] and KEY not in json.dumps(r)
     data = applied[-1]["stringData"]
-    assert data == {"TOSSIAN_KB_MODE": "local", "TOSSIAN_KB_URL": f"http://{KB}", "TOSSIAN_KB_TOKEN": KEY}
-    assert applied[-1]["metadata"]["name"] == "tossi-an-kb"
+    assert data == {"TOSSIANAF_KB_MODE": "local", "TOSSIANAF_KB_URL": f"http://{KB}", "TOSSIANAF_KB_TOKEN": KEY}
+    assert applied[-1]["metadata"]["name"] == "tossi-anaf-kb"
     _agents_use("local", f"http://{KB}", KEY)                      # the agents restarted onto it
     assert KEY not in json.dumps(kb_api.current()) and kb_api.current()["keySet"] is True
     n = len(applied)
     r = kb_api.save({"mode": "local", "url": KB, "key": ""}, "admin")           # no key typed: the one they have
     assert r["ok"] and r["note"].startswith("nothing changed") and len(applied) == n
     r = kb_api.save({"mode": "off", "url": "", "key": ""}, "admin")             # off keeps address and key
-    assert r["ok"] and applied[-1]["stringData"] == {**data, "TOSSIAN_KB_MODE": "off"}
+    assert r["ok"] and applied[-1]["stringData"] == {**data, "TOSSIANAF_KB_MODE": "off"}
 
 
 def test_only_the_readers_restart_and_never_during_a_repair(monkeypatch):
     deploys = {"items": [
         {"metadata": {"name": "master-agent"}, "spec": {"template": {"spec": {"containers": [
-            {"envFrom": [{"configMapRef": {"name": "tossi-an-config"}}, {"secretRef": {"name": "tossi-an-kb", "optional": True}}]}]}}}},
+            {"envFrom": [{"configMapRef": {"name": "tossi-anaf-config"}}, {"secretRef": {"name": "tossi-anaf-kb", "optional": True}}]}]}}}},
         {"metadata": {"name": "du-agent-a"}, "spec": {"template": {"spec": {"containers": [
-            {"envFrom": [{"secretRef": {"name": "tossi-an-kb", "optional": True}}]}]}}}},
+            {"envFrom": [{"secretRef": {"name": "tossi-anaf-kb", "optional": True}}]}]}}}},
         {"metadata": {"name": "orchestration-center"}, "spec": {"template": {"spec": {"containers": [
-            {"envFrom": [{"secretRef": {"name": "tossi-an-models", "optional": True}}]}]}}}},
+            {"envFrom": [{"secretRef": {"name": "tossi-anaf-models", "optional": True}}]}]}}}},
         {"metadata": {"name": "tei-embed"}, "spec": {"template": {"spec": {"containers": [{}]}}}}]}
     calls = []
 

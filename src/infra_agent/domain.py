@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-infra_agent/domain.py — the TossiAN INFRASTRUCTURE (resource-layer) agent.
+infra_agent/domain.py — the TossiANAF INFRASTRUCTURE (resource-layer) agent.
 
 Per the TM Forum AN reference architecture this is the resource-layer 'NMS' agent that sits BELOW
 the namespace-scoped CP/UPF 'NE' agents. Those agents heal what's in their domain (the aether-5gc
@@ -13,7 +13,7 @@ node state (it never acts on hearsay), (2) INVESTIGATES the node (crictl / kubel
 the ReAct loop, (3) applies TARGETED fixes autonomously (recreate one wedged pod), and (4) PROPOSES
 node-WIDE actions (kubelet restart) for operator approval — because its blast radius is the whole
 node. Governance is deliberately STRICTER here (set via the deployment env: L3 autonomy, higher
-confidence floor, small blast-radius budget) and it is scoped to TossiAN's namespaces only.
+confidence floor, small blast-radius budget) and it is scoped to TossiANAF's namespaces only.
 """
 from __future__ import annotations
 
@@ -21,15 +21,15 @@ import os
 import re
 import time
 
-from TossiAN_core import config, datapath, gnb_state, node_tools, pfcp, scaleops, target, toolbox, tools
-from TossiAN_core.model import ActionResult, Domain, FaultSignature, Kpi, Match, Runbook, Signals, Step, fact
-from TossiAN_core.names import CORE, CP_AGENT, TAG, UPF_AGENT
+from TossiANAF_core import config, datapath, gnb_state, node_tools, pfcp, scaleops, target, toolbox, tools
+from TossiANAF_core.model import ActionResult, Domain, FaultSignature, Kpi, Match, Runbook, Signals, Step, fact
+from TossiANAF_core.names import CORE, CP_AGENT, TAG, UPF_AGENT
 
 _ME = os.getenv("AGENT_NAME", "infra-agent")       # this instance: infra-agent, or infra-agent@<server> (§16)
 # the stacks this instance executes for (§16: set by the fleet supervisor): the core's user plane is traced only by the
 # executor on the core's own server; unset = everything (one cluster, the original deployment)
-_SCOPE = (None if os.getenv("TOSSIAN_INFRA_SCOPE") is None
-          else {x.strip() for x in os.getenv("TOSSIAN_INFRA_SCOPE", "").split(",") if x.strip()})
+_SCOPE = (None if os.getenv("TOSSIANAF_INFRA_SCOPE") is None
+          else {x.strip() for x in os.getenv("TOSSIANAF_INFRA_SCOPE", "").split(",") if x.strip()})
 
 
 def _serves(stack: str) -> bool:
@@ -68,7 +68,7 @@ def _restart_kubelet(a, authz, dry):   # {} — NODE-WIDE (requires approval via
     return node_tools.restart_kubelet(authorized=authz, dry_run=dry)
 
 
-# never through restart-host-service: the cluster has its own path (restore-known-good), remote access is how TossiAN
+# never through restart-host-service: the cluster has its own path (restore-known-good), remote access is how TossiANAF
 # reaches the server at all, and the system's own plumbing is not a dependency's daemon
 _HOST_SERVICE_NEVER = re.compile(r"^(rke2-server|rke2-agent|k3s|k3s-agent|snap\.microk8s\..*|kubelet|containerd|docker|"
                                  r"ssh|sshd|systemd-.*|dbus|NetworkManager|networking|wg-quick@.*|tailscaled)\.service$")
@@ -247,7 +247,7 @@ def report_inventory(ups: list[dict]) -> None:
 
     def go():
         try:
-            from TossiAN_core import actgate, psop_driver
+            from TossiANAF_core import actgate, psop_driver
             psop_driver.call(actgate.MASTER_AGENT, "inventory-event",
                              {"op": "sync", "kind": "upf", "instances": rows, "by": DOMAIN.name}, timeout_s=10)
         except Exception:  # noqa: BLE001
@@ -256,7 +256,7 @@ def report_inventory(ups: list[dict]) -> None:
     _t.Thread(target=go, daemon=True).start()
 
 
-SWEEP_S = int(os.getenv("TOSSIAN_SCALE_SWEEP_S", "300"))
+SWEEP_S = int(os.getenv("TOSSIANAF_SCALE_SWEEP_S", "300"))
 _SWEEP = {"t": 0.0, "running": False, "last": ""}
 
 
@@ -276,7 +276,7 @@ def sweep_scale_leftovers() -> None:
             r = scaleops.finish_scale_in()
             _SWEEP["last"] = r.detail
             config.log("SCALEOPS", f"sweep: {r.detail}")
-            from TossiAN_core import actgate
+            from TossiANAF_core import actgate
             actgate.changed(DOMAIN.name, "finish-scale-in", "webconsole slices", None, detail=r.detail[:400])
         except Exception as e:  # noqa: BLE001 — the sweep never breaks perception
             config.log("SCALEOPS", f"sweep failed: {type(e).__name__}: {e}")
@@ -286,7 +286,7 @@ def sweep_scale_leftovers() -> None:
     _t.Thread(target=go, daemon=True, name="scale-sweep").start()
 
 
-TRACE_REUSE_S = int(os.getenv("TOSSIAN_TRACE_REUSE_S", "120"))
+TRACE_REUSE_S = int(os.getenv("TOSSIANAF_TRACE_REUSE_S", "120"))
 _TRACE: dict = {"t": 0.0, "tr": None}
 
 
@@ -318,7 +318,7 @@ def _probe() -> dict:
             return out
         f = datapath.upf_facts()
         inv = datapath.check_invariants(f)
-        from TossiAN_core import perception as _perc
+        from TossiANAF_core import perception as _perc
         if _perc.shallow() and _TRACE["tr"] is not None and time.time() - _TRACE["t"] <= TRACE_REUSE_S:
             tr = _TRACE["tr"]          # a quick look (a repair's gate) reuses the last capture: ~12 s+ saved under load
         else:
@@ -356,9 +356,9 @@ _UPF_FACTS = ("routectl-connected", "bess-access-routes", "bess-core-routes", "r
 def _kg_parts():
     import shlex as _sh
 
-    from TossiAN_core import target
-    from TossiAN_core.change.adapters import helm as _helm
-    from TossiAN_core.change.adapters import host as hostad
+    from TossiANAF_core import target
+    from TossiANAF_core.change.adapters import helm as _helm
+    from TossiANAF_core.change.adapters import host as hostad
     run = lambda c: node_tools.node_exec(c, timeout=60)                                 # noqa: E731
     brun = lambda c: node_tools.node_exec(f"bash -c {_sh.quote(c)}", timeout=90)       # noqa: E731
 
@@ -375,7 +375,7 @@ def _kg_parts():
         spec = ad.normalize(hostad.KIND, {"name": pf, "link": "up", "mtu": int(h.get("mtu") or 1500), "persist": True,
                                           "vfs": [{k: v.get(k) for k in ("mac", "vlan", "spoofchk", "trust", "driver")
                                                    if v.get(k) is not None} | {"qos": 0} for v in want.get("vfs") or []]})
-        from TossiAN_core.change.model import ResourceRef
+        from TossiANAF_core.change.model import ResourceRef
         try:
             r = ad._write(ResourceRef(target.here() + "/host" if "/" not in target.here() else target.here(), "host",
                                       hostad.KIND, pf), spec, ad.read(ResourceRef("local/host", "host", hostad.KIND, pf)), "")
@@ -390,32 +390,32 @@ _DEPS: dict = {}                        # the last dependency survey of this ser
 
 def _deps_survey() -> dict:
     """What every workload meant to run on this server depends on in its host, compared with the record taken while
-    the stack served (TossiAN_core.stackdeps). Cached for this cycle."""
+    the stack served (TossiANAF_core.stackdeps). Cached for this cycle."""
     import time as _t
 
-    from TossiAN_core import service_truth, stackdeps, target
+    from TossiANAF_core import service_truth, stackdeps, target
     if _DEPS.get("at") and _t.time() - _DEPS["at"] < 15:
         return _DEPS["res"]
     run, probe, _, kube = _kg_parts()
-    nss = [n.strip() for n in os.getenv("TOSSIAN_NAMESPACES", "").split(",") if n.strip()]
+    nss = [n.strip() for n in os.getenv("TOSSIANAF_NAMESPACES", "").split(",") if n.strip()]
     res = stackdeps.survey(target.here(), nss, kube, run, probe, service_truth.serving_now())
     _DEPS.update(at=_t.time(), res=res)
     return res
 
 
 def _apply_deps(items, dry):
-    from TossiAN_core import stackdeps
+    from TossiANAF_core import stackdeps
     run, _, apply_vfs, _ = _kg_parts()
     return stackdeps.restore(items, run, lambda pf, d: apply_vfs(pf, d), dry)
 
 
 def _stack_pods() -> list[dict] | None:
-    """The pods of this executor's stack namespaces (TOSSIAN_NAMESPACES) on its server: ready (since when), waiting
+    """The pods of this executor's stack namespaces (TOSSIANAF_NAMESPACES) on its server: ready (since when), waiting
     reason, restarts, when the last crash finished. None when unreadable."""
     import json as _j
     from datetime import datetime
 
-    from TossiAN_core.change.adapters import helm as _helm
+    from TossiANAF_core.change.adapters import helm as _helm
 
     def ts(s):
         try:
@@ -423,7 +423,7 @@ def _stack_pods() -> list[dict] | None:
         except ValueError:
             return None
     out = []
-    for ns in [n.strip() for n in os.getenv("TOSSIAN_NAMESPACES", "").split(",") if n.strip()]:
+    for ns in [n.strip() for n in os.getenv("TOSSIANAF_NAMESPACES", "").split(",") if n.strip()]:
         rc, txt = _helm.Host().kubectl(["get", "pods", "-n", ns, "-o", "json"], timeout=30)
         if rc != 0:
             return None
@@ -455,13 +455,13 @@ def _stack_pods() -> list[dict] | None:
 
 def _known_good_facts() -> list[dict]:
     """This server against the state its stack served with: the cluster service, every host dependency of every
-    workload meant to run here (TossiAN_core.stackdeps — whatever its spec and config name, any split, any server), and
+    workload meant to run here (TossiANAF_core.stackdeps — whatever its spec and config name, any split, any server), and
     after a restart the stack pods waiting out a crash back-off they no longer need. A difference is a measured fault
     with one fix: restore-known-good. Also published: what each workload depends on (deps:<workload>) and the PTP lock
     of every clock a workload depends on (ptp-lock:<daemon>-<iface>). While the boot is recent, the restart's steps are
     published as recovery:<server> (informational; the master shows them as one incident)."""
-    from TossiAN_core import known_good_restore as kgr
-    from TossiAN_core import service_truth, stackdeps, target
+    from TossiANAF_core import known_good_restore as kgr
+    from TossiANAF_core import service_truth, stackdeps, target
     out: list[dict] = []
     try:
         sv = _deps_survey()
@@ -495,12 +495,12 @@ def _known_good_facts() -> list[dict]:
         out.append(fact(f"known-good:{d['kind']}:{d['key']}", d["ok"], "infra",
                         d["evidence"] + ("" if d["ok"] else rec_at),
                         source=("dependency record vs live host" if d.get("recorded") else "the daemon on the host")
-                        if d.get("dep") else ("system clock vs TossiAN's clock" if d["kind"] == "clock"
+                        if d.get("dep") else ("system clock vs TossiANAF's clock" if d["kind"] == "clock"
                                               else "cluster service / pods"),
                         scope=f"{d['kind']} {d['key']} on {target.here()}", server=target.here(),
                         fix="restore-known-good" if not d["ok"] and fixable else None,
                         **({"cause_measured": True} if not d["ok"] else {}),
-                        # the operator is told only what TossiAN cannot reach (a cable, a grandmaster); a daemon on this
+                        # the operator is told only what TossiANAF cannot reach (a cable, a grandmaster); a daemon on this
                         # host that is not right goes to diagnosis, never to the operator
                         **({"operator_action": f"{d['key']}: {d['evidence']}"} if d["ok"] is False and not fixable
                            and d.get("dep") and (d["kind"] != "timing" or d.get("outside")) else {}),
@@ -515,7 +515,7 @@ def _restore_known_good(a, authz, dry):
     """Put back exactly what this server's stack served with — the cluster service, every recorded host dependency of
     the workloads meant to run here, pods in a back-off they no longer need — from the records, never from the
     arguments; then check again."""
-    from TossiAN_core import known_good_restore as kgr
+    from TossiANAF_core import known_good_restore as kgr
     if not authz:
         return ActionResult(False, "BLOCKED (authz)", dry)
     _DEPS.clear()                                          # act on what the host has now, not a cycle-old view
@@ -559,7 +559,7 @@ _NOT_ASSOC = pfcp.NOT_ASSOCIATED        # the SMF's own words for "I cannot see 
 
 
 def _adapter_started() -> float | None:
-    from TossiAN_core.restarts import _epoch
+    from TossiANAF_core.restarts import _epoch
     pod = tools.pod_name("upf-adapter")
     return _epoch(tools._kubectl(["get", "pod", pod, "-o", "jsonpath={.status.startTime}"]).strip()) if pod else None
 
@@ -607,7 +607,7 @@ AMF_GATE_S = 15                  # the AMF polls its served PLMN/TAC ~6 s after 
 
 
 def _amf_started() -> float | None:
-    from TossiAN_core.restarts import _epoch
+    from TossiANAF_core.restarts import _epoch
     out = datapath._hk(["-n", TOSSICORE_NS, "get", "pod", "-l", "app=amf", "-o",
                         "jsonpath={.items[0].status.startTime}"]).strip()
     return _epoch(out) if out and "[" not in out else None
@@ -671,7 +671,7 @@ ROUTECTL_MIN_AGE_S = 600
 
 
 def _upf_container_started(name: str) -> float | None:
-    from TossiAN_core.restarts import _epoch
+    from TossiANAF_core.restarts import _epoch
     out = datapath._hk(["-n", TOSSICORE_NS, "get", "pod", "upf-0", "-o",
                         f'jsonpath={{.status.containerStatuses[?(@.name=="{name}")].state.running.startedAt}}']).strip()
     return _epoch(out) if out and "[" not in out else None
@@ -708,7 +708,7 @@ def _set_upf_config(a, authz, dry):
     until the containers see the new file (ConfigMap volume, no subPath: the kubelet syncs it in ~1 min)."""
     import json as _j
     import os as _o
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core.model import ActionResult
     key, val = str(a.get("key") or ""), a.get("value")
     if key not in _UPF_FLAGS or not isinstance(val, _UPF_FLAGS[key]):
         return ActionResult(False, f"refused: {key!r}={val!r} is not an allowed UPF setting", dry)
@@ -738,7 +738,7 @@ def _set_upf_config(a, authz, dry):
                         undo=_undo(path))
 
 
-UPF_FLAG_RECENT_S = int(os.getenv("TOSSIAN_UPF_FLAG_RECENT_S", "1800"))
+UPF_FLAG_RECENT_S = int(os.getenv("TOSSIANAF_UPF_FLAG_RECENT_S", "1800"))
 
 
 def upf_stable() -> Kpi:
@@ -844,7 +844,7 @@ def _upf_target(a: dict) -> tuple[str, str] | None:
 def _restart_upf_container(a, authz, dry):
     """Restart ONE container of ONE UPF pod through the node's runtime (the kubelet starts it again); the other
     containers — bessd and its rules — are untouched."""
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core.model import ActionResult
     name = str(a.get("container") or "")
     if name not in ("routectl", "bessd", "pfcp-agent"):
         return ActionResult(False, f"refused: {name!r} is not a UPF container an agent may restart", dry)
@@ -889,7 +889,7 @@ def _set_upf_route(a, authz, dry):
     import ipaddress
     import json as _j
     import os as _o
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core.model import ActionResult
     dst, via, dev = str(a.get("dst") or ""), str(a.get("via") or ""), str(a.get("dev") or "")
     try:
         net = ipaddress.ip_network(dst, strict=False)
@@ -963,7 +963,7 @@ def _in_range(imsi: str, sub: dict) -> bool:
 
 def _auth_record(imsi: str) -> bool | None:
     """Does the UDR's database hold this SIM's authentication record? None when Mongo cannot be read."""
-    from TossiAN_core import checks
+    from TossiANAF_core import checks
     try:
         with checks._mongo("auth") as c:
             for db in c.list_database_names():
@@ -1065,8 +1065,8 @@ def _delete_records(a, authz, dry):
     type-faithfully first and restore-data-backup puts it back."""
     import json as _j
     from pymongo import MongoClient  # type: ignore
-    from TossiAN_core import checks
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core import checks
+    from TossiANAF_core.model import ActionResult
     db, coll = str(a.get("db") or ""), str(a.get("collection") or "")
     flt = a.get("filter")
     if isinstance(flt, str):
@@ -1130,7 +1130,7 @@ def _restore_data_backup(a, authz, dry):
     WRITE: it needs the operator's approval like the write it undoes."""
     from bson import json_util  # type: ignore
     from pymongo import MongoClient  # type: ignore
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core.model import ActionResult
     name = os.path.basename(str(a.get("backup") or ""))
     if not _DATA_RE.match(name):
         return ActionResult(False, f"refused: {name!r} is not a data backup of this agent", dry)
@@ -1184,7 +1184,7 @@ def _ensure_ttl_index(a, authz, dry):
     target. The expired registrations are backed up first; the undo drops the index and puts them back."""
     import datetime as _dt
     from pymongo import MongoClient  # type: ignore
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core.model import ActionResult
     if not authz:
         return ActionResult(False, "BLOCKED (authz)", dry)
     f = next((x for x in _cp_facts() if x.get("id") == "nrf-profile-expiry"), None)
@@ -1221,7 +1221,7 @@ def _drop_ttl_index(a, authz, dry):
     """{backup} — the undo of ensure-ttl-index: drop the index it created and put back the registrations it removed."""
     from bson import json_util  # type: ignore
     from pymongo import MongoClient  # type: ignore
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core.model import ActionResult
     name = os.path.basename(str(a.get("backup") or ""))
     if not name.startswith("nrf-expired-profiles-backup-") or not _DATA_RE.match(name):
         return ActionResult(False, f"refused: {name!r} is not an ensure-ttl-index backup", dry)
@@ -1265,7 +1265,7 @@ def _mount_upf_config(a, authz, dry):
     StatefulSet is backed up first; a restart of upf-0 clears the BESS routes — routectl re-adds them (a learned fix)."""
     import json as _j
     import os as _o
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core.model import ActionResult
     if not authz:
         return ActionResult(False, "BLOCKED (authz)", dry)
     # WHICH UPF (live 2026-10-16: upf2 — made by a scale-out — ran its image's upf.jsonc for 16 h; this fix knew only
@@ -1341,7 +1341,7 @@ def _restore_upf_backup(a, authz, dry):
     a change harmed the stack). Only this agent's own UPF route/ConfigMap backups; the restore is verified."""
     import json as _j
     import os as _o
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core.model import ActionResult
     name = _o.path.basename(str(a.get("backup") or ""))
     m = _BACKUP_RE.match(name)
     if not m:
@@ -1431,14 +1431,14 @@ def _purge_amf_ue_context(a, authz, dry):
     import json as _j
     import os as _o
     from pymongo import MongoClient  # type: ignore
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core.model import ActionResult
     if not authz:
         return ActionResult(False, "BLOCKED (authz)", dry)
     fs = {f["id"]: f for f in _cp_facts()}
     gutis = list((fs.get("amf-stale-ue-context") or {}).get("gutis") or a.get("gutis") or [])
     flt = {"guti": {"$in": gutis}} if gutis else {}
     uri = _o.getenv("TOSSICORE_MONGO_WRITE_URI", f"mongodb://mongodb-headless.{TOSSICORE_NS}:27017/?replicaSet=rs0")
-    from TossiAN_core import coredb
+    from TossiANAF_core import coredb
     with MongoClient(target.mongo_uri(uri), serverSelectionTimeoutMS=4000) as c:
         amf_db = coredb.db_for(c, "amf")
         if not amf_db:
@@ -1470,7 +1470,7 @@ def _deregister_stale_nf(a, authz, dry):
     import json as _j
     import os as _o
     from pymongo import MongoClient  # type: ignore
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core.model import ActionResult
     if not authz:
         return ActionResult(False, "BLOCKED (authz)", dry)
     fs = {f["id"]: f for f in _cp_facts()}
@@ -1487,7 +1487,7 @@ def _deregister_stale_nf(a, authz, dry):
     for sv in svcs:
         owned |= {sv.get("spec", {}).get("clusterIP"), *(sv.get("spec", {}).get("externalIPs") or [])}
     uri = _o.getenv("TOSSICORE_MONGO_WRITE_URI", f"mongodb://mongodb-headless.{TOSSICORE_NS}:27017/?replicaSet=rs0")
-    from TossiAN_core import coredb
+    from TossiANAF_core import coredb
     with MongoClient(target.mongo_uri(uri), serverSelectionTimeoutMS=4000) as c:
         db = coredb.db_for(c, "nrf")
         if not db:
@@ -1495,7 +1495,7 @@ def _deregister_stale_nf(a, authz, dry):
         col = c[db]["NfProfile"]
         allp = list(col.find({}))
         dead = []
-        from TossiAN_core.checks import nf_addresses as every, repoint_nf
+        from TossiANAF_core.checks import nf_addresses as every, repoint_nf
         for p in allp:
             ips = every(p)
             live_same = [q for q in allp if q.get("nfType") == p.get("nfType") and q is not p and every(q) & owned]
@@ -1553,7 +1553,7 @@ def _stale_discovery_cache(s: Signals) -> Match:
 def _restart_stale_callers(a, authz, dry):
     """Restart each NF that keeps dialing an address no pod has while the NRF is already correct (its
     discovery cache is stale). The AMF gets its gated restart; others a rollout restart. Once per 10 min each."""
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core.model import ActionResult
     if not authz:
         return ActionResult(False, "BLOCKED (authz)", dry)
     f = {x["id"]: x for x in _cp_facts()}.get("sbi-dead-peer") or {}
@@ -1602,11 +1602,11 @@ def _reset_smf_ip_allocator(a, authz, dry):
     import json as _j
     import os as _o
     from pymongo import MongoClient  # type: ignore
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core.model import ActionResult
     if not authz:
         return ActionResult(False, "BLOCKED (authz)", dry)
     uri = _o.getenv("TOSSICORE_MONGO_WRITE_URI", f"mongodb://mongodb-headless.{TOSSICORE_NS}:27017/?replicaSet=rs0")
-    from TossiAN_core import coredb
+    from TossiANAF_core import coredb
     with MongoClient(target.mongo_uri(uri), serverSelectionTimeoutMS=5000) as c:
         smf_db = coredb.db_for(c, "smf") or coredb.default_name("smf")
         col = c[smf_db]["counter"]
@@ -1637,7 +1637,7 @@ def _restart_amf_gated(a, authz, dry):
     (tcp SBI after AMF_GATE_S) — kube-proxy routes the N2 service only to Ready pods, and the rolling update
     keeps the old AMF serving until the new one is Ready. Adding the gate IS the restart; later restarts reuse it."""
     import json as _j
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core.model import ActionResult
     if not authz:
         return ActionResult(False, "BLOCKED (authz) restart amf", dry)
     try:
@@ -1663,7 +1663,7 @@ def _restart_amf_fresh(a, authz, dry):
     ORDER: a purge while an AMF runs is undone (live 2026-10-21 16:11: purged, then the old AMF of the rolling restart
     wrote the contexts back and the new one loaded 3 unreadable ones 2 s after it started)."""
     import json as _j
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core.model import ActionResult
     if not authz:
         return ActionResult(False, "BLOCKED (authz) restart amf fresh", dry)
     if dry:
@@ -1712,7 +1712,7 @@ def n4_association_stable() -> Kpi:
 
 
 def _facts(s: Signals) -> list[dict]:
-    """Node + TossiAN pod state as facts (the probe's raw sensing, graded): each node Ready without
+    """Node + TossiANAF pod state as facts (the probe's raw sensing, graded): each node Ready without
     pressure; no pod wedged (NotReady >= WEDGE_MIN_S with its sandbox up); no pod failing on image/crash."""
     p, out = s.probes, []
     for n, c in (p.get("nodes") or {}).items():
@@ -1742,27 +1742,27 @@ def _facts(s: Signals) -> list[dict]:
         local = bool(imgs) and all(w.get("runtime") is False and w.get("docker") is True for w in imgs.values()) \
             and all(x.get("where") for x in v or [] if re.search(r"ImagePull|ErrImage", x.get("reason") or "", re.I))
         out.append(fact(f"pods-not-{key.split('_')[0]}", None if v is None else not v, "infra",
-                        (f"{len(pods)} TossiAN pod(s) {what}: {pods[:5]}{seen}" if pods else f"no TossiAN pod {what}"),
-                        source="k8s + crictl", scope=f"namespaces {sorted(node_tools.TOSSIAN_NS)}",
+                        (f"{len(pods)} TossiANAF pod(s) {what}: {pods[:5]}{seen}" if pods else f"no TossiANAF pod {what}"),
+                        source="k8s + crictl", scope=f"namespaces {sorted(node_tools.TOSSIANAF_NS)}",
                         pods=pods,                     # ns/pod: which workloads' readiness these explain (causality)
                         **({"images": [{"image": i, **w} for i, w in imgs.items()]} if imgs else {}),
                         **({"cause_measured": True} if key == "unhealthy_pods" and local else {})))
     out += _known_good_facts()
     try:                                  # this server's end of the N3 path to a gNB / UPF on another server
-        from TossiAN_core import n3path
+        from TossiANAF_core import n3path
         out += n3path.facts()
     except Exception as e:  # noqa: BLE001 — unreadable: said, never silent
         out.append(fact("n3-path", None, "infra", f"cannot read the N3 path between servers: {e}"[:300],
                         source="host ip route get", scope="N3 between servers"))
     cp = _cp_facts()
     from infra_agent import remote        # the servers the operator registered, reached over SSH
-    from TossiAN_core import target
-    # the server watch runs once, on the TossiAN host; an instance bound to another server is that server's executor
+    from TossiANAF_core import target
+    # the server watch runs once, on the TossiANAF host; an instance bound to another server is that server's executor
     return out + cp + _n4_relay(cp) + ([] if target.HOST_SERVER else remote.facts())
 
 
-RELAY_MIN_CHANGES = int(os.getenv("TOSSIAN_RELAY_MIN_CHANGES", "2"))
-RELAY_SETTLE_S = int(os.getenv("TOSSIAN_RELAY_SETTLE_S", "90"))
+RELAY_MIN_CHANGES = int(os.getenv("TOSSIANAF_RELAY_MIN_CHANGES", "2"))
+RELAY_SETTLE_S = int(os.getenv("TOSSIANAF_RELAY_SETTLE_S", "90"))
 
 
 def _n4_relay(facts: list[dict]) -> list[dict]:
@@ -1823,7 +1823,7 @@ def _node_not_ready(s: Signals) -> Match:
 
 
 def _unhealthy_pods(s: Signals) -> Match:
-    """RAW sensor, not a classifier: surface TossiAN pods whose containers are unhealthy (image/crash)
+    """RAW sensor, not a classifier: surface TossiANAF pods whose containers are unhealthy (image/crash)
     as EVIDENCE for the LLM to reason over — it decides the cause and the fix, not this function."""
     ev, sc = [], 0.0
     bad = s.probes.get("unhealthy_pods") or []
@@ -1869,7 +1869,7 @@ ONTOLOGY = [
         id="resource-pod-unhealthy", name="Resource-layer pod unhealthy (image/crash)", detector=_unhealthy_pods,
         event_type="equipmentAlarm", probable_cause="underlyingResourceUnavailable", severity="critical",
         usecase="TS28.545 NE availability / image lifecycle", cause_ref="K8s container not Ready",
-        root_cause="A pod in TossiAN scope cannot become Ready (image pull / container crash). The LLM "
+        root_cause="A pod in TossiANAF scope cannot become Ready (image pull / container crash). The LLM "
                    "investigates the specific cause on the node and decides the fix (or hands off).",
         attribution="infra"),
     FaultSignature(
@@ -2132,7 +2132,7 @@ RUNBOOKS = {
                                       "operator: restart upf-adapter first when the SMF reports UPF not associated",
                                       [Step("rollout-restart", {"deploy": "upf-adapter"},
                                             verify_kpi="n4_association_stable")]),
-    # operator 2026-10-21 ("whenever these problems come, let my TossiAN fix that as soon as possible" — not by changing
+    # operator 2026-10-21 ("whenever these problems come, let my TossiANAF fix that as soon as possible" — not by changing
     # the omec AMF's code): a context the AMF cannot read back is purged at once and the AMF restarted behind its readiness
     # gate (which also keeps the CU's N2 away until the AMF has its served TAIs: no refused NG Setup on a restart)
     "amf-ue-context-unreadable": Runbook("amf-ue-context-unreadable",
@@ -2177,7 +2177,7 @@ _ACTION_HINT = (
     "fix-ip-forward{} — host datapath invariants, each re-derives the correct value and verifies it. They change the "
     "HOST's (the node's) own tables and links only; the UPF pod's own routes, which BESS accessRoutes/coreRoutes "
     "are built from, change only through set-upf-route\n"
-    '  import-image{"image":"<the exact reference the pod spec names>"} — a TossiAN pod fails to pull an image the '
+    '  import-image{"image":"<the exact reference the pod spec names>"} — a TossiANAF pod fails to pull an image the '
     "cluster's runtime does not have but this node's Docker store does (image_presence shows it): copies it in, pins "
     "it against image garbage collection, recreates the failing pods; verified in the runtime\n"
     "Pick the action whose effect matches the PROVEN cause; after it, check the failing facts cleared. If no "
@@ -2241,10 +2241,10 @@ def _sentinel() -> list[dict]:
 DOMAIN = Domain(
     name=os.getenv("AGENT_NAME", "infra-agent"),        # infra-agent@<server>: that server's executor (§16)
     # the core's shared facts (N2, N4, user plane) only from the infra agent on the core's own server: another server's
-    # infra agent (or the TossiAN host's) would read a different core's logs, or none (§16)
+    # infra agent (or the TossiANAF host's) would read a different core's logs, or none (§16)
     baseline="core" if _serves(CORE) else "host",
     org=CORE,
-    description=("TossiAN executor: the ONLY agent that changes the 5G core and its node. Executes every change — "
+    description=("TossiANAF executor: the ONLY agent that changes the 5G core and its node. Executes every change — "
                  "operator intents (scale an NF out/in, e.g. add a second UPF; restart an NF or container; change "
                  "UPF config or routes) and the repairs the CP/UPF agents prove. Every change is a typed action "
                  "checked by the Tool Gateway, verified, and rolled back on harm; node-wide actions and data "

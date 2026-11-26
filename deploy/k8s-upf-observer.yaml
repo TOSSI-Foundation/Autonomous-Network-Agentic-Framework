@@ -3,7 +3,7 @@
 # removed with the namespace. Nothing cluster-wide is granted by this file alone.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
-metadata: {name: tossi-an-upf-observer}
+metadata: {name: tossi-anaf-upf-observer}
 rules:
   - apiGroups: [""]
     resources: [pods, pods/log, configmaps, services, endpoints, events]

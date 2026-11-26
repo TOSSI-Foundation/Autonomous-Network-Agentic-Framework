@@ -11,7 +11,7 @@ have misread a real outage fails a test instead of the next outage (the lessons 
 — become tests, not notes).
 
 Nothing here acts on the network: a snapshot is kept in memory while an incident is open (one per judge cycle, shared
-by every open incident), written to disk only when the incident closes. Off: TOSSIAN_CASES=off.
+by every open incident), written to disk only when the incident closes. Off: TOSSIANAF_CASES=off.
 """
 from __future__ import annotations
 
@@ -21,14 +21,14 @@ import re
 import threading
 import time
 
-ENABLED = os.getenv("TOSSIAN_CASES", "on").lower() in ("on", "1", "true", "yes")
-KEEP = int(os.getenv("TOSSIAN_CASES_KEEP", "100"))
+ENABLED = os.getenv("TOSSIANAF_CASES", "on").lower() in ("on", "1", "true", "yes")
+KEEP = int(os.getenv("TOSSIANAF_CASES_KEEP", "100"))
 TEXT_MAX = 400                 # every text in a case is capped: facts carry log lines and command output
 NOISE = ("restart:", "rollouts:", "log:", "log-anomaly:", "kpi:")   # roots no lesson comes from (incidents.NOISE)
 # a key / token after its name; an HTTP header's scheme word (Bearer, Basic) is skipped, so the secret after it is masked
 _SECRET = re.compile(r"(?i)\b(k|ki|opc|op|key|token|password|passwd|secret|authorization)(\"?\s*[:=]\s*\"?)"
                      r"(?:(?:bearer|basic|token)\s+)?[^\s\",}]+")
-PERSIST_S = int(os.getenv("TOSSIAN_CASES_PERSIST_S", "300"))   # an open root's picture is also written this often
+PERSIST_S = int(os.getenv("TOSSIANAF_CASES_PERSIST_S", "300"))   # an open root's picture is also written this often
 _LOCK = threading.Lock()
 _SNAP: dict[str, dict] = {}    # root -> the last picture while it failed: {"at": t, "facts": [...]}
 _PERSISTED: dict[str, float] = {}   # root -> when its picture was last written to disk (a restart of the master
@@ -36,7 +36,7 @@ _PERSISTED: dict[str, float] = {}   # root -> when its picture was last written 
 
 
 def _dir() -> str:
-    from TossiAN_core import config
+    from TossiANAF_core import config
     return os.path.join(os.path.dirname(config.MEMORY_PATH) or ".", "cases")
 
 
@@ -93,7 +93,7 @@ def _take_open(root: str) -> dict | None:
 
 def _expected(facts: list[dict], at: float, root: str) -> dict:
     """What causality makes of the picture: is the incident's root a root, and what does it explain."""
-    from TossiAN_core import causality
+    from TossiANAF_core import causality
     ca = causality.analyze([dict(f) for f in facts], now=at)
     roots = [r["fact"]["id"] for r in ca.get("roots") or []]
     return {"roots": roots, "root_is_root": root in roots,
@@ -145,8 +145,8 @@ def _prune() -> None:
 
 
 # --- #5 C: the reflection — one background model call per closed case: what went wrong, which check was missing ------
-REFLECT = os.getenv("TOSSIAN_CASE_REFLECT", "on").lower() in ("on", "1", "true", "yes")
-REFLECT_PER_HOUR = int(os.getenv("TOSSIAN_CASE_REFLECT_PER_HOUR", "4"))
+REFLECT = os.getenv("TOSSIANAF_CASE_REFLECT", "on").lower() in ("on", "1", "true", "yes")
+REFLECT_PER_HOUR = int(os.getenv("TOSSIANAF_CASE_REFLECT_PER_HOUR", "4"))
 RETRY_S = 3600                 # a case whose reflection failed waits this long (an unreachable model is not hammered)
 RESCAN_S = 600                 # with nothing new in the folder, the cases are looked through at most this often
 _REFLECT = {"busy": False, "times": []}
@@ -168,7 +168,7 @@ def _prompt(c: dict) -> str:
 
 
 def _data(text: str) -> str:
-    from TossiAN_core import prompts
+    from TossiANAF_core import prompts
     return prompts.data(text)
 
 
@@ -196,7 +196,7 @@ def _next_unreflected(now: float) -> str | None:
 def maybe_reflect(open_incidents: int, now: float | None = None, wait: bool = False) -> bool:
     """Each judge cycle: start ONE reflection in the background when nothing is open, the model is reachable and this
     hour's budget allows it. -> True when one was started."""
-    from TossiAN_core import config
+    from TossiANAF_core import config
     now = now or time.time()
     if not (ENABLED and REFLECT and config.llm_enabled()) or open_incidents or _REFLECT["busy"]:
         return False
@@ -224,7 +224,7 @@ def maybe_reflect(open_incidents: int, now: float | None = None, wait: bool = Fa
 
 def _reflect(name: str) -> None:
     """One reflection, in the background lane (no lane set = background: it gives way to every real fault)."""
-    from TossiAN_core import config
+    from TossiANAF_core import config
     try:
         c = get(name)
         if not c:
@@ -245,7 +245,7 @@ def _reflect(name: str) -> None:
 
 
 def _data_rule() -> str:
-    from TossiAN_core import prompts
+    from TossiANAF_core import prompts
     return prompts.DATA_RULE
 
 

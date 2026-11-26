@@ -24,8 +24,8 @@ os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
 
 from master_agent import llm_budget as pool  # noqa: E402
-from TossiAN_core import config, diagnosis, investigate  # noqa: E402
-from TossiAN_core.model import fact as _fact  # noqa: E402
+from TossiANAF_core import config, diagnosis, investigate  # noqa: E402
+from TossiANAF_core.model import fact as _fact  # noqa: E402
 
 M = "http://models:8084/v1"
 
@@ -71,7 +71,7 @@ def test_a_restarted_or_dead_caller_never_keeps_a_slot():
 
 def test_one_agent_works_several_faults_at_once_inside_the_pool():
     pool._POOL.clear()
-    os.environ["AGENT_NAME"] = os.getenv("TOSSIAN_MASTER_AGENT", "master-agent")   # the pool in-process
+    os.environ["AGENT_NAME"] = os.getenv("TOSSIANAF_MASTER_AGENT", "master-agent")   # the pool in-process
     config._LLM_SLOTS.clear()
     config._POOL_DOWN.update(until=0.0)
     try:

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""How the CU/DU agents reach an OCUDU NF's Remote-Control server (TossiAN_core/ocudu.py: remote_control_target, reach).
+"""How the CU/DU agents reach an OCUDU NF's Remote-Control server (TossiANAF_core/ocudu.py: remote_control_target, reach).
 A loopback bind (the TOSSI RAN charts' choice on a host-network pod: remote control has no authentication) is valid and
 reached through the cluster's API, never reported as a fault the agents would "repair"."""
 from __future__ import annotations
@@ -9,7 +9,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-from TossiAN_core import ocudu, target  # noqa: E402
+from TossiANAF_core import ocudu, target  # noqa: E402
 
 ON = {"metrics": {"enable_json": True}}
 
@@ -49,8 +49,8 @@ def test_a_network_bind_keeps_its_path(monkeypatch):
 
 def test_a_bare_service_name_is_the_service_in_a_watched_namespace(monkeypatch):
     """A DU config naming its CU 'cu-tossi-ran-cu-f1c' (no namespace) holds an F1-C association to that Service's address."""
-    from TossiAN_core import ocudu
-    monkeypatch.setenv("TOSSIAN_NAMESPACES", "tossi-ran")
+    from TossiANAF_core import ocudu
+    monkeypatch.setenv("TOSSIANAF_NAMESPACES", "tossi-ran")
     asked = []
     monkeypatch.setattr(ocudu, "_svc_ips", lambda name, ns: asked.append((name, ns)) or ({"10.43.62.105"} if ns == "tossi-ran" else set()))
     assert ocudu._resolve("cu-tossi-ran-cu-f1c") == {"10.43.62.105"} and asked == [("cu-tossi-ran-cu-f1c", "tossi-ran")]

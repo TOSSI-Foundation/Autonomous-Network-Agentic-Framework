@@ -24,9 +24,9 @@ _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
 
-from TossiAN_core import actgate, causality, diagnosis, remediation  # noqa: E402
-from TossiAN_core.model import Diagnosis  # noqa: E402
-from TossiAN_core.model import fact as _fact  # noqa: E402
+from TossiANAF_core import actgate, causality, diagnosis, remediation  # noqa: E402
+from TossiANAF_core.model import Diagnosis  # noqa: E402
+from TossiANAF_core.model import fact as _fact  # noqa: E402
 
 
 def fact(fid, ok, owner, ev, **kw):
@@ -49,7 +49,7 @@ def test_lost_sessions_are_the_roots_and_the_drops_their_symptom():
 
 
 def test_every_other_measured_root_is_ready_to_repair_without_a_model():
-    from TossiAN_core import investigate
+    from TossiANAF_core import investigate
     real = investigate.start
     investigate.start = lambda domain, facts, r, fid, seed: {"status": "proven", "phase": "finished",
                                                              "cause": "measured by perception"}
@@ -64,7 +64,7 @@ def test_every_other_measured_root_is_ready_to_repair_without_a_model():
 
 
 def test_the_loop_runs_repairs_in_parallel_and_never_blocks():
-    from TossiAN_core import config, perception, server
+    from TossiANAF_core import config, perception, server
     os.environ["SELF_MONITOR_INTERVAL_S"] = "1"
     os.environ["SELF_MONITOR_COOLDOWN_S"] = "300"
     ran: list[tuple[str, float, float]] = []

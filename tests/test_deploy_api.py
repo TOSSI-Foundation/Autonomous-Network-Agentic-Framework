@@ -224,7 +224,7 @@ def test_after_a_deploy_that_went_through_the_checks_say_what_is_to_do_again(svc
 
 def test_this_host_is_found_by_its_own_name_while_the_master_does_not_list_it(monkeypatch):
     """Right after the agents restart the master's list can lack this host's own entry: the deploy agent still knows
-    itself by its addresses (dashes, as the master names servers) — never "not a server TossiAN reaches"."""
+    itself by its addresses (dashes, as the master names servers) — never "not a server TossiANAF reaches"."""
     import io
     import json as _json
     from deploy_agent import targets as tg
@@ -237,7 +237,7 @@ def test_this_host_is_found_by_its_own_name_while_the_master_does_not_list_it(mo
         tg.find("10-20-30-99", opener)
         raise AssertionError("an unknown server must be refused")
     except ValueError as e:
-        assert "not a server TossiAN reaches" in str(e)
+        assert "not a server TossiANAF reaches" in str(e)
 
 
 def test_targets_carry_the_deployed_cores_answers_for_the_nms_form(svc, monkeypatch):

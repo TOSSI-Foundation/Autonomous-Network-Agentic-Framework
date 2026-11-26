@@ -23,22 +23,22 @@ import time
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ["TOSSIAN_MASTER_LEASE"] = "off"
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_MASTER_LEASE"] = "off"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
 
-import TossiAN_core  # noqa: E402
+import TossiANAF_core  # noqa: E402
 
 _EVENTS: list = []
 _stub = SimpleNamespace(call=lambda agent, skill, params, timeout_s=0: _EVENTS.append((agent, skill, params)) or {"ok": True})
-sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = _stub     # the A2A-T wire is not under test
+sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = _stub     # the A2A-T wire is not under test
 
-from TossiAN_core import causality, config, remediation, scaleops, tools  # noqa: E402
-from TossiAN_core.livelog import Source  # noqa: E402
-from TossiAN_core.model import ActionResult, Diagnosis  # noqa: E402
-from TossiAN_core.model import fact as _fact  # noqa: E402
+from TossiANAF_core import causality, config, remediation, scaleops, tools  # noqa: E402
+from TossiANAF_core.livelog import Source  # noqa: E402
+from TossiANAF_core.model import ActionResult, Diagnosis  # noqa: E402
+from TossiANAF_core.model import fact as _fact  # noqa: E402
 
 config.report_action = lambda *a, **k: None
 
@@ -188,7 +188,7 @@ def test_a_soft_ues_dead_data_is_the_upfs_deleted_session_of_that_ue():
 
 # ---- 5. the repair, the rollback guard, scaleops -------------------------------------------------------------------
 def test_reregister_ue_purges_through_the_amf_and_watches_it_come_back(monkeypatch):
-    from TossiAN_core import actgate
+    from TossiANAF_core import actgate
     monkeypatch.setattr(actgate, "_all_facts", lambda: [])                 # readable; no phone is being served
     calls: list = []
     ctx = {"n": 0}
@@ -320,13 +320,13 @@ def test_after_the_core_released_the_session_a_ue_still_using_it_is_its_own_faul
 
 
 def test_a_scale_out_without_the_sites_chart_is_refused_before_anything_changes(monkeypatch):
-    """No bess-upf chart named for this site (TOSSIAN_UPF_CHART): refused with what to set, and no command runs —
+    """No bess-upf chart named for this site (TOSSIANAF_UPF_CHART): refused with what to set, and no command runs —
     nothing about a server is assumed (the old default was one testbed's folder)."""
-    from TossiAN_core import scaleops
+    from TossiANAF_core import scaleops
     ran: list[str] = []
     monkeypatch.setattr(scaleops, "_sh", lambda cmd: ran.append(cmd) or "")
     for chart in ("", "/nonexistent/bess-upf"):
         monkeypatch.setattr(scaleops, "CHART", chart)
         r = scaleops.scale_out_upf(dry_run=False)
-        assert not r.ok and "TOSSIAN_UPF_CHART" in r.detail and "nothing was changed" in r.detail
+        assert not r.ok and "TOSSIANAF_UPF_CHART" in r.detail and "nothing was changed" in r.detail
     assert ran == []

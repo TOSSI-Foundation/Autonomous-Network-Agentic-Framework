@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 os.environ.setdefault("AGENT_MEMORY_PATH", os.path.join(tempfile.mkdtemp(), "skillhub.db"))
 from master_agent import llm_proxy  # noqa: E402
-from TossiAN_core import config  # noqa: E402
+from TossiANAF_core import config  # noqa: E402
 
 SEEN: list = []
 

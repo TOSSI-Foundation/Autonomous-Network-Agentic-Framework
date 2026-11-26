@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-Operator 2026-10-21: "if the CU doesn't connect, TossiAN should make them connect."
+Operator 2026-10-21: "if the CU doesn't connect, TossiANAF should make them connect."
 
 OCUDU's CU-CP retries the SCTP link to the AMF forever but sends NG Setup only once per reconnect; after a core-server
 restart an AMF that answered before it had its PLMN leaves the CU without N2 for good. Once the AMF has been up for a
@@ -14,7 +14,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import actgate, model  # noqa: E402
+from TossiANAF_core import actgate, model  # noqa: E402
 
 actgate._published_actions = lambda: []
 
@@ -49,7 +49,7 @@ def test_a_cu_that_never_rejoins_a_running_amf_is_reconnected_by_the_operators_r
 
 
 def test_the_gate_lets_the_rule_act_at_once(monkeypatch):
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     monkeypatch.setattr(service_truth, "serving_now", lambda ttl=20: {"serving": False, "evidence": "no UE"})
     d = model.Diagnosis("cu-n2-not-reconnected", "rc", 0.95, ["cu-n2:ocudu-cu FAILED [x]: no N2"], [],
                         "operator-rule", {}, "", {"investigation": {}})

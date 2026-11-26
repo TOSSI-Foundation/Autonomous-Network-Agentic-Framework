@@ -20,11 +20,11 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(tempfile.mkdtemp(), "skillhub.db")
-os.environ["TOSSIAN_OPERATOR_TOKEN"] = "op-tok"
-os.environ["TOSSIAN_AGENT_TOKEN"] = "agent-tok"
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_OPERATOR_TOKEN"] = "op-tok"
+os.environ["TOSSIANAF_AGENT_TOKEN"] = "agent-tok"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 
-from TossiAN_core import config, remediation, scaleops, skills  # noqa: E402
+from TossiANAF_core import config, remediation, scaleops, skills  # noqa: E402
 from master_agent import a2a_skills, incidents, status_api as sa  # noqa: E402
 
 PSOP = {"name": "UPF scale", "steps": [
@@ -170,31 +170,31 @@ def test_a_question_about_a_change_is_answered_with_the_whole_procedure_and_noth
         assert [s["action"] for s in out["steps"]] == ["kubectl", "scale-nf"]
         assert "NOT part of this action" in seen["prompt"] and "complete process" in seen["prompt"]
         # an observe-only agent asks the executor, which holds the typed actions
-        import TossiAN_core
+        import TossiANAF_core
         calls = []
         stub = SimpleNamespace(call=lambda agent, skill, params, timeout_s=0: calls.append((agent, skill)) or {"answer": "ok"})
-        keep = (sys.modules.get("TossiAN_core.psop_driver"), getattr(TossiAN_core, "psop_driver", None))
-        sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = stub
+        keep = (sys.modules.get("TossiANAF_core.psop_driver"), getattr(TossiANAF_core, "psop_driver", None))
+        sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = stub
         try:
             got = remediation.plan_change("can we add another slice?", SimpleNamespace(name="tossicore-cp-agent"))
             assert calls == [("infra-agent", "plan-change")] and got["planned_by"] == "infra-agent"
         finally:
             if keep[0] is None:
-                sys.modules.pop("TossiAN_core.psop_driver", None)
+                sys.modules.pop("TossiANAF_core.psop_driver", None)
             else:
-                sys.modules["TossiAN_core.psop_driver"] = keep[0]
+                sys.modules["TossiANAF_core.psop_driver"] = keep[0]
             if keep[1] is None:
-                delattr(TossiAN_core, "psop_driver")
+                delattr(TossiANAF_core, "psop_driver")
             else:
-                TossiAN_core.psop_driver = keep[1]
+                TossiANAF_core.psop_driver = keep[1]
     finally:
         remediation._execute_request, config.chat, config.EXECUTORS = real
 
 
 def test_a_dry_run_never_asks_the_gateway_posts_a_card_or_reports_an_execution():
     """Planning must not spend the gateway's blast-radius budget, write its audit, raise a card or say 'executed'."""
-    from TossiAN_core import toolgateway
-    from TossiAN_core.model import ActionResult, Diagnosis
+    from TossiANAF_core import toolgateway
+    from TossiANAF_core.model import ActionResult, Diagnosis
     posted, ran = [], []
     real = (toolgateway.check, config.report_action)
     toolgateway.check = lambda **k: (_ for _ in ()).throw(AssertionError("the gateway was asked during a dry run"))
@@ -241,11 +241,11 @@ def test_the_scale_out_dry_run_is_the_whole_procedure_with_what_it_leaves_to_oth
 
 def test_a_change_sent_to_an_observe_only_agent_goes_to_the_executor():
     calls = []
-    import TossiAN_core
-    real = (config.ACTIONS_FROZEN, sys.modules.get("TossiAN_core.psop_driver"), getattr(TossiAN_core, "psop_driver", None))
+    import TossiANAF_core
+    real = (config.ACTIONS_FROZEN, sys.modules.get("TossiANAF_core.psop_driver"), getattr(TossiANAF_core, "psop_driver", None))
     psop_driver = SimpleNamespace(call=lambda agent, skill, params, timeout_s=60: calls.append((agent, skill, params))
                                   or {"resolved": True, "message": "scaled out upf2"})
-    sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = psop_driver   # no a2a SDK offline
+    sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = psop_driver   # no a2a SDK offline
     config.ACTIONS_FROZEN = True
     try:
         out = remediation.execute_request("scale my upf to 2", SimpleNamespace(name="tossicore-upf-agent"))
@@ -256,15 +256,15 @@ def test_a_change_sent_to_an_observe_only_agent_goes_to_the_executor():
         assert not out["resolved"] and "did not answer" in out["message"]
     finally:
         config.ACTIONS_FROZEN = real[0]
-        for k, v in (("TossiAN_core.psop_driver", real[1]),):
+        for k, v in (("TossiANAF_core.psop_driver", real[1]),):
             if v is None:
                 sys.modules.pop(k, None)
             else:
                 sys.modules[k] = v
         if real[2] is None:
-            delattr(TossiAN_core, "psop_driver")
+            delattr(TossiANAF_core, "psop_driver")
         else:
-            TossiAN_core.psop_driver = real[2]
+            TossiANAF_core.psop_driver = real[2]
 
 
 def test_cards_put_every_change_on_the_executor():
@@ -302,7 +302,7 @@ def test_the_scale_operator_finds_the_upf_in_the_umbrella_release_and_reads_a_to
                                                 scaleops.ActionResult(True, "scaled out upf2", dry))[-1]
     scaleops.revert_last_upf = lambda dry=False: (removed.append(1), ups.pop(),
                                                   scaleops.ActionResult(True, "removed upf2", dry))[-1]
-    from TossiAN_core import taskt
+    from TossiANAF_core import taskt
     real_av = taskt.available
     taskt.available = lambda: False                         # typed args path (no A2A-T SDK in this test)
     try:
@@ -323,7 +323,7 @@ def test_the_scale_operator_finds_the_upf_in_the_umbrella_release_and_reads_a_to
 
 
 def test_an_intent_never_resumes_another_intents_research_or_runs_on_in_the_background():
-    from TossiAN_core import memory
+    from TossiANAF_core import memory
     memory.save_research("infra-agent:operator-intent", "infra-agent", "operator-intent", "old intent", "execute",
                          [{"action": {"tool": "kubectl"}, "ok": True, "detail": "upf-1 PodInitializing"}], [], session=11)
     seen: dict = {}
@@ -356,7 +356,7 @@ def test_the_model_must_state_the_total_when_it_scales():
 def test_a_models_kubectl_command_is_judged_by_what_it_does(monkeypatch):
     """Operator 2026-10-28: the models propose the commands and the agents run them — a dangerous one waits for the
     operator, a scoped one runs after Kubernetes accepted it in a dry run, with the object kept for the undo."""
-    from TossiAN_core import cmdrisk, tools
+    from TossiANAF_core import cmdrisk, tools
     monkeypatch.setattr(cmdrisk, "_RECORD", {})
     ran = []
     monkeypatch.setattr(tools, "_kubectl", lambda args, timeout=30, stdin=None: ran.append(args) or (
@@ -388,7 +388,7 @@ def test_a_models_kubectl_command_is_judged_by_what_it_does(monkeypatch):
 
 
 def test_a_step_answer_falls_back_to_the_primary_model_when_the_reasoner_is_down():
-    from TossiAN_core import diagnosis
+    from TossiANAF_core import diagnosis
     real = (config.chat, config.DIAG_LLM_BASE_URL, config.DIAG_LLM_MODEL, config.LLM_BASE_URL, config.LLM_MODEL)
     config.DIAG_LLM_BASE_URL, config.DIAG_LLM_MODEL = "http://r1:8081/v1", "r1"
     config.LLM_BASE_URL, config.LLM_MODEL = "http://qwen:8084/v1", "qwen"

@@ -19,9 +19,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 
-from TossiAN_core import datapath, memory  # noqa: E402
+from TossiANAF_core import datapath, memory  # noqa: E402
 
 FIX = [{"action": "rollout-restart", "args": {"deploy": "upf"}}]
 BESS, EUPF = "bess:af_xdp", "eupf:af_xdp"

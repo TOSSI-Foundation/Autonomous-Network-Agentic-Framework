@@ -9,7 +9,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import datapath  # noqa: E402
+from TossiANAF_core import datapath  # noqa: E402
 
 ROUTES = [{"dst": "default", "gateway": "169.254.1.1", "dev": "eth0"},
           {"dst": "default", "gateway": "192.168.250.1", "dev": "core"},
@@ -65,7 +65,7 @@ def test_the_infra_agent_measures_the_upfs_gateways_and_owns_the_repair(monkeypa
 def test_data_path_faults_are_live_service_not_housekeeping():
     """Live 2026-10-29: the UPF's neighbour / L2 repairs waited as priority 1 behind the slot kept for live faults."""
     from master_agent import incidents
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     for root in ("host-neighbor-n6", "l2-adjacency-n3", "upf-gateway-neighbors", "bess-core-routes", "n3-route:1.2.3.4"):
         assert incidents._repair_priority(root) == 3, root
     assert incidents._repair_priority("log:amf") == 1

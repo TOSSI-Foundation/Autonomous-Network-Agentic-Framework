@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-The SMF's per-instance counter shifts UE addresses out of the pool after a core-server restart; TossiAN fixes it the
+The SMF's per-instance counter shifts UE addresses out of the pool after a core-server restart; TossiANAF fixes it the
 moment the SMF starts, before a phone attaches (operator 2026-10-21: "make the counter fix proactive").
 
 Live (five, omec 5gc-smf rel-4.1.0, pool 192.168.64.0/19): smfCount 2 -> 192.168.83.137 = pool + 1 + 5000. A restart
@@ -15,7 +15,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import actgate, model  # noqa: E402
+from TossiANAF_core import actgate, model  # noqa: E402
 
 actgate._published_actions = lambda: []
 
@@ -26,8 +26,8 @@ def _z(msg: str) -> str:
 
 
 def _cp():
-    from TossiAN_core import gnb_state
-    from TossiAN_core.livelog import Source
+    from TossiANAF_core import gnb_state
+    from TossiANAF_core.livelog import Source
     from tossicore_cp_agent import live
     for k in list(live.SOURCES):
         live.SOURCES[k] = Source(k, lambda: None, live.SOURCES[k].container, live.SOURCES[k].handler, sbi=False)
@@ -60,7 +60,7 @@ def test_the_step_is_measured_and_a_restarted_smf_is_caught_before_any_ue_attach
     f = _pool(live)
     assert f["status"] == "fail" and f.get("predicted") and f["smf_count"] == 3
     assert "192.168.103.17" in f["evidence"] and "before any UE attached" in f["evidence"]
-    smf.state.clear()                                                # after TossiAN's reset: instance 1
+    smf.state.clear()                                                # after TossiANAF's reset: instance 1
     live._smf(smf, time.time(), _z("unique id - init smfCount 1"))
     assert _pool(live)["status"] == "ok"
 
@@ -75,7 +75,7 @@ def test_without_a_measured_step_nothing_is_predicted():
 def test_the_gate_repairs_it_at_once_and_it_is_the_operators_rule():
     fact = model.fact("ue-ip-pool", False, "cp", "first address 192.168.103.17 outside 192.168.64.0/19", source="t",
                       scope="t", smf_count=3, predicted=True, cause_measured=True)
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     real = service_truth.serving_now
     service_truth.serving_now = lambda ttl=20: {"serving": False, "evidence": "server 192-168-1-115 is down"}
     try:

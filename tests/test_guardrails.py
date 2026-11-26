@@ -11,18 +11,18 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ["TOSSIAN_MASTER_LEASE"] = "off"          # local gate tests (the master has tests/test_master.py)
+os.environ["TOSSIANAF_MASTER_LEASE"] = "off"          # local gate tests (the master has tests/test_master.py)
 os.environ.setdefault("AGENT_MEMORY_PATH", os.path.join(tempfile.mkdtemp(), "skillhub.db"))
-os.environ["TOSSIAN_AGENT_TOKEN"] = "agent-secret"
-os.environ["TOSSIAN_OPERATOR_TOKEN"] = "operator-secret"
-os.environ["TOSSIAN_GATEWAY_AUDIT_PATH"] = os.path.join(tempfile.mkdtemp(), "audit.jsonl")
+os.environ["TOSSIANAF_AGENT_TOKEN"] = "agent-secret"
+os.environ["TOSSIANAF_OPERATOR_TOKEN"] = "operator-secret"
+os.environ["TOSSIANAF_GATEWAY_AUDIT_PATH"] = os.path.join(tempfile.mkdtemp(), "audit.jsonl")
 
-from TossiAN_core import config, prompts, toolbox, toolgateway_service as gw  # noqa: E402
+from TossiANAF_core import config, prompts, toolbox, toolgateway_service as gw  # noqa: E402
 
 # another test file may have imported config first (its tokens were read then): set them for this file's tests
 config.AGENT_TOKEN, config.OPERATOR_TOKEN = "agent-secret", "operator-secret"
 gw.AGENT_TOKEN, gw.OPERATOR_TOKEN = "agent-secret", "operator-secret"
-gw.AUDIT_PATH = os.environ["TOSSIAN_GATEWAY_AUDIT_PATH"]
+gw.AUDIT_PATH = os.environ["TOSSIANAF_GATEWAY_AUDIT_PATH"]
 
 
 def req(tool, destructive=True, approved=False, token=None, needs=None, principal="infra-agent"):
@@ -88,8 +88,8 @@ def test_tool_arguments_are_validated_before_the_tool_runs():
 
 
 def test_web_lookup_never_reaches_the_cluster():
-    from TossiAN_core import remediation
-    for url in ("http://example.com", "https://localhost/x", "https://toolgateway.tossi-an:8181/",
+    from TossiANAF_core import remediation
+    for url in ("http://example.com", "https://localhost/x", "https://toolgateway.tossi-anaf:8181/",
                 "https://kubernetes.default.svc/api", "https://127.0.0.1/", "https://10.43.0.1/",
                 "https://169.254.169.254/latest/meta-data"):
         assert remediation._public_url(url), url
@@ -117,7 +117,7 @@ if __name__ == "__main__":
 
 def test_reregister_ue_without_a_ue_is_refused_before_it_runs():
     """2026-10-20: the model chose reregister-ue 5x without a supi; each run failed 'need the UE's supi'."""
-    from TossiAN_core import toolbox
+    from TossiANAF_core import toolbox
     assert "needs one of" in toolbox.validate("reregister-ue", {"reason": "stale session"})
     assert toolbox.validate("reregister-ue", {"supi": "imsi-001010100007488"}) == ""
     assert toolbox.validate("reregister-ue", {"all_lost": True}) == ""

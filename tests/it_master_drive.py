@@ -5,9 +5,9 @@ retried repair run over a REAL A2A-T server. Run:  python3 tests/it_master_drive
 import json, os, sys, tempfile, threading, time, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 rec_dir = tempfile.mkdtemp()
-os.environ.update(TOSSIAN_RUN_RECORDS=rec_dir, REGISTRY_CENTER_HOST="127.0.0.1", REGISTRY_CENTER_PORT="1",
+os.environ.update(TOSSIANAF_RUN_RECORDS=rec_dir, REGISTRY_CENTER_HOST="127.0.0.1", REGISTRY_CENTER_PORT="1",
                   AGENT_MEMORY_PATH=os.path.join(tempfile.mkdtemp(), "m.db"))
-from TossiAN_core import config, psop_driver, server
+from TossiANAF_core import config, psop_driver, server
 calls, traces = [], []
 flaky = {"n": 0}
 def remediate(params):
@@ -40,4 +40,4 @@ with config.correlation("tossicore-upf-agent|fact:upf-route-to-gnb|42"):
 m = urllib.request.urlopen("http://127.0.0.1:18099/metrics", timeout=5).read().decode()
 print("trace seen by the executor:", traces[-1])
 print("TRACE-IT", "PASS" if traces[-1] == "tossicore-upf-agent|fact:upf-route-to-gnb|42" else "FAIL")
-print("METRICS-IT", "PASS" if "tossi_an_agent_start_time_seconds" in m else "FAIL")
+print("METRICS-IT", "PASS" if "tossi_anaf_agent_start_time_seconds" in m else "FAIL")

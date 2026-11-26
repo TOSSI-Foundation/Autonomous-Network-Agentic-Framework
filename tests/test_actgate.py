@@ -12,11 +12,11 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ["TOSSIAN_MASTER_LEASE"] = "off"          # local gate tests (the master has tests/test_master.py)
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"          # no gateway in unit tests (production fails closed)
+os.environ["TOSSIANAF_MASTER_LEASE"] = "off"          # local gate tests (the master has tests/test_master.py)
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"          # no gateway in unit tests (production fails closed)
 os.environ.setdefault("AGENT_MEMORY_PATH", os.path.join(tempfile.mkdtemp(), "skillhub.db"))
 
-from TossiAN_core import actgate, causality, model  # noqa: E402
+from TossiANAF_core import actgate, causality, model  # noqa: E402
 
 actgate._published_actions = lambda: []
 
@@ -25,7 +25,7 @@ try:                                            # tests that stub the learned me
 
     @pytest.fixture(autouse=True)
     def _real_memory():
-        from TossiAN_core import memory
+        from TossiANAF_core import memory
         real = memory.get_learned_runbook
         yield
         memory.get_learned_runbook = real
@@ -155,7 +155,7 @@ def test_a_root_gone_while_its_nf_restarts_is_not_proof():
 
 
 def test_llm_restart_must_be_named_by_the_proven_cause():
-    from TossiAN_core import remediation
+    from TossiANAF_core import remediation
     inv = {"status": "proven", "cause": "upf-adapter kept the association of the old pfcp-agent", "proof": "p"}
     d = D("fact:n4-association-stable", ["n4-association-stable FAILED [x]: y"], inv)
     assert remediation._named_by_diagnosis(d, "deploy/upf-adapter")
@@ -165,7 +165,7 @@ def test_llm_restart_must_be_named_by_the_proven_cause():
 
 def test_probable_is_not_enough_to_act():
     from types import SimpleNamespace
-    from TossiAN_core import diagnosis
+    from TossiANAF_core import diagnosis
     dom = SimpleNamespace(runbooks={})
     d = D("fact:bess-drops", ["bess-drops FAILED [x]: y"], {"phase": "finished", "status": "probable"})
     assert "not proven" in diagnosis.awaiting_diagnosis(d, dom)
@@ -174,8 +174,8 @@ def test_probable_is_not_enough_to_act():
 
 
 def test_typed_actions_are_state_changes():
-    from TossiAN_core import remediation
-    from TossiAN_core.model import Step
+    from TossiANAF_core import remediation
+    from TossiANAF_core.model import Step
     for a in ("restart-upf-container", "purge-amf-ue-context", "set-upf-route", "fix-upf-neighbor", "set-upf-config"):
         assert remediation._destructive(Step(a, {}, "", "")), a            # verified, recorded, learnable
     for a in ("lookup", "prom", "logs"):
@@ -191,7 +191,7 @@ def test_set_upf_route_refuses_bad_input():
 
 
 def test_datapath_playbook_one_hypothesis_per_drop_sink():
-    from TossiAN_core import checks, playbooks
+    from TossiANAF_core import checks, playbooks
     checks._pods = lambda: [{"metadata": {"name": "upf-0"}, "spec": {
         "containers": [{"name": "bessd"}, {"name": "routectl"}, {"name": "pfcp-agent"}],
         "volumes": [{"configMap": {"name": "upf"}}]}}]
@@ -213,12 +213,12 @@ def test_datapath_playbook_one_hypothesis_per_drop_sink():
 
 
 def test_a_known_fault_goes_to_the_executor_at_once_without_an_llm_wait():
-    import TossiAN_core
-    from TossiAN_core import config, remediation
+    import TossiANAF_core
+    from TossiANAF_core import config, remediation
     from types import SimpleNamespace
     _reset()
     sent = []
-    sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = SimpleNamespace(
+    sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = SimpleNamespace(
         call=lambda agent, skill, params, timeout_s=60: sent.append((agent, skill)) or {"resolved": True})
     facts = live(time.time())
     remediation.perceive = lambda d, deep=False: model.Signals(facts=[dict(f) for f in facts])
@@ -251,7 +251,7 @@ def test_a_known_fault_goes_to_the_executor_at_once_without_an_llm_wait():
 
 
 def test_n4_and_empty_pipeline_faults_gather_their_standard_evidence_first():
-    from TossiAN_core import checks, playbooks
+    from TossiANAF_core import checks, playbooks
     checks._pods = lambda: [{"metadata": {"name": "smf-abc"}, "spec": {"containers": [{"name": "smf"}]}},
                             {"metadata": {"name": "upf-0"}, "spec": {"containers": [{"name": "bessd"},
                                                                                     {"name": "pfcp-agent"}]}}]
@@ -274,14 +274,14 @@ def test_n4_and_empty_pipeline_faults_gather_their_standard_evidence_first():
 
 
 def test_owner_hands_a_proven_cause_to_the_executor_once_over_a2at():
-    import TossiAN_core
-    from TossiAN_core import config, remediation
+    import TossiANAF_core
+    from TossiANAF_core import config, remediation
     from types import SimpleNamespace
     _reset()
     sent = []
     stub = SimpleNamespace(call=lambda agent, skill, params, timeout_s=60: sent.append((agent, skill, params))
                            or {"resolved": True})                            # the A2A-T transport
-    sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = stub
+    sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = stub
     facts = live(time.time())
     remediation.perceive = lambda d, deep=False: model.Signals(facts=[dict(f) for f in facts])
     remediation.memory.get_learned_runbook = lambda f, **_kw: None
@@ -308,14 +308,14 @@ def test_owner_hands_a_proven_cause_to_the_executor_once_over_a2at():
 
 
 def test_the_repair_does_not_depend_on_the_master_being_up():
-    import TossiAN_core
-    from TossiAN_core import config, remediation
+    import TossiANAF_core
+    from TossiANAF_core import config, remediation
     from types import SimpleNamespace
     _reset()
     sent = []
     stub = SimpleNamespace(call=lambda agent, skill, params, timeout_s=60: sent.append((agent, skill))
                            or (None if agent == "master-agent" else {"resolved": True}))
-    sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = stub
+    sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = stub
     facts = live(time.time())
     remediation.perceive = lambda d, deep=False: model.Signals(facts=[dict(f) for f in facts])
     remediation.memory.get_learned_runbook = lambda f, **_kw: None
@@ -335,7 +335,7 @@ def test_the_repair_does_not_depend_on_the_master_being_up():
 
 
 def test_model_action_shapes_are_understood():
-    from TossiAN_core import remediation
+    from TossiANAF_core import remediation
     prims = {"set-upf-route": None, "kubectl": None}
     want = {"tool": "set-upf-route", "args": {"dst": "1.2.3.4"}}
     assert remediation._norm_action({"tool": "set-upf-route", "args": {"dst": "1.2.3.4"}}, {}, prims) == want
@@ -346,7 +346,7 @@ def test_model_action_shapes_are_understood():
 
 
 def test_a_broken_thought_does_not_lose_the_action():
-    from TossiAN_core import remediation
+    from TossiANAF_core import remediation
     txt = ('{"thought": "the route is via "eth0" not access", "action": {"tool": "set-upf-route", "args": '
            '{"dst": "192.168.1.119/32", "dev": "access"}}, "expect": {"facts": ["upf-route-to-gnb"], "because": '
            '"routectl installs "access" routes"}, "done": false, "resolved": false}')
@@ -358,7 +358,7 @@ def test_a_broken_thought_does_not_lose_the_action():
 
 
 def test_a_worked_fix_carries_problem_diagnosis_result_and_what_ran():
-    from TossiAN_core import memory, remediation
+    from TossiANAF_core import memory, remediation
     inv = {"status": "proven", "cause": "gNB N3 routed via eth0", "proof": "check:3 ip route get", "from_agent": "upf"}
     d = D("fact:upf-route-to-gnb", ["upf-route-to-gnb FAILED [x]: no access route"], inv)
     trail = [{"action": {"tool": "set-upf-route", "args": {"dst": "192.168.1.119/32", "dev": "access"}}, "ok": False,
@@ -378,7 +378,7 @@ def test_a_worked_fix_carries_problem_diagnosis_result_and_what_ran():
 
 
 def test_a_transient_is_not_harm():
-    from TossiAN_core import remediation
+    from TossiANAF_core import remediation
     saved = (remediation.perceive, remediation.HARM_SETTLE_S, remediation.HARM_POLL_S)
     remediation.HARM_SETTLE_S, remediation.HARM_POLL_S = 5, 0
     remediation._BEFORE["f"] = {"bess-access-routes": "ok"}
@@ -393,7 +393,7 @@ def test_a_transient_is_not_harm():
 
 
 def test_native_tool_calls_become_decisions():
-    from TossiAN_core import remediation
+    from TossiANAF_core import remediation
     tools = remediation._react_tools({"set-upf-route": None, "restart-upf-container": None, "kubectl": None,
                                       "bessctl": None, "rollout-restart": None, "sbi": None, "lookup": None})
     names = {t["function"]["name"] for t in tools}
@@ -415,9 +415,9 @@ def test_native_tool_calls_become_decisions():
 
 def test_every_llm_call_is_recorded_and_bounded():
     import json
-    from TossiAN_core import config
+    from TossiANAF_core import config
     path = os.path.join(tempfile.mkdtemp(), "llm.jsonl")
-    os.environ["TOSSIAN_LLM_IO_LOG"] = path
+    os.environ["TOSSIANAF_LLM_IO_LOG"] = path
 
     class R:
         def __init__(self, body): self.b = body
@@ -433,14 +433,14 @@ def test_every_llm_call_is_recorded_and_bounded():
             assert config.chat("http://x", "m", "k", "hello") == "{}"
     finally:
         config.urllib.request.urlopen = real
-        os.environ.pop("TOSSIAN_LLM_IO_LOG")
+        os.environ.pop("TOSSIANAF_LLM_IO_LOG")
     rec = json.loads(open(path).read().splitlines()[-1])
     assert rec["corr"] == "inc-7" and rec["usage"]["prompt_tokens"] == 42 and rec["prefill_ms"] == 70.0
     assert rec["prompt_version"] and rec["purpose"]
 
 
 def test_investigation_prompt_stays_within_budget():
-    from TossiAN_core import investigate, prompts
+    from TossiANAF_core import investigate, prompts
     ev = {f"ctx:{i}": {"role": "context", "kind": "fact", "text": "x" * 900, "label": "c"} for i in range(80)}
     ev["root"] = {"role": "chain", "kind": "fact", "text": "the root", "label": "r"}
     saved = investigate.PROMPT_BUDGET_TOKENS
@@ -454,7 +454,7 @@ def test_investigation_prompt_stays_within_budget():
 
 def test_guard_state_survives_a_restart():
     import time as _t
-    from TossiAN_core.state import PersistentDict
+    from TossiANAF_core.state import PersistentDict
     b = PersistentDict("t-backoff")
     b["fact:x"] = _t.time() + 1800
     assert PersistentDict("t-backoff")["fact:x"] == b["fact:x"]          # a new process reads it back
@@ -486,7 +486,7 @@ def test_a_deleted_ue_pool_route_under_an_idle_phone_is_repaired_not_held_as_noi
     """Live 2026-10-22 01:51: the UE-pool route was deleted on five while the phone sat idle. The idle hold kept the
     service 'served', the gate refused the repair ("the service is delivered ... a degraded check") and the dashboard
     hid it as noise; the route came back only by hand 3 min later. A measured break of the path ends the hold."""
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     _reset()
     service_truth._DATA_SEEN.clear()
     now = time.time()

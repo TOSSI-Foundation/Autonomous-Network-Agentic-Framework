@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import senses  # noqa: E402
+from TossiANAF_core import senses  # noqa: E402
 
 # real outputs of the read helpers (tools._kubectl, node_tools.node_exec), several from the live 2026-10-30 outage
 CASES = [
@@ -23,7 +23,7 @@ CASES = [
     ("[node-exec-error] [Errno 2] No such file or directory: 'nsenter'", False, "the host cannot be entered"),
     ('\n[stderr] Error from server (NotFound): configmaps "x" not found', True, "it looked: the object is not there"),
     ('\n[stderr] Error from server (Forbidden): configmaps "tossi-deploy" is forbidden: User '
-     '"system:serviceaccount:tossi-an:infra-agent" cannot get resource "configmaps"', None,
+     '"system:serviceaccount:tossi-anaf:infra-agent" cannot get resource "configmaps"', None,
      "reached, but not allowed for this one object"),
     ("\n[stderr] error: unknown flag: --limit-bytez", None, "some other error: cannot tell"),
     # production edge cases: the payload is DATA — words in it are never read as an error of the read itself
@@ -135,7 +135,7 @@ def test_nothing_read_yet_is_unknown_never_healthy(monkeypatch):
 
 # --- wiring: every read is listened to, and nothing about the read changes -----------------------------------------
 def test_the_client_watcher_passes_results_and_errors_through_untouched(monkeypatch):
-    from TossiAN_core import tools
+    from TossiANAF_core import tools
     _fresh(monkeypatch)
 
     class Api:
@@ -160,7 +160,7 @@ def test_the_client_watcher_passes_results_and_errors_through_untouched(monkeypa
 
 def test_kubectl_and_host_reads_are_noted(monkeypatch):
     import subprocess
-    from TossiAN_core import node_tools, tools
+    from TossiANAF_core import node_tools, tools
     _fresh(monkeypatch)
 
     class R:

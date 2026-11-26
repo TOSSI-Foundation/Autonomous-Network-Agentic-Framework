@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-The LAN between the RAN server and the core server cut (live test 2026-10-21, three <-> five, 5 min): TossiAN must name
+The LAN between the RAN server and the core server cut (live test 2026-10-21, three <-> five, 5 min): TossiANAF must name
 the link, restart nothing for it, and tell the operator at once — a cable is not fixed by a better diagnosis.
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import causality, model, servers  # noqa: E402
+from TossiANAF_core import causality, model, servers  # noqa: E402
 
 
 def _link(loss):
@@ -38,7 +38,7 @@ def test_the_cut_link_explains_the_cus_n2_and_the_user_plane():
 
 
 def test_the_operator_is_told_at_once_without_a_model_session(monkeypatch):
-    from TossiAN_core import remediation
+    from TossiANAF_core import remediation
     asked, researched = [], []
     monkeypatch.setattr(remediation, "_operator_only", lambda d: "check the cable / switch port")
     monkeypatch.setattr(remediation, "_ask_operator", lambda dom, fid, what: asked.append((fid, what)))
@@ -56,7 +56,7 @@ def test_the_operator_is_told_at_once_without_a_model_session(monkeypatch):
 def test_the_card_never_waits_behind_the_action_gate(monkeypatch):
     """Live 2026-10-21: a 2-min cut got its card at +123 s (the gate's 120 s hold on link faults), after the cable was
     back. Telling the operator changes nothing: it goes before the gate."""
-    from TossiAN_core import actgate, remediation
+    from TossiANAF_core import actgate, remediation
     asked, gated = [], []
     monkeypatch.setattr(remediation, "_operator_only", lambda d: "check the cable / switch port")
     monkeypatch.setattr(remediation, "_ask_operator", lambda dom, fid, what: asked.append(fid))
@@ -108,5 +108,5 @@ def test_an_investigation_never_runs_for_hours_it_becomes_the_operators(monkeypa
     assert [r for r in incidents.problems({}) if r["root"] == "bess-drops"][0]["status"] == "diagnosing"
     inc["opened"] -= incidents.STALL_S + 60
     row = [r for r in incidents.problems({}) if r["root"] == "bess-drops"][0]
-    assert row["status"] == "needs-you" and "without a fix TossiAN can make" in row["needs"]
+    assert row["status"] == "needs-you" and "without a fix TossiANAF can make" in row["needs"]
     assert "no rule for these packets' TEID" in row["needs"]

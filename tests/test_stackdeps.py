@@ -23,7 +23,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import stackdeps  # noqa: E402
+from TossiANAF_core import stackdeps  # noqa: E402
 
 PTP_CFG = "[global]\ntwoStepFlag\t\t1\ndomainNumber\t\t24\nuse_syslog\t\t1\n"
 DU_7_2 = {"du.yml": "hal:\n  eal_args: --lcores (0-1)@(0,2,4) -a 0000:af:0a.0 -a 0000:af:0a.1 --iova-mode=pa\n"
@@ -170,7 +170,7 @@ class Host:
             self.hp[int(m.group(2))] = int(m.group(1))
         for m in re.finditer(r"echo (\S+) \| base64 -d > (\S+)", s):
             self.files[shlex.split(m.group(2))[0]] = base64.b64decode(shlex.split(m.group(1))[0]).decode()
-        for m in re.finditer(r"(?:systemctl start --no-block |systemd-run --unit=)(tossi-an-(ptp4l|phc2sys)-(\S+?))(?:\.service)?(?:\s|$)", s):
+        for m in re.finditer(r"(?:systemctl start --no-block |systemd-run --unit=)(tossi-anaf-(ptp4l|phc2sys)-(\S+?))(?:\.service)?(?:\s|$)", s):
             self.started(m.group(2), m.group(3), m.group(1) + ".service" if "systemctl" in m.group(0) else "")
 
     def started(self, daemon, iface, unit):
@@ -193,16 +193,16 @@ CFGF = "/home/three/linuxptp/configs/mod_c1_e810.cfg"
 
 def three(**kw):
     """Server three as it served on 2026-10-21: CU macvlan via the host's gnbaccess, N3 routed to five, LiteON 7.2 DU on
-    two VFs of enp175s0f1 with PTP from the operator's linuxptp build (TossiAN's boot units), 24 x 1G hugepages."""
+    two VFs of enp175s0f1 with PTP from the operator's linuxptp build (TossiANAF's boot units), 24 x 1G hugepages."""
     h = Host(links={"eno1": _link(["192.168.1.113/24"]),
                     "gnbaccess": _link(["172.20.0.1/24"], kind="macvlan", parent="eno1", mode="bridge"),
                     "enp175s0f1": _link([], mtu=1500), "flannel.1": _link(["10.42.0.0/32"], kind="vxlan")},
              croutes={"192.168.152.0/24": [{"gateway": "192.168.1.115", "dev": "eno1"}]},
              phc={"eno1": "ptp2", "enp175s0f1": "ptp5"},
-             procs=[_proc("ptp4l", "enp175s0f1", "tossi-an-ptp4l-enp175s0f1.service"),
-                    _proc("phc2sys", "enp175s0f1", "tossi-an-phc2sys-enp175s0f1.service")],
+             procs=[_proc("ptp4l", "enp175s0f1", "tossi-anaf-ptp4l-enp175s0f1.service"),
+                    _proc("phc2sys", "enp175s0f1", "tossi-anaf-phc2sys-enp175s0f1.service")],
              hp={1048576: 24, 2048: 0}, vfs={"enp175s0f1": [dict(v) for v in VFS]}, files={CFGF: PTP_CFG},
-             units={"tossi-an-ptp4l-enp175s0f1.service", "tossi-an-phc2sys-enp175s0f1.service"})
+             units={"tossi-anaf-ptp4l-enp175s0f1.service", "tossi-anaf-phc2sys-enp175s0f1.service"})
     for k, v in kw.items():
         setattr(h, k, v)
     return h
@@ -264,7 +264,7 @@ def test_the_7_2_du_and_the_cu_depend_on_what_their_own_spec_and_config_name(mon
                                                     "trust": False, "driver": "vfio-pci"}
     t = du[("timing", "ptp4l-enp175s0f1")]               # where PTP runs, with what files, run by whom
     assert t["exe"] == "/home/three/linuxptp/ptp4l" and t["cwd"] == "/home/three/linuxptp" and t["phc"] == "ptp5"
-    assert t["config_path"] == CFGF and t["config"] == PTP_CFG and t["unit"] == "tossi-an-ptp4l-enp175s0f1.service"
+    assert t["config_path"] == CFGF and t["config"] == PTP_CFG and t["unit"] == "tossi-anaf-ptp4l-enp175s0f1.service"
     assert du[("hugepages", "hugepages-1Gi")]["need"] == 4 and du[("hugepages", "hugepages-1Gi")]["pages"] == 24
     cu = _deps(res, "ocudu/ocudu-cu")
     assert set(cu) == {("nic", "eno1"), ("nic", "gnbaccess"), ("route", "192.168.152.0/24"),
@@ -326,7 +326,7 @@ def test_after_a_reboot_exactly_the_recorded_state_comes_back(monkeypatch):
     assert "ip route replace 192.168.152.0/24 via 192.168.1.115 dev eno1" in run
     assert "sysctl -w net.ipv4.ip_forward=1" in run and "echo 24 > /sys/kernel/mm/hugepages/hugepages-1048576kB" in run
     # PTP exactly as the operator ran it: no unit any more, so the recorded binary, directory and arguments
-    assert ("systemd-run --unit=tossi-an-ptp4l-enp175s0f1 --working-directory=/home/three/linuxptp "
+    assert ("systemd-run --unit=tossi-anaf-ptp4l-enp175s0f1 --working-directory=/home/three/linuxptp "
             "/home/three/linuxptp/ptp4l -i enp175s0f1 -m -H -2 -s -f configs/mod_c1_e810.cfg") in run
     order = [k for k, _, _ in acted]
     assert order.index("nic") < order.index("vfs") < order.index("hugepages") < order.index("timing")   # boot order
@@ -420,7 +420,7 @@ def test_a_workload_running_on_another_node_is_not_this_hosts(monkeypatch):
 
 
 def test_boot_persistence_comes_from_the_records(monkeypatch):
-    from TossiAN_core import ptp_persist
+    from TossiANAF_core import ptp_persist
     _fresh(monkeypatch)
     h, cl = three(), three_cluster()
     res = _survey(h, cl)
@@ -432,8 +432,8 @@ def test_boot_persistence_comes_from_the_records(monkeypatch):
         def __call__(self, c):
             self.cmds.append(c)
             if c == "ls /etc/systemd/system/":
-                return "tossi-an-ptp4l-enp175s0f1.service tossi-an-phc2sys-enp175s0f1.service tossi-an-vfs-enp175s0f1.service " \
-                       "tossi-an-ptp4l-enp175s0f0.service rke2-server.service"
+                return "tossi-anaf-ptp4l-enp175s0f1.service tossi-anaf-phc2sys-enp175s0f1.service tossi-anaf-vfs-enp175s0f1.service " \
+                       "tossi-anaf-ptp4l-enp175s0f0.service rke2-server.service"
             if "systemctl is-enabled rke2-server" in c:
                 return "enabled\n|\nactive"
             if "is-enabled" in c:
@@ -443,24 +443,24 @@ def test_boot_persistence_comes_from_the_records(monkeypatch):
     persisted = []
     out = stackdeps.persist("three", res["rows"], f, lambda pf: persisted.append(pf) or f"{pf}: boot unit")
     assert persisted == ["enp175s0f1"]
-    assert "tossi-an-ptp4l-enp175s0f1.service: enabled for boot" in out
-    assert "rke2-server: starts after PTP locks (tossi-an-phc2sys-enp175s0f1.service)" in out
-    assert "tossi-an-ptp4l-enp175s0f0.service: disabled at boot (no recorded dependency names it)" in out
-    unit = next(c for c in f.cmds if "tossi-an-ptp4l-enp175s0f1.service" in c and "printf" in c)
+    assert "tossi-anaf-ptp4l-enp175s0f1.service: enabled for boot" in out
+    assert "rke2-server: starts after PTP locks (tossi-anaf-phc2sys-enp175s0f1.service)" in out
+    assert "tossi-anaf-ptp4l-enp175s0f0.service: disabled at boot (no recorded dependency names it)" in out
+    unit = next(c for c in f.cmds if "tossi-anaf-ptp4l-enp175s0f1.service" in c and "printf" in c)
     assert "ExecStart=/home/three/linuxptp/ptp4l -i enp175s0f1 -m -H -2 -s -f configs/mod_c1_e810.cfg" in unit
-    assert not any("tossi-an-host-deps" in c for c in f.cmds)            # nothing was ever lost: the host keeps its own
+    assert not any("tossi-anaf-host-deps" in c for c in f.cmds)            # nothing was ever lost: the host keeps its own
     _wipe(h)
     stackdeps.restore(_survey(h, cl, serving={"serving": False})["items"], h, apply_vfs(h))
     f.cmds.clear()
     out = stackdeps.persist("three", _survey(h, cl)["rows"], f, lambda pf: f"{pf}: boot unit")
-    script = next(c for c in f.cmds if "tossi-an-host-deps.sh" in c)
+    script = next(c for c in f.cmds if "tossi-anaf-host-deps.sh" in c)
     assert "ip link show dev gnbaccess >/dev/null 2>&1 || ip link add gnbaccess link eno1 type macvlan mode bridge" in script
     assert "ip route replace 192.168.152.0/24 via 192.168.1.115 dev eno1" in script and "nr_hugepages" in script
     assert ptp_persist.unit_text  # the same unit writer as the operator's live daemons
 
 
 def test_the_dependency_code_holds_no_site_value():
-    src = open(os.path.join(os.path.dirname(__file__), "..", "src", "TossiAN_core", "stackdeps.py")).read()
+    src = open(os.path.join(os.path.dirname(__file__), "..", "src", "TossiANAF_core", "stackdeps.py")).read()
     for site in ("enp175", "eno1", "192.168", "172.20", "three", "five", "LiteON", "N310", "ofh", "ru_ofh", "ru_sdr",
                  "7.2", "linuxptp", "mod_c1"):
         assert site not in src, site
@@ -489,9 +489,9 @@ def test_a_break_while_an_idle_phone_still_counts_as_served_never_rewrites_the_r
 
 
 def test_an_interface_that_broke_is_the_cause_of_what_runs_over_it():
-    """Live 2026-10-22: with 'core' down TossiAN repaired the missing UE-pool route first (a route cannot go over a down
+    """Live 2026-10-22: with 'core' down TossiANAF repaired the missing UE-pool route first (a route cannot go over a down
     interface) instead of the interface; the record ties the route's next hop to the interface's subnet."""
-    from TossiAN_core import causality
+    from TossiANAF_core import causality
     nic = {"id": "known-good:nic:core", "status": "fail", "owner": "infra", "dev": "core", "addrs": ["192.168.150.1/24"],
            "evidence": "link down", "cause_measured": True}
     route = {"id": "host-ue-pool-route", "status": "fail", "owner": "infra",

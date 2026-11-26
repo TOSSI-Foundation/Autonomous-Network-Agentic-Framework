@@ -23,11 +23,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 
-from TossiAN_core import actgate, causality, config, remediation  # noqa: E402
-from TossiAN_core.model import ActionResult, Diagnosis, Signals  # noqa: E402
-from TossiAN_core.model import fact as _fact  # noqa: E402
+from TossiANAF_core import actgate, causality, config, remediation  # noqa: E402
+from TossiANAF_core.model import ActionResult, Diagnosis, Signals  # noqa: E402
+from TossiANAF_core.model import fact as _fact  # noqa: E402
 
 IMSI = "001010000000001"
 
@@ -43,8 +43,8 @@ def _smf_reject(at: float) -> str:
 
 
 def test_the_smf_s_pfcp_rejection_is_a_failed_session_and_the_operator_rule_fires_on_it():
-    from TossiAN_core import gnb_state
-    from TossiAN_core.livelog import Source
+    from TossiANAF_core import gnb_state
+    from TossiANAF_core.livelog import Source
     from tossicore_cp_agent import domain as cp
     from tossicore_cp_agent import live
     for k in list(live.SOURCES):
@@ -165,7 +165,7 @@ def test_a_fix_is_neither_credited_nor_blamed_while_another_repair_changed_the_s
         assert remediation.confounded("fact:never-acted-on") == ""
 
         actgate._peer.update(t=now, acts=[adapter])
-        from TossiAN_core import memory
+        from TossiANAF_core import memory
         stored, real = [], (memory.save_learned_runbook, remediation._harm, remediation.fix_context)
         memory.save_learned_runbook = lambda *a, **k: stored.append(a) or True
         remediation._harm = lambda *a, **k: ""
@@ -268,7 +268,7 @@ def test_a_fault_only_the_operator_can_fix_is_held_while_it_looks_the_same():
 def test_an_operator_hold_survives_a_restart_and_ends_when_the_agent_can_do_more():
     """2026-10-22: holds were dict records in a store that keeps only numbers — every restart dropped them; and a hold
     'no typed action removes it' (ptp4l 56 years behind) would outlive the version that added the missing action."""
-    from TossiAN_core.state import PersistentRecords
+    from TossiANAF_core.state import PersistentRecords
     remediation._NEEDS_OP.clear()
     old = type("D", (), {"name": "infra-agent", "extra_primitives": {}})()
     new = type("D", (), {"name": "infra-agent", "extra_primitives": {"restart-host-service": lambda *a: None}})()
@@ -288,7 +288,7 @@ def test_an_operator_hold_survives_a_restart_and_ends_when_the_agent_can_do_more
 def test_a_hold_ends_when_its_fault_cleared_and_came_back():
     """A hold is for ONE occurrence: the same fault failing again later (its onset after the hold) is looked at again —
     the needs-operator hold and the exhausted-sessions hold alike."""
-    from TossiAN_core import perception
+    from TossiANAF_core import perception
     remediation._NEEDS_OP.clear()
     remediation._EXHAUSTED.clear()
     dom = type("D", (), {"name": "infra-agent", "extra_primitives": {}})()
@@ -306,28 +306,28 @@ def test_a_hold_ends_when_its_fault_cleared_and_came_back():
 
 
 def test_a_conclusion_that_asks_for_a_service_restart_names_the_action_that_does_it():
-    """Live 2026-10-22: 'Restarting the `tossi-an-ptp4l-enp175s0f1.service` unit will force ptp4l to re-lock ... no
+    """Live 2026-10-22: 'Restarting the `tossi-anaf-ptp4l-enp175s0f1.service` unit will force ptp4l to re-lock ... no
     typed action can' — with restart-host-service offered. The conclusion names it: the model is sent back to it."""
     prims = {"restart-host-service": None, "restore-known-good": None, "host": None}
-    c = "Restarting the `tossi-an-ptp4l-enp175s0f1.service` unit will force ptp4l to re-lock. No typed action can do it."
+    c = "Restarting the `tossi-anaf-ptp4l-enp175s0f1.service` unit will force ptp4l to re-lock. No typed action can do it."
     assert remediation._named_actions(c, prims) == ["restart-host-service"]
-    assert remediation._named_actions("then restart the tossi-an-phc2sys-enp175s0f1.service unit", prims) == \
+    assert remediation._named_actions("then restart the tossi-anaf-phc2sys-enp175s0f1.service unit", prims) == \
         ["restart-host-service"]
     assert remediation._named_actions("a cable is unplugged; the operator must reconnect it", prims) == []
 
 
 def test_a_conclusion_that_says_a_service_is_inactive_names_the_action_that_starts_it():
-    """Live 2026-10-23: 'its service tossi-an-ptp4l-enp175s0f1.service is enabled but inactive. No typed action in my
+    """Live 2026-10-23: 'its service tossi-anaf-ptp4l-enp175s0f1.service is enabled but inactive. No typed action in my
     scope can start a systemd service' — with restart-host-service offered."""
     prims = {"restart-host-service": None, "restore-known-good": None}
-    c = ("ptp4l is not running — its service tossi-an-ptp4l-enp175s0f1.service is enabled but inactive. No typed action "
+    c = ("ptp4l is not running — its service tossi-anaf-ptp4l-enp175s0f1.service is enabled but inactive. No typed action "
          "in my scope can start a systemd service on the host")
     assert remediation._named_actions(c, prims) == ["restart-host-service"]
-    assert remediation._named_actions("then start tossi-an-phc2sys-enp175s0f1.service", prims) == ["restart-host-service"]
+    assert remediation._named_actions("then start tossi-anaf-phc2sys-enp175s0f1.service", prims) == ["restart-host-service"]
 
 
 def test_a_hold_is_looked_at_again_when_a_tool_is_re_described(monkeypatch):
-    from TossiAN_core import toolbox
+    from TossiANAF_core import toolbox
     remediation._NEEDS_OP.clear()
     dom = type("D", (), {"name": "infra-agent", "extra_primitives": {"restart-host-service": lambda *a: None}})()
     d = Diagnosis(fault_id="fact:ptp-lock:ptp4l-z", root_cause="x", confidence=0.95, evidence=["not running"])

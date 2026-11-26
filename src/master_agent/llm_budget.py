@@ -30,12 +30,12 @@ import time
 # The shared model server has ~4 slots. MAX_TOTAL caps all investigations together and stays below that, so the
 # operator's intents / a repair in flight always find a free slot. Real faults (live/core/new) fill these in
 # priority order and so run in parallel; MAX_GENERAL limits background anomalies to a trickle.
-MAX_TOTAL = int(os.getenv("TOSSIAN_MAX_INVESTIGATIONS", "3"))            # all investigations at once (model headroom)
-MAX_GENERAL = int(os.getenv("TOSSIAN_MAX_GENERAL_INVESTIGATIONS", "1"))  # background / log anomalies: one at a time
+MAX_TOTAL = int(os.getenv("TOSSIANAF_MAX_INVESTIGATIONS", "3"))            # all investigations at once (model headroom)
+MAX_GENERAL = int(os.getenv("TOSSIANAF_MAX_GENERAL_INVESTIGATIONS", "1"))  # background / log anomalies: one at a time
 LIVE, BACKGROUND, IDLE = 4, 0, -1        # LIVE: live gNB/UE; BACKGROUND: error anomalies / post-mortems; IDLE: warn
 LIVE_MAX = 7                             # live severity: more live UE facts broken -> higher, up to this
-TTL_S = int(os.getenv("TOSSIAN_INVESTIGATION_TTL_S", "720"))      # the investigation budget (480 s) + margin
-WAIT_S = int(os.getenv("TOSSIAN_INVESTIGATION_WAIT_S", "240"))    # a waiter re-asks every perception cycle
+TTL_S = int(os.getenv("TOSSIANAF_INVESTIGATION_TTL_S", "720"))      # the investigation budget (480 s) + margin
+WAIT_S = int(os.getenv("TOSSIANAF_INVESTIGATION_WAIT_S", "240"))    # a waiter re-asks every perception cycle
 
 _LOCK = threading.Lock()
 _ACTIVE: dict[str, dict] = {}        # root -> {holder, fault, priority, since}
@@ -196,14 +196,14 @@ def lease(params: dict) -> dict:
 # steps, its answer) may take any free slot; a live fault (a UE / gNB service or a core function down) all but the
 # operator's reserve; background work what is left. Before, each agent held ONE call at a time whatever the server had
 # free: two faults of one agent queued behind each other while slots sat idle.
-MODEL_SLOTS = int(os.getenv("TOSSIAN_MODEL_SLOTS", "4"))                  # concurrent requests one model server serves
-RESERVE_OPERATOR = int(os.getenv("TOSSIAN_MODEL_RESERVE_OPERATOR", "1"))  # kept free for the operator's intents
-RESERVE_LIVE = int(os.getenv("TOSSIAN_MODEL_RESERVE_LIVE", "1"))          # ... and for live / core faults over background
-SLOT_TTL_S = int(os.getenv("TOSSIAN_MODEL_SLOT_TTL_S", "600"))           # a slot whose caller died is freed by then
+MODEL_SLOTS = int(os.getenv("TOSSIANAF_MODEL_SLOTS", "4"))                  # concurrent requests one model server serves
+RESERVE_OPERATOR = int(os.getenv("TOSSIANAF_MODEL_RESERVE_OPERATOR", "1"))  # kept free for the operator's intents
+RESERVE_LIVE = int(os.getenv("TOSSIANAF_MODEL_RESERVE_LIVE", "1"))          # ... and for live / core faults over background
+SLOT_TTL_S = int(os.getenv("TOSSIANAF_MODEL_SLOT_TTL_S", "600"))           # a slot whose caller died is freed by then
 _POOL: dict[str, dict[str, dict]] = {}   # model server -> slot id -> {lane, holder, started, since}
 # the operator is waiting for an answer: background model work starts nothing new until it is out (operator 2026-10-22:
 # "at most 1 min for any answer" — a 20 s question took ~2 min while three background investigations shared the server)
-OPERATOR_HOLD_S = int(os.getenv("TOSSIAN_OPERATOR_HOLD_S", "90"))
+OPERATOR_HOLD_S = int(os.getenv("TOSSIANAF_OPERATOR_HOLD_S", "90"))
 # its own name: `_WAITING` above is the investigation queue (live 2026-10-28: one shared dict — every slot
 # request crashed comparing a waiter's record with a time, the pool fell back, intents never got model time)
 _OPERATOR_WAITING: dict[str, float] = {}  # intent id -> until when it holds the background lane

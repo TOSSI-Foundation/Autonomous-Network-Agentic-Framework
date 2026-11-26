@@ -28,7 +28,7 @@ gnb_id: 411
 
 
 def test_the_first_value_of_a_repeated_setting_counts_and_the_rest_merges():
-    from TossiAN_core import ocudu
+    from TossiANAF_core import ocudu
     cfg = ocudu.load_config(PROCESSED)
     assert cfg["cu_cp"]["amf"]["bind_addr"] == "192.168.1.113"          # what the gNB bound
     assert cfg["cu_cp"]["amf"]["addr"] == "192.168.1.111"               # only in the later block: kept
@@ -39,6 +39,6 @@ def test_the_first_value_of_a_repeated_setting_counts_and_the_rest_merges():
 
 def test_a_config_without_repeats_reads_as_before():
     import yaml
-    from TossiAN_core import ocudu
+    from TossiANAF_core import ocudu
     text = "cu_cp:\n  amf:\n    addr: 10.0.0.1\n    port: 38412\nntn:\n  epoch_timestamp: 2026-11-18T05:17:46\n"
     assert ocudu.load_config(text) == yaml.safe_load(text)

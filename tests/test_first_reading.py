@@ -22,15 +22,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
-os.environ["TOSSIAN_NOISE_GATE"] = "off"   # the investigation machinery under test (the gate: test_fast_path)
-os.environ["TOSSIAN_MASTER_LEASE"] = "off"
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_NOISE_GATE"] = "off"   # the investigation machinery under test (the gate: test_fast_path)
+os.environ["TOSSIANAF_MASTER_LEASE"] = "off"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 os.environ["AGENT_SEMANTIC_MEMORY"] = "off"
 
-import TossiAN_core  # noqa: E402
+import TossiANAF_core  # noqa: E402
 
-sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
-from TossiAN_core import checks, config, investigate, memory, model  # noqa: E402
+sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
+from TossiANAF_core import checks, config, investigate, memory, model  # noqa: E402
 
 AGENT = "tossicore-cp-agent"
 NRF_LINE = ('nrf called 10.42.0.73:29518 9x in 10 min — no pod or service has that address. nrf log: "2026-09-29T01:41:'

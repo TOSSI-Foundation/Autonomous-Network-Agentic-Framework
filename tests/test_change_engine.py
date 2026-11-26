@@ -14,18 +14,18 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ.setdefault("TOSSIAN_TOOLGATEWAY_DEV", "1")
+os.environ.setdefault("TOSSIANAF_TOOLGATEWAY_DEV", "1")
 
-from TossiAN_core.change import conformance, deps, engine, policy, resolve  # noqa: E402
-from TossiAN_core.change.adapters.fake import FakeAdapter, FakeSystem  # noqa: E402
-from TossiAN_core.change.lease import LocalLeases  # noqa: E402
-from TossiAN_core.change.model import (  # noqa: E402
+from TossiANAF_core.change import conformance, deps, engine, policy, resolve  # noqa: E402
+from TossiANAF_core.change.adapters.fake import FakeAdapter, FakeSystem  # noqa: E402
+from TossiANAF_core.change.lease import LocalLeases  # noqa: E402
+from TossiANAF_core.change.model import (  # noqa: E402
     Approval, Change, Dependency, Expectation, Impact, Op, PatchOp, PolicyClass, Precondition, ResourceRef, TxnState,
     ValidationFailed, decode, encode)
-from TossiAN_core.change.registry import Registry, instance_name  # noqa: E402
-from TossiAN_core.change.store import TxnStore  # noqa: E402
+from TossiANAF_core.change.registry import Registry, instance_name  # noqa: E402
+from TossiANAF_core.change.store import TxnStore  # noqa: E402
 
-T = "local/fake"                                    # the TossiAN host (TOSSIAN_LOCAL_SERVER)
+T = "local/fake"                                    # the TossiANAF host (TOSSIANAF_LOCAL_SERVER)
 
 
 def ref(kind, name, target=T):
@@ -194,7 +194,7 @@ def test_unmeasurable_success_criteria_are_refused(h):
 
 
 def test_unknown_adapter_raises_and_unknown_kind_is_refused(h):
-    from TossiAN_core.change.model import NoAdapter
+    from TossiANAF_core.change.model import NoAdapter
     with pytest.raises(NoAdapter):
         h.eng.plan("x", "op", [Change(ResourceRef(T, "nope", "K", "n"), Op.DELETE)])
     p = h.eng.plan("x", "op", [Change(ref("Nope", "n"), Op.DELETE)])
@@ -286,7 +286,7 @@ def test_a_failing_workloads_own_words_are_kept_before_it_is_put_back(h, monkeyp
 def test_a_datapath_check_measured_through_a_restarted_ue_gets_the_grace_not_a_rollback(h, monkeypatch):
     """Live 2026-10-18: stopping the soft UE for the N310 broke hop:nat-out (measured on the newest UE session) and
     the change was rolled back as harm; the rollback's own check then failed fast while the UE re-attached."""
-    from TossiAN_core.change.model import Impact
+    from TossiANAF_core.change.model import Impact
     h.seed("Group", "g1", members=1)
     ad = h.reg.adapter("fake", T)
     real = ad.impact
@@ -479,7 +479,7 @@ def test_harm_that_starts_after_the_last_write_is_still_caught(h):
 
 
 def test_approval_outside_the_plan_window_is_not_valid():
-    from TossiAN_core.change.model import ChangePlan
+    from TossiANAF_core.change.model import ChangePlan
     p = ChangePlan(id="CP-1", intent="x", operator="op", changes=[], fingerprint="f", created_at=100, expires_at=200)
     assert policy.approval_valid(Approval("f", "nitin", 150), p)
     assert not policy.approval_valid(Approval("f", "nitin", 250), p)
@@ -636,7 +636,7 @@ def test_a_crash_mid_change_continues_when_configured(h, when, monkeypatch):
 def test_a_crash_before_the_first_write_cancels_and_frees_the_lease(h):
     h.seed("Group", "g1", members=1)
     p = h.eng.plan("x", "op", [Change(ref("Group", "g1"), Op.UPDATE, patch=[PatchOp("replace", "/members", 2)])])
-    from TossiAN_core.change.model import Txn
+    from TossiANAF_core.change.model import Txn
     txn = Txn(id="TX-CRASHED", plan_id=p.id, state=TxnState.LEASED, created_at=h.t[0])
     h.store.save(txn)
     (done,) = h.make().resume_all()
@@ -678,7 +678,7 @@ def test_master_gets_records_and_journal_entries(h):
 def test_store_prunes_finished_records(h, monkeypatch):
     h.seed("Group", "g1", members=1)
     _, txn = run(h, [Change(ref("Group", "g1"), Op.UPDATE, patch=[PatchOp("replace", "/members", 2)])])
-    import TossiAN_core.change.store as st
+    import TossiANAF_core.change.store as st
     monkeypatch.setattr(st, "KEEP_S", 0)
     import time as _t
     assert h.store.prune(now=_t.time() + 10) == 1

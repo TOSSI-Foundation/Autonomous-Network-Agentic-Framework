@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-The operator's rule for lost sessions (2026-10-17, after TossiAN restarted the pfcp-agent, bessd and routectl and two UEs
+The operator's rule for lost sessions (2026-10-17, after TossiANAF restarted the pfcp-agent, bessd and routectl and two UEs
 stayed without data — the signature's own text said "restart the pfcp-agent", which on TossiCore brings nothing back):
 "sessions the SMF holds and BESS lost are re-established by re-registering those UEs, together; a soft UE that has not
 come back ~2 min after the release gets its radio restarted."
@@ -22,9 +22,9 @@ _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
 
-from TossiAN_core import actgate, remediation  # noqa: E402
-from TossiAN_core.model import ActionResult, Diagnosis, Signals  # noqa: E402
-from TossiAN_core.model import fact as _fact  # noqa: E402
+from TossiANAF_core import actgate, remediation  # noqa: E402
+from TossiANAF_core.model import ActionResult, Diagnosis, Signals  # noqa: E402
+from TossiANAF_core.model import fact as _fact  # noqa: E402
 
 
 def fact(fid, ok, owner, ev, **kw):

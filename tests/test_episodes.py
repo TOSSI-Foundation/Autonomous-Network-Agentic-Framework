@@ -16,8 +16,8 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 os.environ.setdefault("AGENT_MEMORY_PATH", os.path.join(tempfile.mkdtemp(), "skillhub.db"))
 
-from TossiAN_core import actgate, episodes  # noqa: E402
-from TossiAN_core.model import ActionResult  # noqa: E402
+from TossiANAF_core import actgate, episodes  # noqa: E402
+from TossiANAF_core.model import ActionResult  # noqa: E402
 
 PFCP = ["n4-accept", "n4-association-stable", "routectl-connected", "bess-access-routes", "bess-core-routes",
         "restart:bessd", "restart:pfcp-agent", "bess-session:192.168.64.4", "bess-uplink:192.168.64.4"]
@@ -70,7 +70,7 @@ def test_the_same_outage_again_is_recognised_while_another_is_not(monkeypatch):
 def test_a_replay_runs_the_whole_recovery_at_once_and_holds_the_per_fault_repairs(monkeypatch):
     _fresh(monkeypatch)
     rec = _learn(monkeypatch, 1000.0)
-    from TossiAN_core import remediation, toolgateway
+    from TossiANAF_core import remediation, toolgateway
     ran = []
     monkeypatch.setitem(remediation.PRIMITIVES, "restart-upf-container",
                         lambda a, authz, dry: ran.append(a["container"]) or ActionResult(True, f"{a['container']} ok"))
@@ -103,7 +103,7 @@ def test_a_replay_is_credited_when_the_service_comes_back_and_debited_when_it_do
 
 
 def test_a_verified_fix_gives_its_budget_back(monkeypatch):
-    from TossiAN_core import toolgateway_service as g
+    from TossiANAF_core import toolgateway_service as g
     g._changes["infra-agent-192-168-1-115"].clear()
     for _ in range(6):
         g._changes["infra-agent-192-168-1-115"].append(time.time())
@@ -128,7 +128,7 @@ def test_a_problem_about_a_sim_that_is_not_on_the_network_does_not_affect_the_se
 def test_a_stale_path_reading_never_decides_served():
     """Live 2026-10-22 06:20: upf-route-to-gnb, read while routectl restarted (routes empty), was not refreshed for 150 s
     and kept 'not served' after the phone's data was back."""
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     service_truth._DATA_SEEN.clear()
     now = time.time()
     ue = [{"id": "ue:001010100007489", "status": "ok"}, {"id": "pdu:001010100007489", "status": "ok"},
@@ -144,7 +144,7 @@ def test_a_stale_path_reading_never_decides_served():
 def test_the_damage_of_a_past_event_is_repaired_not_the_event():
     """Live 2026-10-22: 'restart:bessd' (a crash that already happened) stayed the verdict for 5 min while the routectl
     it disconnected — failing, not flagged as measured — was never acted on."""
-    from TossiAN_core import diagnosis
+    from TossiANAF_core import diagnosis
     facts = [{"id": "restart:bessd", "status": "fail", "event": True, "evidence": "bessd restarted 4x"},
              {"id": "routectl-connected", "status": "fail", "evidence": "routectl lost bessd"},
              {"id": "bess-core-routes", "status": "fail", "evidence": "coreRoutes EMPTY"}]
@@ -155,7 +155,7 @@ def test_the_damage_of_a_past_event_is_repaired_not_the_event():
 
 
 def test_a_stale_session_of_a_sim_that_left_is_last_in_line():
-    from TossiAN_core import diagnosis
+    from TossiANAF_core import diagnosis
     facts = [{"id": "ue:001010100007489", "status": "ok"}]
     other = {"id": "bess-session:192.168.64.7", "evidence": "the SMF holds a session for UE imsi-001010100007488"}
     mine = {"id": "bess-session:192.168.64.4", "evidence": "the SMF holds a session for UE imsi-001010100007489"}

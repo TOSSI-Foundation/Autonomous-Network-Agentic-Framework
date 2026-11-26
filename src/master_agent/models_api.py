@@ -6,7 +6,7 @@ models_api.py — the AI models TOSSI Agents use, set from the NMS (its AI model
   GET  /api/v1/agents/models                 what the agents use now (addresses and model names; never a key)
   POST /api/v1/agents/models {op: test, ...} each model server asked from here, over the agents' own network (where the
                                              model servers are, e.g. over Tailscale): does it answer, which models it has
-  POST /api/v1/agents/models {op: save, ...} kept in the Secret tossi-an-models (every agent reads it after its own
+  POST /api/v1/agents/models {op: save, ...} kept in the Secret tossi-anaf-models (every agent reads it after its own
                                              config; the install never writes it, so a reinstall keeps it), then every
                                              agent is restarted to use it
 
@@ -25,17 +25,17 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from TossiAN_core import config
+from TossiANAF_core import config
 
-SECRET = "tossi-an-models"
-# where each model's settings go: the variables the agents read (TossiAN_core/config.py)
+SECRET = "tossi-anaf-models"
+# where each model's settings go: the variables the agents read (TossiANAF_core/config.py)
 VARS = {"main": ("A2AT_LLM_BASE_URL", "A2AT_LLM_MODEL", "A2AT_LLM_API_KEY"),
         "rca": ("DIAG_LLM_BASE_URL", "DIAG_LLM_MODEL", "DIAG_LLM_API_KEY")}
 LOCAL_KEY = "not-needed"          # the agents use a model only with a key set; a local server takes any
 # the Orchestration Center plans an operator's change with the main model, through its own variables (live 2026-10-28:
 # "PSOP generation failed: LLM capability 'chat' is not configured" — the AI model page never reached it)
 PLANNER = ("LLM_CHAT_URL", "LLM_CHAT_MODEL", "LLM_CHAT_API_KEY")
-PLANNER_DEPLOY = os.getenv("TOSSIAN_PLANNER_DEPLOY", "orchestration-center")
+PLANNER_DEPLOY = os.getenv("TOSSIANAF_PLANNER_DEPLOY", "orchestration-center")
 
 
 def _planner_keys(url: str, model: str, key: str) -> dict:
@@ -152,7 +152,7 @@ def save(body: dict, who: str) -> dict:
         data.update({v: "" for v in VARS["rca"]})
     data.update(_planner_keys(data[VARS["main"][0]], data[VARS["main"][1]], data[VARS["main"][2]]))
     secret = {"apiVersion": "v1", "kind": "Secret", "type": "Opaque",
-              "metadata": {"name": SECRET, "labels": {"app.kubernetes.io/part-of": "tossi-an"},
+              "metadata": {"name": SECRET, "labels": {"app.kubernetes.io/part-of": "tossi-anaf"},
                            "annotations": {"tossi.org/set-by": who, "tossi.org/set-at": str(int(time.time()))}},
               "stringData": data}
     rc, out = _kubectl(["apply", "-f", "-"], stdin=json.dumps(secret))
@@ -167,7 +167,7 @@ def _restart_agents() -> None:
     time.sleep(1.5)
     rc, out = _kubectl(["get", "deploy", "-o", "jsonpath={range .items[*]}{.metadata.name}{\"\\n\"}{end}"])
     names = [n for n in out.splitlines() if n.strip()] if rc == 0 else []
-    for n in sorted(names, key=lambda n: n == os.getenv("TOSSIAN_MASTER_DEPLOY", "master-agent")):
+    for n in sorted(names, key=lambda n: n == os.getenv("TOSSIANAF_MASTER_DEPLOY", "master-agent")):
         if n == "registry-center":
             continue                        # the registry reads no model (the Orchestration Center plans with it)
         _kubectl(["rollout", "restart", f"deploy/{n}"])

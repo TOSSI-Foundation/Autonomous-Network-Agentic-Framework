@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The SMO ops agent seen by the master as an agent of the SMO domain (live 2026-11-20: it was invisible)."""
 from master_agent import smo_bridge
-from TossiAN_core import architecture as arch
+from TossiANAF_core import architecture as arch
 
 
 def _view(phase="healthy", incidents=(), error=""):

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""What an older TossiAN build tried is not evidence about this one. Live 2026-10-29: fix-upf-gateway-neighbor shipped
+"""What an older TossiANAF build tried is not evidence about this one. Live 2026-10-29: fix-upf-gateway-neighbor shipped
 with a bug and failed ("the gateways are not on this server"); the corrected build was installed, but the resumed
 session remembered the failure, concluded the gateways were external switches and asked the operator — the UPF stayed
 without routes."""
@@ -10,7 +10,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import config, remediation  # noqa: E402
+from TossiANAF_core import config, remediation  # noqa: E402
 
 OLD = {"action": {"tool": "fix-upf-gateway-neighbor", "args": {}}, "ok": False,
        "detail": "next hop(s) ['192.168.250.1'] are not on this server", "build": "1.0-20261029-1040"}

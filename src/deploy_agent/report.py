@@ -37,9 +37,9 @@ def summary(bp: dict, fp: str, where: str) -> dict:
 
 def deployed(server: str, stack: str, on: bool, this_host: bool = False) -> str:
     """Tell the master a stack was deployed on (or removed from) a server: it then watches it there and the fleet
-    binds that stack's agents (or stops them). this_host: the TossiAN host itself (the master knows it by its own id,
+    binds that stack's agents (or stops them). this_host: the TossiANAF host itself (the master knows it by its own id,
     not by the deploy agent's "host"). -> "" when the master took it, else why not (the deploy goes on: it is said)."""
-    base = os.getenv("TOSSIAN_MASTER_URL", "http://127.0.0.1:30890").rstrip("/")
+    base = os.getenv("TOSSIANAF_MASTER_URL", "http://127.0.0.1:30890").rstrip("/")
     token = os.getenv("AGENT_TOKEN", "")
     body = {"server": "" if this_host else server, "stack": stack, "deployed": on, "self": this_host}
     try:

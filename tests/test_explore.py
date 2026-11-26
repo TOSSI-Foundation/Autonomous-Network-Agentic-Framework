@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-TossiAN investigates an intent itself before it reads it (operator 2026-10-18: "i dont have to tell you anything ... you
+TossiANAF investigates an intent itself before it reads it (operator 2026-10-18: "i dont have to tell you anything ... you
 can fully investigate things yourself"): a read-only ReAct loop over typed tools, every output kept as evidence; the
 reading may take a value from the evidence it cites; the operator gets only real choices (which of the files found).
 Run:  python3 -m pytest tests/test_explore.py
@@ -15,13 +15,13 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-_TMP = tempfile.mkdtemp(prefix="tossi-an-explore-")
-os.environ.update({"TOSSIAN_TOOLGATEWAY_DEV": "1", "AGENT_MEMORY_PATH": os.path.join(_TMP, "skillhub.db")})
+_TMP = tempfile.mkdtemp(prefix="tossi-anaf-explore-")
+os.environ.update({"TOSSIANAF_TOOLGATEWAY_DEV": "1", "AGENT_MEMORY_PATH": os.path.join(_TMP, "skillhub.db")})
 
 from master_agent import profiles  # noqa: E402
 from master_agent import status_api as sa  # noqa: E402
 from master_agent import understand as u  # noqa: E402
-from TossiAN_core.change import explore  # noqa: E402
+from TossiANAF_core.change import explore  # noqa: E402
 
 N310 = """ru_sdr:
   device_driver: uhd
@@ -185,7 +185,7 @@ def test_when_the_steps_run_out_it_is_asked_to_conclude():
 
 def test_a_guessed_object_name_gets_the_real_names_back():
     """Live 2026-10-21: the look-up asked for 'tossicore-smf' / 'tossicore-upf' for 24 steps; the objects are 'smf' / 'upf'."""
-    from TossiAN_core.change import explore
+    from TossiANAF_core.change import explore
     calls = []
 
     def kubectl(args):

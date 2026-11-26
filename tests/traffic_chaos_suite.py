@@ -31,7 +31,7 @@ This core (defaults): PLMN 001/01, SST1/SD010203, AMF NGAP 192.168.1.113:38412, 
 
 Run on a host with kubectl + a reachable traffic generator:
     TRAFFIC_UP_CMD='...' TRAFFIC_DOWN_CMD='...' python3 tests/traffic_chaos_suite.py
-Env: NS_TOSSIAN, NS_CORE, MTTD_BUDGET_S, CHAOS_DESTRUCTIVE, SM_INTERVAL_S. Exit 0 iff all pass.
+Env: NS_TOSSIANAF, NS_CORE, MTTD_BUDGET_S, CHAOS_DESTRUCTIVE, SM_INTERVAL_S. Exit 0 iff all pass.
 """
 from __future__ import annotations
 
@@ -161,7 +161,7 @@ def run_scenario(sc: dict, sm: H.Scorecard) -> None:
 
 def main() -> int:
     sm = H.Scorecard()
-    print("TossiAN — COMPLETE-CORE autonomy test WITH REAL TRAFFIC (live TossiCore)")
+    print("TossiANAF — COMPLETE-CORE autonomy test WITH REAL TRAFFIC (live TossiCore)")
     print(f"  traffic_up={'set' if TRAFFIC_UP_CMD else 'MISSING'}  check={TRAFFIC_CHECK}  "
           f"destructive={'ON' if DESTRUCTIVE else 'off'}  MTTD={MTTD_BUDGET_S}s")
 

@@ -23,11 +23,11 @@ import threading
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ.setdefault("TOSSIAN_TOOLGATEWAY_DEV", "1")
+os.environ.setdefault("TOSSIANAF_TOOLGATEWAY_DEV", "1")
 
 from master_agent import status_api as sa  # noqa: E402
 from master_agent import understand as u  # noqa: E402
-from TossiAN_core.change import explore  # noqa: E402
+from TossiANAF_core.change import explore  # noqa: E402
 
 FACTS = {"du-split:ocudu-du": {"id": "du-split:ocudu-du", "evidence": "split 8 over ZeroMQ (simulated RF)",
                                "du": "ocudu-du"},
@@ -99,7 +99,7 @@ def test_which_file_is_one_click_among_the_files_found():
     assert q["files"] and q["options"] == ["/home/three/ocudu/configs/gnb_n310_sdcore.yml",
                                            "/home/three/ocudu/configs/gnb_rf_n310_fdd_n3_20mhz.yml",
                                            "/home/three/ran-charms/three-n310-split8.yaml"]
-    # a change worked out from two files TossiAN read gets the same choice
+    # a change worked out from two files TossiANAF read gets the same choice
     read2 = [{"tool": "read_file", "args": {"path": "/a/x.yml"}, "out": "x"},
              {"tool": "read_file", "args": {"path": "/a/y.yml"}, "out": "y"}]
     reading = {"changes": [{"target": "ocudu-du", "evidence": ["E1", "E2"]}], "unknowns": []}
@@ -127,7 +127,7 @@ def test_which_objects_the_change_engine_can_change_is_said_before_choosing():
                              "options": ["ocudu-du", "ocudu-du-2", "all of them"]}]}
     u.held_note(reading, {"ocudu-du": "HelmRelease-ocudu-split/ocudu", "ocudu-du-2": None})
     q = reading["unknowns"][0]["question"]
-    assert "TossiAN can change ocudu-du itself" in q and "no adapter holds ocudu-du-2" in q
+    assert "TossiANAF can change ocudu-du itself" in q and "no adapter holds ocudu-du-2" in q
 
 
 def test_the_investigation_is_shown_live_and_planning_is_never_ready(monkeypatch):
@@ -188,8 +188,8 @@ def test_a_reply_cut_off_before_its_last_brace_still_counts():
 def test_the_masters_plan_request_gets_the_plan_even_when_it_asks_something(monkeypatch):
     """Live 2026-10-18: a plan waiting for "accept the disruption?" went back as Negotiation-T, reached the master as
     "Step execution failed" with no outputs, and the change was handed to the Orchestration Center."""
-    from TossiAN_core import skills
-    from TossiAN_core.change import service
+    from TossiANAF_core import skills
+    from TossiANAF_core.change import service
     monkeypatch.setattr(service, "is_executor", lambda n: True)
     monkeypatch.setattr(service, "start", lambda n: None)
     monkeypatch.setattr(service, "plan_change", lambda p: {"plan_id": "CP-1", "state": "clarify", "handled": True,
@@ -235,8 +235,8 @@ def test_the_one_file_the_confirmed_reading_cites_is_the_profile(monkeypatch, tm
 
 
 def test_the_masters_own_plan_request_gets_a_refused_plan_with_its_reason(monkeypatch):
-    from TossiAN_core import skills
-    from TossiAN_core.change import service
+    from TossiANAF_core import skills
+    from TossiANAF_core.change import service
     monkeypatch.setattr(service, "is_executor", lambda n: True)
     monkeypatch.setattr(service, "start", lambda n: None)
     monkeypatch.setattr(service, "plan_change", lambda p: {"plan_id": "CP-2", "state": "refused", "handled": True,
@@ -286,8 +286,8 @@ def test_a_repair_waits_while_a_change_holds_the_workload(monkeypatch):
 
 def test_a_result_that_keeps_failing_ends_the_wait_after_a_minute_not_five():
     """Operator 2026-10-18: "do you really think any client will wait that much"."""
-    from TossiAN_core.change import verify
-    from TossiAN_core.change.model import Expectation
+    from TossiANAF_core.change import verify
+    from TossiANAF_core.change.model import Expectation
     t = [0.0]
     v = verify.Verifier(lambda: {"nf-ready:du": {"id": "nf-ready:du", "status": "fail"}}, None, clock=lambda: t[0],
                         sleep=lambda s: t.__setitem__(0, t[0] + s))
@@ -296,7 +296,7 @@ def test_a_result_that_keeps_failing_ends_the_wait_after_a_minute_not_five():
 
 
 def test_a_preset_request_is_read_without_the_slow_investigation(monkeypatch):
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     calls = []
     monkeypatch.setattr(psop_driver, "call", lambda exe, skill, params, timeout_s=60: calls.append(skill) or (
         {"presets": [{"chart": "ocudu-split", "name": "n310-sdr", "description": "split 8 over the N310"}]}

@@ -14,11 +14,11 @@ import sys
 import types
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ.setdefault("TOSSIAN_TOOLGATEWAY_DEV", "1")
+os.environ.setdefault("TOSSIANAF_TOOLGATEWAY_DEV", "1")
 
-from TossiAN_core import selfrepair, skills  # noqa: E402
-from TossiAN_core.change import reference  # noqa: E402
-from TossiAN_core.model import SkillResult  # noqa: E402
+from TossiANAF_core import selfrepair, skills  # noqa: E402
+from TossiANAF_core.change import reference  # noqa: E402
+from TossiANAF_core.model import SkillResult  # noqa: E402
 
 FILE = "/home/three/ran-charms/three-n310-split8.yaml"
 STEP = {"path": "", "instruction": f"Read reference configuration from {FILE}"}
@@ -69,7 +69,7 @@ def test_a_failure_that_is_not_about_arguments_is_left_as_it_is():
 
 
 def test_read_reference_takes_the_path_its_instruction_names_and_reads_a_named_file(monkeypatch):
-    from TossiAN_core.change import service
+    from TossiANAF_core.change import service
     monkeypatch.setattr(service, "is_executor", lambda name: True)
     cmds = []
 
@@ -90,7 +90,7 @@ def test_read_reference_takes_the_path_its_instruction_names_and_reads_a_named_f
 
 
 def test_the_kubelets_cpu_settings_are_read_on_the_host_when_the_api_will_not_say():
-    from TossiAN_core import hostspec
+    from TossiANAF_core import hostspec
     files = {"/etc/kubelet.yaml": "cpuManagerPolicy: static\nreservedSystemCPUs: 0-1\n"}
 
     def run(cmd):
@@ -106,8 +106,8 @@ def test_the_kubelets_cpu_settings_are_read_on_the_host_when_the_api_will_not_sa
 
 
 def test_a_planned_pod_is_measured_on_the_host_and_tuning_is_advisory(monkeypatch):
-    from TossiAN_core import hostspec, ocudu, tools
-    from TossiAN_core.change.adapters import helm
+    from TossiANAF_core import hostspec, ocudu, tools
+    from TossiANAF_core.change.adapters import helm
     monkeypatch.setattr(tools, "pods_in", lambda ns: ([], ""))
     monkeypatch.setattr(hostspec, "target_node", lambda pj, env: "node1")
     monkeypatch.setattr(hostspec, "node_view", lambda node: {"node": node, "kubelet": None})

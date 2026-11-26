@@ -19,7 +19,7 @@ import threading
 import time
 import urllib.request
 
-HANDOFF_S = int(os.getenv("TOSSIAN_RAN_HANDOFF_S", "1800"))      # one hand-off per problem in this window
+HANDOFF_S = int(os.getenv("TOSSIANAF_RAN_HANDOFF_S", "1800"))      # one hand-off per problem in this window
 # not a layer problem: what TOSSI's CU and DU agents own (checked first)
 _OURS = re.compile(r"\bn2\b|ngap|\bf1\b|sctp|\bpod\b|crash|restart|image|\bptp|phc2sys|\bvf\b|sriov|config file|"
                    r"\bnode\b|kubelet|dpdk|hugepage|not running|not ready|process", re.I)
@@ -70,7 +70,7 @@ def ask_intent(intent: str) -> str:
     not theirs or they cannot act. The intent's answer carries their supervisor's reply (supervisor_reply)."""
     if not _can_act() or not layer_of(intent):
         return ""
-    return _ask(f"From the operator, through the TossiAN master: {intent[:500]}")
+    return _ask(f"From the operator, through the TossiANAF master: {intent[:500]}")
 
 
 def supervisor_reply(qid: str) -> str:
@@ -104,9 +104,9 @@ def claim(holder: str, root: str, merged: dict, now: float | None = None) -> tup
     with _LOCK:
         first = now - _SENT.get(root, 0.0) > HANDOFF_S
         if first:
-            goal = (f"From the TossiAN master: TOSSI's {holder} sees '{root}': {str(f.get('evidence') or '')[:400]}. "
+            goal = (f"From the TossiANAF master: TOSSI's {holder} sees '{root}': {str(f.get('evidence') or '')[:400]}. "
                     f"It is a {layer.upper()} problem, yours to solve: find its cause in your layers and fix it within "
-                    f"your authority, then say what you did. TossiAN's agents leave it to you.")
+                    f"your authority, then say what you did. TossiANAF's agents leave it to you.")
             if not _ask(goal):
                 return "", False                         # their service did not take it: TOSSI's agent goes on
             _SENT[root] = now

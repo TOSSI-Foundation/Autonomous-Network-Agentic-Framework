@@ -21,7 +21,7 @@ _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
 
-from TossiAN_core import config  # noqa: E402
+from TossiANAF_core import config  # noqa: E402
 from master_agent import incidents, llm_budget  # noqa: E402
 
 P, S = "http://qwen:8084/v1", "http://rca:8082/v1"

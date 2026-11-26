@@ -21,10 +21,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 
-from TossiAN_core import logpatterns, nflog, playbooks  # noqa: E402
-from TossiAN_core.livelog import _ERR, Source  # noqa: E402
+from TossiANAF_core import logpatterns, nflog, playbooks  # noqa: E402
+from TossiANAF_core.livelog import _ERR, Source  # noqa: E402
 
 TOSSI_INFO = "2026-11-03 10:05:38.362  AMF    NGAP      INFO   handle NG Setup request  ran_addr=192.168.1.111:61517"
 ZAP_INFO = ('2026-11-03T10:05:38.362Z\tINFO\tngap/handler.go:589\thandle NG Setup request\t'
@@ -143,7 +143,7 @@ def test_the_upf_agent_reads_a_pfcp_reject_reason_without_the_fields():
 def test_coloured_lines_read_like_plain_ones():
     """Live 2026-11-04: SD-Core's charts give the AMF, NRF, SMF, UDM, NWDAF ... pods a terminal (tty: true), so their
     TossiCore lines came coloured and the request pattern did not match: every log read is plain text now."""
-    from TossiAN_core import tools
+    from TossiANAF_core import tools
     grey, orange, green, reset = "\x1b[90m", "\x1b[38;5;208m", "\x1b[32m", "\x1b[0m"
     coloured = (f"{grey}2026-11-04 03:07:35.957{reset}  {orange}NRF  {reset}  SBI       {green}INFO {reset}  "
                 f"PATCH /nnrf-nfm/v1/nf-instances/5d8d8edb-a2e1-4141-8366-50db1bf4ad6b  {grey}status={reset}200 "
@@ -184,7 +184,7 @@ def test_ng_setup_reads_the_same_in_sd_core_and_tossicore_words():
 
 
 def test_the_gnb_state_reads_tossicore_ng_setup_lines():
-    from TossiAN_core import gnb_state as g
+    from TossiANAF_core import gnb_state as g
     g._connected.clear(); g._failures.clear(); g._seen_set.clear(); g._seen_lines.clear()
     g.observe("2026-11-04 03:05:54.440  AMF    NGAP      INFO   NG Setup accepted  ran_addr=192.168.1.111:48637 "
               "gnb_id=001:01:000066c000 gnb_name=ocudu-cu plmn=001-01 tac=000001 slices=1 amf_name=AMF relative_capacity=255")
@@ -229,7 +229,7 @@ def test_the_ue_timeline_reads_the_same_in_both_wordings():
 
 
 def test_the_gnb_state_sees_tossicore_radio_lines_as_alive_and_ng_reset_as_down():
-    from TossiAN_core import gnb_state as g
+    from TossiANAF_core import gnb_state as g
     for line in ("2026-11-04 04:10:00.000  AMF    NGAP      INFO   UE arrived at the gNB (Initial UE Message)  ran_addr=1.2.3.4:5 gnb_name=cu",
                  "2026-11-04 04:10:00.100  AMF    NGAP      INFO   Initial context setup request sent  ran_addr=1.2.3.4:5 amf_ue_ngap_id=7",
                  "2026-11-04 04:10:00.200  AMF    NGAP      INFO   UE context set up at the gNB (Initial Context Setup)  ran_addr=1.2.3.4:5 gnb_name=cu",
@@ -361,7 +361,7 @@ def test_stale_guti_and_cache_miss_read_in_both_wordings():
     assert stale(old) == stale(new) == [(7000.0, "db-guti", "5g-guti-20893cafe0000000001")]
     old_blob = "2026-11-04T06:00:00.000Z\tWARN\tnrfcache/nrfcache.go:176\tcache miss for nftype AMF\t{}"
     new_blob = "2026-11-04 06:00:00.000  SMF    NRFCACHE  WARN   Cache miss for nftype  target_nf_type=AMF"
-    from TossiAN_core.model import Signals
+    from TossiANAF_core.model import Signals
     for blob in (old_blob, new_blob):
         m = domain._f5(Signals(logs={"amf": blob}))
         assert "log: nrfcache cache-miss (benign warmup hint)" in m.evidence, (blob, m)

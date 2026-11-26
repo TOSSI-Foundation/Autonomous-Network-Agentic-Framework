@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-status_api.py — a small read/write HTTP surface the TossiAN portal renders as the "Agents" section.
+status_api.py — a small read/write HTTP surface the TossiANAF portal renders as the "Agents" section.
 
 The closed loop already narrates itself in colour-tagged pod logs (kept — great for `kubectl logs`).
 This adds a structured view for the portal:
@@ -30,8 +30,8 @@ import urllib.request
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from TossiAN_core import gnb_state
-from TossiAN_core.names import CP_AGENT, NS, UPF_AGENT
+from TossiANAF_core import gnb_state
+from TossiANAF_core.names import CP_AGENT, NS, UPF_AGENT
 
 PORT = int(os.getenv("MASTER_STATUS_PORT") or os.getenv("ASSURANCE_STATUS_PORT", "8090"))
 ORCH_URL = os.getenv("ORCH_URL", f"http://orchestration-center.{NS}:5001")
@@ -133,8 +133,8 @@ def record_activity(kind: str, agent: str, detail: str, extra: dict | None = Non
 # approvals (operator 2026-09-28): every request has an id and EXPIRES (the stack moves on: approving a stale
 # proposal would act on an old picture); a rejection holds the same proposal back for a while; every decision
 # is logged with WHO decided (the named operator token, see config.operator_identity) and what they typed.
-APPROVAL_TTL_S = int(os.getenv("TOSSIAN_APPROVAL_TTL_S", "900"))
-REJECT_HOLD_S = int(os.getenv("TOSSIAN_REJECT_HOLD_S", "3600"))
+APPROVAL_TTL_S = int(os.getenv("TOSSIANAF_APPROVAL_TTL_S", "900"))
+REJECT_HOLD_S = int(os.getenv("TOSSIANAF_REJECT_HOLD_S", "3600"))
 _held: dict[tuple, float] = {}                      # (agent, action, request) -> rejected until
 _decisions: deque[dict] = deque(maxlen=100)
 
@@ -144,7 +144,7 @@ def _akey(e: dict) -> tuple:
 
 
 def _decisions_path() -> str:
-    from TossiAN_core import config as _cfg
+    from TossiANAF_core import config as _cfg
     return os.path.join(os.path.dirname(_cfg.MEMORY_PATH) or ".", "approval-decisions.jsonl")
 
 
@@ -321,7 +321,7 @@ _INTENT_KEEP = 50
 def _orch(method: str, path: str, body: dict | None = None, timeout: int = 60) -> tuple[int, dict]:
     """One call to the Orchestration Center with the operator token (executing a plan makes agents act, so the
     Orchestration Center requires it). -> (HTTP status, JSON body)."""
-    from TossiAN_core import config
+    from TossiANAF_core import config
     hdr = {"Content-Type": "application/json"}
     if config.OPERATOR_TOKEN:
         hdr["Authorization"] = f"Bearer {config.OPERATOR_TOKEN}"
@@ -349,7 +349,7 @@ def _create_intent(body: dict) -> dict:
     owning agents' facts, a checked restatement, nothing invented. A question then runs at once; a change waits for
     the operator to confirm the reading (body {reading_id, answers}) and only then is planned — from the confirmed
     restatement, never from the raw sentence. Follow a reading at GET /api/v1/agents/intent-reading/<id> and a run at
-    GET /api/v1/agents/intent/<execution_id>. TOSSIAN_INTENT_UNDERSTAND=off restores the direct path."""
+    GET /api/v1/agents/intent/<execution_id>. TOSSIANAF_INTENT_UNDERSTAND=off restores the direct path."""
     from master_agent import understand
     who = body.get("_by") or "operator"
     if body.get("reading_id"):
@@ -432,7 +432,7 @@ def _after_confirm(rec: dict, who: str) -> dict:
     return {"ok": True, "status": "planning", "reading_id": rid}   # a question is run, a change planned, from there
 
 
-RUN_WAIT_S = int(os.getenv("TOSSIAN_INTENT_RUN_WAIT_S", "900"))
+RUN_WAIT_S = int(os.getenv("TOSSIANAF_INTENT_RUN_WAIT_S", "900"))
 _PHASE = {"received": "starting", "leased": "starting", "applying": "applying the change",
           "verifying": "checking it took effect", "committed": "done", "rolling-back": "putting it back",
           "rolled-back": "put back: it did not work", "refused": "refused", "failed": "failed", "cancelled": "cancelled",
@@ -444,7 +444,7 @@ def _run_confirmed(rid: str, out: dict, who: str) -> None:
     so one time is more than enough"): the plan's restart question is answered with that yes, the plan runs at once,
     and the intent follows it to the end. Only a real choice left in the plan stops here — shown on the intent."""
     from master_agent import change_records, understand
-    from TossiAN_core import config as _cfg
+    from TossiANAF_core import config as _cfg
     pid = str(out.get("plan_id") or "")
     if not pid:
         return
@@ -498,7 +498,7 @@ def _run_confirmed(rid: str, out: dict, who: str) -> None:
 
 def _plan_on_executor(rec: dict, text: str, who: str) -> dict | None:
     from master_agent import profiles, understand
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     params = {"intent": text, "reading": {**(rec.get("reading") or {}), "intent": rec["intent"]},
               "answers": rec.get("answers") or {}, "by": who, "negotiate": False,
               "profiles": [p for p in (profiles.get(x["name"]) for x in profiles.listing()) if p]}
@@ -661,7 +661,7 @@ def _intent_answer(run: dict, steps: list[dict], status: str, error) -> str | No
                      "anything that failed or still needs them. A step marked 'change NOT done' means the change did "
                      "not happen. NEW failures a step reports after a change are NOT yours to dismiss: say they began "
                      "after the change and may be caused by it."))
-        from TossiAN_core import config
+        from TossiANAF_core import config
         answer = ""
         try:
             with config.operator_lane():
@@ -744,7 +744,7 @@ def _intent_list() -> list[dict]:
 
 # agents that serve skills over A2A-T (operator-approved execute / heal) — this site's leaf agents
 _LEAF = {a.strip() for a in os.getenv(
-    "TOSSIAN_LEAF_AGENTS", f"{CP_AGENT},{UPF_AGENT},cu-agent,du-agent").split(",") if a.strip()}
+    "TOSSIANAF_LEAF_AGENTS", f"{CP_AGENT},{UPF_AGENT},cu-agent,du-agent").split(",") if a.strip()}
 
 
 def _leaf() -> set[str]:
@@ -757,7 +757,7 @@ def _execute_change(body: dict) -> dict:
     """Operator-APPROVED actuation: run the 'execute' skill on the target agent over A2A-T — the
     reasoning LLM plans the change from the vetted primitives and runs it (guarded, verified)."""
     import asyncio
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
 
     agent = body.get("agent")
     action = body.get("action")                      # EXACT approved action (portal Approve button)
@@ -821,7 +821,7 @@ def _remediate(body: dict) -> dict:
     """Operator-APPROVED remediation: run the guarded heal PSOP (diagnose->remediate->verify) over
     A2A-T. This is the UI 'approve & execute' path for a network-changing action."""
     import asyncio
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
 
     agent = body.get("agent")
     fault_id = body.get("fault_id")
@@ -864,7 +864,7 @@ class _Handler(BaseHTTPRequestHandler):
         if p == "/api/v1/agents/status":
             return self._send(200, _status())
         if p == "/api/v1/agents/learned":              # the fixes the agents learned and verified (the NMS Learned fixes page)
-            from TossiAN_core import memory
+            from TossiANAF_core import memory
             return self._send(200, {"ok": True, "learned": memory.list_learned()})
         if p == "/api/v1/agents/kb":                   # TossiKB: where it runs, its address, how calls went (never the key)
             from master_agent import kb_api
@@ -876,7 +876,7 @@ class _Handler(BaseHTTPRequestHandler):
         if p == "/api/v1/agents/facts":
             return self._send(200, {"facts": _facts})
         if p == "/api/v1/agents/servers/targets":        # where the deploy agent may deploy (agent or operator token)
-            from TossiAN_core import config as _cfg
+            from TossiANAF_core import config as _cfg
             from master_agent import servers_api
             hdr = self.headers.get("Authorization", "")
             if not _cfg.token_ok(hdr, _cfg.AGENT_TOKEN) and _cfg.operator_identity(hdr) in (None, "dev"):
@@ -885,7 +885,7 @@ class _Handler(BaseHTTPRequestHandler):
         if p in ("/api/v1/agents/servers", "/api/v1/agents/servers/registry"):
             # the inventory of the operator's network (hosts, addresses, SSH users) is not an open read: the portal reaches
             # it through its proxy, which adds the operator token server-side; the infra agent presents its agent token
-            from TossiAN_core import config as _cfg
+            from TossiANAF_core import config as _cfg
             from master_agent import servers_api
             hdr = self.headers.get("Authorization", "")
             if p.endswith("/servers") and _cfg.operator_identity(hdr) is None:
@@ -897,7 +897,7 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(200, servers_api.listing() if p.endswith("/servers") else servers_api.registry())
         if p == "/api/v1/agents/fleet":                 # which agent watches which server (operator token, like /servers)
             from master_agent import supervisor
-            from TossiAN_core import config as _cfg
+            from TossiANAF_core import config as _cfg
             if _cfg.operator_identity(self.headers.get("Authorization", "")) is None:
                 return self._send(401, {"ok": False, "error": "operator token required (open the portal)"})
             return self._send(200, supervisor.snapshot())
@@ -919,7 +919,7 @@ class _Handler(BaseHTTPRequestHandler):
             mine = {(a, f["id"]): f for a, rec in _facts.items() for f in (rec.get("facts") or []) if isinstance(f, dict)}
             return self._send(200, {"problems": incidents.problems(merged, by_agent=mine), "now": time.time()})
         if p == "/metrics":                                # Prometheus (text exposition format)
-            from TossiAN_core import metrics
+            from TossiANAF_core import metrics
             body = metrics.render().encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; version=0.0.4")
@@ -928,7 +928,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return None
         if p.startswith("/api/v1/agents/runs/"):         # an incident repair's execution record (audit)
-            from TossiAN_core import psop_driver
+            from TossiANAF_core import psop_driver
             try:
                 rec = psop_driver.load_run(p.rsplit("/", 1)[1])
             except ValueError as e:
@@ -951,7 +951,7 @@ class _Handler(BaseHTTPRequestHandler):
         if p == "/api/v1/agents/activity":
             return self._send(200, {"activity": list(_activity)[:60]})
         if p == "/api/v1/agents/findings" or p.startswith("/api/v1/agents/findings/"):
-            from master_agent import incidents                   # what TossiAN found about each root (stalled ones)
+            from master_agent import incidents                   # what TossiANAF found about each root (stalled ones)
             fs = incidents.findings()
             if p.startswith("/api/v1/agents/findings/"):
                 one = next((f for f in fs if f.get("root") == p.split("/api/v1/agents/findings/", 1)[1]), None)
@@ -990,7 +990,7 @@ class _Handler(BaseHTTPRequestHandler):
             from master_agent import profiles
             prof = profiles.get(p.rsplit("/", 1)[1])
             return self._send(200 if prof else 404, prof or {"error": "no such profile"})
-        if p.startswith("/api/v1/agents/intent-reading/"):  # how TossiAN read an intent, before anything is planned
+        if p.startswith("/api/v1/agents/intent-reading/"):  # how TossiANAF read an intent, before anything is planned
             from master_agent import understand
             rec = understand.get(p.rsplit("/", 1)[1])
             return self._send(200 if rec else 404, rec or {"error": "no such reading"})
@@ -1000,14 +1000,14 @@ class _Handler(BaseHTTPRequestHandler):
         if p in ("/api/v1/agents/mdo", "/api/v1/agents/shared", "/api/v1/agents/mao"):   # the MDO and the shared
             # services (/mao: their old name); operator token, like /fleet
             from master_agent import architecture_api
-            from TossiAN_core import config as _cfg
+            from TossiANAF_core import config as _cfg
             if _cfg.operator_identity(self.headers.get("Authorization", "")) is None:
                 return self._send(401, {"ok": False, "error": "operator token required (open the portal)"})
             return self._send(200, architecture_api.mdo_view() if p.endswith("/mdo") else architecture_api.shared_view())
         tmf = _tmf_path(p)
         if tmf is not None:                               # TMF921-style intents: the Intent Management Function
             from master_agent import architecture_api
-            from TossiAN_core import config as _cfg
+            from TossiANAF_core import config as _cfg
             if _cfg.operator_identity(self.headers.get("Authorization", "")) is None:
                 return self._send(401, {"code": "401", "reason": "operator token required"})
             if not tmf:
@@ -1025,7 +1025,7 @@ class _Handler(BaseHTTPRequestHandler):
             body = {}
         # authentication (operator 2026-09-26): operator actions need the operator token (the portal proxy holds
         # it); what agents publish needs the agent token. Reads (GET) stay open for the portal.
-        from TossiAN_core import config as _cfg
+        from TossiANAF_core import config as _cfg
         hdr = self.headers.get("Authorization", "")
         if p in _OPERATOR_ROUTES or p.startswith((_CHANGE_OPS, _PROFILE_OPS)):
             who = _cfg.operator_identity(hdr)
@@ -1043,7 +1043,7 @@ class _Handler(BaseHTTPRequestHandler):
             from master_agent import architecture_api
             code, out = architecture_api.tmf_create(body)
             return self._send(code, out)
-        if p == "/api/v1/agents/knowledge/search":          # what TossiAN knows, for the RAN team's agents
+        if p == "/api/v1/agents/knowledge/search":          # what TossiANAF knows, for the RAN team's agents
             from master_agent import knowledge_api
             code, out = knowledge_api.search(body)
             return self._send(code, out)
@@ -1071,7 +1071,7 @@ class _Handler(BaseHTTPRequestHandler):
         if p == "/api/v1/agents/fleet/access":
             # kubeconfigs for a watched server's cluster, from the infra agent: the agent token only (they carry tokens)
             from master_agent import supervisor
-            from TossiAN_core import config as _cfg
+            from TossiANAF_core import config as _cfg
             hdr = self.headers.get("Authorization", "")
             if not _cfg.token_ok(hdr, _cfg.AGENT_TOKEN) or _cfg.operator_identity(hdr) not in (None, "dev"):
                 return self._send(401, {"ok": False, "error": "agent token required"})
@@ -1244,7 +1244,7 @@ def set_verdict(v: dict) -> None:
 
 def _llm_budget() -> dict:
     from master_agent import llm_budget
-    from TossiAN_core import config
+    from TossiANAF_core import config
     snap = llm_budget.snapshot()
     snap["models"] = {u.rstrip("/"): {"role": role, "name": os.path.basename(str(n or "").rstrip("/")) or role}
                       for u, n, role in ((config.LLM_BASE_URL, config.LLM_MODEL, "primary"),
@@ -1268,35 +1268,35 @@ def _master_series() -> list:
     by: dict[str, int] = {}
     for inc in snap.get("incidents") or []:
         by[inc.get("status") or "unknown"] = by.get(inc.get("status") or "unknown", 0) + 1
-    out = [("tossi_an_incidents", {"status": k}, v) for k, v in by.items()]
+    out = [("tossi_anaf_incidents", {"status": k}, v) for k, v in by.items()]
     held: dict[str, int] = {}                       # bounded-parallel repairs: every lease in flight, per holder
     for l in snap.get("leases") or []:
         held[l.get("holder") or ""] = held.get(l.get("holder") or "", 0) + 1
-    out += [("tossi_an_lease_held", {"holder": h}, n) for h, n in held.items()] or [("tossi_an_lease_held", {"holder": ""}, 0)]
-    out.append(("tossi_an_leases_in_flight", {}, sum(held.values())))
+    out += [("tossi_anaf_lease_held", {"holder": h}, n) for h, n in held.items()] or [("tossi_anaf_lease_held", {"holder": ""}, 0)]
+    out.append(("tossi_anaf_leases_in_flight", {}, sum(held.values())))
     b = _llm_budget()
-    out.append(("tossi_an_investigations_running", {}, len(b["running"])))
-    out.append(("tossi_an_investigations_waiting", {}, len(b["waiting"])))
+    out.append(("tossi_anaf_investigations_running", {}, len(b["running"])))
+    out.append(("tossi_anaf_investigations_waiting", {}, len(b["waiting"])))
     v = _verdict or {}
     for name, svc in (v.get("services") or {}).items():
         h = (svc or {}).get("health")
         if h in ("ok", "fail"):
-            out.append(("tossi_an_service_up", {"service": name}, 1 if h == "ok" else 0))
+            out.append(("tossi_anaf_service_up", {"service": name}, 1 if h == "ok" else 0))
     for peer, a in (v.get("agents") or {}).items():
         if isinstance(a, dict) and "stale" in a:
-            out.append(("tossi_an_agent_reporting", {"peer": peer}, 0 if a.get("stale") else 1))
+            out.append(("tossi_anaf_agent_reporting", {"peer": peer}, 0 if a.get("stale") else 1))
     return out
 
 
 def _register_metrics() -> None:
-    from TossiAN_core import metrics
-    metrics._HELP.update({"tossi_an_incidents": ("gauge", "incidents by status"),
-                          "tossi_an_lease_held": ("gauge", "repair leases an agent holds now"),
-                          "tossi_an_leases_in_flight": ("gauge", "repairs in flight system-wide (bounded parallel)"),
-                          "tossi_an_service_up": ("gauge", "end-to-end verdict per service (1 ok, 0 failing)"),
-                          "tossi_an_agent_reporting": ("gauge", "1 while the agent publishes facts, 0 when silent"),
-                          "tossi_an_investigations_running": ("gauge", "background LLM investigations holding a permit"),
-                          "tossi_an_investigations_waiting": ("gauge", "background LLM investigations waiting for one")})
+    from TossiANAF_core import metrics
+    metrics._HELP.update({"tossi_anaf_incidents": ("gauge", "incidents by status"),
+                          "tossi_anaf_lease_held": ("gauge", "repair leases an agent holds now"),
+                          "tossi_anaf_leases_in_flight": ("gauge", "repairs in flight system-wide (bounded parallel)"),
+                          "tossi_anaf_service_up": ("gauge", "end-to-end verdict per service (1 ok, 0 failing)"),
+                          "tossi_anaf_agent_reporting": ("gauge", "1 while the agent publishes facts, 0 when silent"),
+                          "tossi_anaf_investigations_running": ("gauge", "background LLM investigations holding a permit"),
+                          "tossi_anaf_investigations_waiting": ("gauge", "background LLM investigations waiting for one")})
     metrics.collector(_master_series)
 
 

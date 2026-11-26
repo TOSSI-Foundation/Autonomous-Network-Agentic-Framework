@@ -15,7 +15,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ.setdefault("TOSSIAN_TOOLGATEWAY_DEV", "1")
+os.environ.setdefault("TOSSIANAF_TOOLGATEWAY_DEV", "1")
 
 from master_agent import status_api as sa  # noqa: E402
 from master_agent import understand as u  # noqa: E402
@@ -82,7 +82,7 @@ def test_the_blind_reading_of_8_split_is_caught_and_repaired():
 def test_an_invented_count_is_dropped_and_the_checkers_doubt_is_never_the_operators_question():
     r = u.read(INTENT, FACTS, ask=model(BLIND, BLIND))             # the model insists
     assert [c["what"] for c in r["changes"]] == ["radio"] and r["kind"] == "change"
-    assert any("count nobody stated" in f for f in r["findings"])  # recorded for TossiAN ...
+    assert any("count nobody stated" in f for f in r["findings"])  # recorded for TossiANAF ...
     assert not any("What did you mean" in str(x.get("question")) for x in r["unknowns"])   # ... never asked of you
 
 
@@ -169,7 +169,7 @@ def test_a_question_runs_at_once_with_the_reading(monkeypatch):
 def test_a_question_about_a_server_without_presets_never_waits_for_an_investigation(monkeypatch):
     """Live 2026-10-20: "show me the pdu session qos" is about five, which has no presets — the fast path was skipped
     and the question waited 10 minutes for a full investigation before anything ran."""
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     monkeypatch.setattr(u, "_facts_by_agent", lambda now: FACTS)
     monkeypatch.setattr(u, "_ask", model({"kind": "question", "reading": "Show the PDU sessions' QoS.",
                                           "targets": ["upf"]}))
@@ -190,7 +190,7 @@ def test_a_question_about_a_server_without_presets_never_waits_for_an_investigat
 def test_a_question_that_mentions_a_word_of_a_preset_stays_a_question(monkeypatch):
     """Live 2026-10-21: "my du is in 7.2 split or 8 split with which sdr configured?" matched 'sdr' of preset n310-sdr
     and was turned into "Switch du_cpu_percent to the operator's preset n310-sdr-20mhz"."""
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     monkeypatch.setattr(u, "_facts_by_agent", lambda now: FACTS)
     monkeypatch.setattr(u, "_ask", model({"kind": "question", "reading": "Which split and radio does the DU run?",
                                           "targets": ["upf"]}))
@@ -347,7 +347,7 @@ def test_a_single_matching_file_is_taken_without_asking(monkeypatch, tmp_path):
 
 
 def test_reading_a_folder_is_bounded_and_matches_the_operators_words():
-    from TossiAN_core.change import reference
+    from TossiANAF_core.change import reference
     assert "outside the folders" in reference.allowed("/etc/shadow")
     assert "not a plain absolute path" in reference.allowed("/home/../etc")
     listing = "gnb_n310_sdcore.yml\t900\t3\nb210_gnb.yml\t800\t2\nCMakeLists.txt\t300\t1\nbig.yml\t999999\t1\n"
@@ -427,7 +427,7 @@ def test_live_2026_10_18_a_composite_value_is_kept_honestly_and_which_du_is_aske
 
 
 def test_pending_readings_are_listed_for_any_browser():
-    """2026-10-20: an intent sent to the API waited for a confirmation the Ask TossiAN tab could not show."""
+    """2026-10-20: an intent sent to the API waited for a confirmation the Ask TossiANAF tab could not show."""
     from master_agent import understand
     understand._READINGS.clear()
     understand._READINGS.update({
@@ -442,9 +442,9 @@ def test_the_investigation_is_told_the_namespaces_and_releases_it_works_in(monke
     """2026-10-20: asked about the core on five, the model guessed namespace 'tossicore' / release 'tossicore-core' (five's are
     aether-5gc / sd-core) and every look-up came back empty. The prompt carries the measured names."""
     import json as _json
-    from TossiAN_core.change import explore
-    from TossiAN_core.change.adapters import helm
-    monkeypatch.setenv("TOSSIAN_NAMESPACES", "aether-5gc")
+    from TossiANAF_core.change import explore
+    from TossiANAF_core.change.adapters import helm
+    monkeypatch.setenv("TOSSIANAF_NAMESPACES", "aether-5gc")
     monkeypatch.setattr(helm.Host, "helm", lambda self, args, timeout=30: (0, _json.dumps([{"name": "sd-core", "chart": "sd-core-4.1.3"}])))
     explore._WHERE.update(at=0.0, text="")
     p = explore.prompt("how many subscribers does the core have?", "", [])
@@ -501,7 +501,7 @@ def test_a_question_the_facts_answer_is_answered_at_once_without_a_plan(monkeypa
 
 def test_a_question_the_facts_do_not_answer_is_looked_up_read_only_then_answered(monkeypatch):
     """Live 2026-10-21: "what is my qos of pdu session" ran a 4-step plan for 6 min and answered "the QoS telemetry is
-    not exposed" — the QoS is in the core's own configuration, which TossiAN can read."""
+    not exposed" — the QoS is in the core's own configuration, which TossiANAF can read."""
     monkeypatch.setattr(u, "_facts_by_agent", lambda now: FACTS)
     replies = iter([{"kind": "question", "reading": "The QoS of the UE's PDU session.", "targets": ["upf"],
                      "answer": "", "lookup": "the device group's ue-dnn-qos in the core's subscriber config"},
@@ -525,7 +525,7 @@ def test_a_question_the_facts_do_not_answer_is_looked_up_read_only_then_answered
 
 def test_a_configuration_question_is_answered_from_a_config_search_in_one_reading(monkeypatch):
     """Live 2026-10-21: "what is my qos of pdu session" explored for 300-500 s and never opened the subscriber config."""
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     assert u.config_terms("what is my qos of pdu session")[:3] == ["5qi", "ambr", "arp"]
     assert u.config_terms("is my phone connected?") == []
     monkeypatch.setattr(u, "executors", lambda agents=None: ["infra-agent-five"])
@@ -536,8 +536,8 @@ def test_a_configuration_question_is_answered_from_a_config_search_in_one_readin
 
 
 def test_the_config_search_skill_greps_configmaps_and_masks_credentials(monkeypatch):
-    from TossiAN_core import skills
-    from TossiAN_core.change.adapters import helm
+    from TossiANAF_core import skills
+    from TossiANAF_core.change.adapters import helm
     cms = {"items": [{"metadata": {"namespace": "aether-5gc", "name": "simapp"}, "data": {"simapp.yaml": "\n".join([
         "device-groups:", "  ue-dnn-qos:", "    dnn-mbr-uplink: 1000", "    traffic-class:", "      qci: 9",
         "      arp: 6", "  key: 465B5CE8B199B49FAA5F0A2EE238A6BC", "  opc: E8ED289DEBA952E4283B54E88E6183CA"])}},

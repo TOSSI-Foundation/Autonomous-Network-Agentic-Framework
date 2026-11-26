@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 #
-# The TossiAN platform on the deploy agent's own server (`./tossi install`, `tossi-core platform`): Kubernetes, the
+# The TossiANAF platform on the deploy agent's own server (`./tossi install`, `tossi-core platform`): Kubernetes, the
 # images, the TOSSI NMS (with its own database, at the one fixed address), the agents. No core: TossiCore is deployed
 # from the NMS (or `tossi-core deploy --target <server>`) to this host or any server the agents reach.
 # Only `steps` are here; every other value is the TossiCore defaults (tossi-core.yaml) and the site file.
@@ -33,33 +33,33 @@ steps:
   # with the same release was 'already in place' (2026-10-29: semantic memory switched on, never applied)
   - name: nms
     title: NMS
-    check: "test \"$(cat {state_dir}/nms.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/vars/main.yml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/nms.yaml.j2 | sha256sum | cut -c1-12)\" && curl -fsS -m 5 -o /dev/null http://127.0.0.1:5000/"
+    check: "test \"$(cat {state_dir}/nms.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/vars/main.yml {release.dir}/deps/TossiANAF/TossiANAF.yml {release.dir}/deps/TossiANAF/templates/nms.yaml.j2 | sha256sum | cut -c1-12)\" && curl -fsS -m 5 -o /dev/null http://127.0.0.1:5000/"
     run_on: host
-    apply: "{release.dir}/tossi make --target host tossi-nms-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/vars/main.yml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/nms.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/nms.done"
+    apply: "{release.dir}/tossi make --target host tossi-nms-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/vars/main.yml {release.dir}/deps/TossiANAF/TossiANAF.yml {release.dir}/deps/TossiANAF/templates/nms.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/nms.done"
     owned: true
     undo: "{release.dir}/tossi make --target host tossi-nms-uninstall"
   - name: monitoring
     title: Metrics
-    check: "test \"$(cat {state_dir}/monitoring.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/monitoring.yaml.j2 | sha256sum | cut -c1-12)\" && {kube} -n monitoring get deploy prometheus >/dev/null 2>&1"
+    check: "test \"$(cat {state_dir}/monitoring.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiANAF/TossiANAF.yml {release.dir}/deps/TossiANAF/templates/monitoring.yaml.j2 | sha256sum | cut -c1-12)\" && {kube} -n monitoring get deploy prometheus >/dev/null 2>&1"
     run_on: host
-    apply: "{release.dir}/tossi make --target host tossi-monitoring-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/monitoring.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/monitoring.done"
+    apply: "{release.dir}/tossi make --target host tossi-monitoring-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiANAF/TossiANAF.yml {release.dir}/deps/TossiANAF/templates/monitoring.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/monitoring.done"
     owned: true
     undo: "{release.dir}/tossi make --target host tossi-monitoring-uninstall"
   - name: learning
     title: Learning memory
-    check: "test \"$(cat {state_dir}/learning.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/learning.yaml.j2 | sha256sum | cut -c1-12)\" && {kube} -n tossi-an get deploy tei-embed >/dev/null 2>&1"
+    check: "test \"$(cat {state_dir}/learning.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiANAF/TossiANAF.yml {release.dir}/deps/TossiANAF/templates/learning.yaml.j2 | sha256sum | cut -c1-12)\" && {kube} -n tossi-anaf get deploy tei-embed >/dev/null 2>&1"
     run_on: host
-    apply: "{release.dir}/tossi make --target host tossi-learning-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/learning.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/learning.done"
+    apply: "{release.dir}/tossi make --target host tossi-learning-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiANAF/TossiANAF.yml {release.dir}/deps/TossiANAF/templates/learning.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/learning.done"
     timeout_s: 1200
     owned: true
     undo: "{release.dir}/tossi make --target host tossi-learning-uninstall"
   - name: agents
     title: Agents
-    check: "test \"$(cat {state_dir}/agents.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/vars/main.yml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/agents.yaml.j2 | sha256sum | cut -c1-12)\" && {kube} -n tossi-an get deploy master-agent >/dev/null 2>&1"
+    check: "test \"$(cat {state_dir}/agents.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/vars/main.yml {release.dir}/deps/TossiANAF/TossiANAF.yml {release.dir}/deps/TossiANAF/templates/agents.yaml.j2 | sha256sum | cut -c1-12)\" && {kube} -n tossi-anaf get deploy master-agent >/dev/null 2>&1"
     run_on: host
-    apply: "{release.dir}/tossi make --target host TossiAN-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/vars/main.yml {release.dir}/deps/TossiAN/TossiAN.yml {release.dir}/deps/TossiAN/templates/agents.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/agents.done"
+    apply: "{release.dir}/tossi make --target host TossiANAF-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/vars/main.yml {release.dir}/deps/TossiANAF/TossiANAF.yml {release.dir}/deps/TossiANAF/templates/agents.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/agents.done"
     owned: true
-    undo: "{release.dir}/tossi make --target host TossiAN-uninstall"
+    undo: "{release.dir}/tossi make --target host TossiANAF-uninstall"
   - name: ran-agent
     product: ran                  # installed with this product (deploy_agent/products.py)
     title: TOSSI RAN deploy agent

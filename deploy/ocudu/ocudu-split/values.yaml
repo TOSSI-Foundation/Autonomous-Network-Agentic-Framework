@@ -44,12 +44,12 @@ f1uPort: 2153
 metrics:
   periodMs: 1000                     # report period of every JSON metrics layer (the agents' KPIs)
 remoteControl:
-  port: 8001                         # JSON metrics + commands, bound on 0.0.0.0 for the TossiAN agents
+  port: 8001                         # JSON metrics + commands, bound on 0.0.0.0 for the TossiANAF agents
 
 # --- CU (`ocu` = CU-CP + CU-UP in one process) -------------------------------------------------------------------
 cu:
   enabled: true
-  name: ocudu-cu                     # also the pod / app label the TossiAN CU agent watches
+  name: ocudu-cu                     # also the pod / app label the TossiANAF CU agent watches
   logLevel: warning
   # per-layer levels over logLevel (OCUDU <layer>_level): the control plane the agents read is detailed — N2 / NG Setup,
   # RRC, the CU itself; per-packet layers stay quiet
@@ -74,7 +74,7 @@ cu:
 # --- DU (`odu`: the split follows `du.ru.mode`) ------------------------------------------------------------------
 du:
   enabled: true
-  name: ocudu-du                     # also the pod / app label the TossiAN DU agent watches
+  name: ocudu-du                     # also the pod / app label the TossiANAF DU agent watches
   replicas: 1                        # 0 = stopped on purpose (the agents treat it as intent, not a fault)
   cuF1Address: ""                    # F1-C address of a CU NOT deployed by this release ("" = this release's CU)
   logLevel: warning
@@ -119,7 +119,7 @@ du:
   hal: {}                            # the hal section as-is (e.g. DPDK eal_args for OFH)
   expertExecution: {}                # expert_execution as-is (CPU affinities for real-time splits)
   extraConfig: {}                    # any other OCUDU DU key, deep-merged over the generated config
-  sriov: {}                          # split 7.2 host side, NOT rendered: TossiAN creates these VFs before the DU starts
+  sriov: {}                          # split 7.2 host side, NOT rendered: TossiANAF creates these VFs before the DU starts
                                      # {pf: <port> | auto, hint, mtu, link, vfs: [{mac, vlan, qos, spoofchk, trust, driver}]}
   pod:
     privileged: false                # true for a real radio / DPDK

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """
 chaos_autonomy_suite.py — the REAL autonomy test: break things across the live 5G core (CP, UPF, and
-the NFs) and prove TossiAN is an AUTONOMOUS network — it self-perceives, self-diagnoses (X.733),
+the NFs) and prove TossiANAF is an AUTONOMOUS network — it self-perceives, self-diagnoses (X.733),
 self-heals or correctly escalates, and COLLABORATES with the other agents over A2A-T (Notification-T /
 Task-T / Authorization-T). This is not "are the pods up" — it injects real faults and watches the
 closed loop react.
@@ -29,7 +29,7 @@ What it does:
 
 Run on a host with kubectl access + Chaos Mesh installed (e.g. server three):
     python3 tests/chaos_autonomy_suite.py
-Env: NS_TOSSIAN, NS_CORE, MONGO_DB, MTTD_BUDGET_S, CHAOS_DESTRUCTIVE(=0), ONLY(=csv of scenario ids),
+Env: NS_TOSSIANAF, NS_CORE, MONGO_DB, MTTD_BUDGET_S, CHAOS_DESTRUCTIVE(=0), ONLY(=csv of scenario ids),
      SM_INTERVAL_S(=60). Exit 0 iff every assertion passes.
 """
 from __future__ import annotations
@@ -228,7 +228,7 @@ def test_collaboration(sm: H.Scorecard) -> None:
     code = r'''
 import sys, json
 sys.path.insert(0, "/opt/app/src")
-from TossiAN_core import taskt
+from TossiANAF_core import taskt
 bad = taskt.validate_scale_taskt("## Operation Type\n\nUPF horizontal scaling\n\n"
                                  "## Network Function\n\nUPF\n\n## Scaling Action\n\nout\n")
 neg = taskt.scale_negotiation_items(bad.get("missing")) if not bad.get("ok") else {}
@@ -244,14 +244,14 @@ print(json.dumps({"neg": neg}))
 
 def main() -> int:
     sm = H.Scorecard()
-    print("TossiAN — CHAOS + AUTONOMY + COLLABORATION suite (live TossiCore)")
+    print("TossiANAF — CHAOS + AUTONOMY + COLLABORATION suite (live TossiCore)")
     print(f"  destructive_scenarios={'ON' if DESTRUCTIVE else 'off (safe subset)'}  "
           f"MTTD budget={MTTD_BUDGET_S}s  self-monitor interval={SM_INTERVAL_S}s")
     # preconditions: the domain agents must be running their self-monitor closed loops
     sm.section("PRECONDITION — enable the agents' autonomous self-monitor loops")
     H.ensure_self_monitor("tossicore-cp-agent", SM_INTERVAL_S, extra_env=f"TOSSICORE_MONGO_DB={H.MONGO_DB}")
     H.ensure_self_monitor("tossicore-upf-agent", SM_INTERVAL_S)
-    pods = H.k(f"-n {H.NS_TOSSIAN} get pods")
+    pods = H.k(f"-n {H.NS_TOSSIANAF} get pods")
     for a in ("tossicore-cp-agent", "tossicore-upf-agent", "toolgateway"):
         sm.check(H.running(pods, a), f"{a} Running with self-monitor")
 

@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 
-from TossiAN_core import memory  # noqa: E402
+from TossiANAF_core import memory  # noqa: E402
 
 STEP = json.dumps([{"action": "fix-n3-route", "args": {}}])
 

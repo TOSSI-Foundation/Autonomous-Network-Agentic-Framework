@@ -13,10 +13,10 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(tempfile.mkdtemp(), "skillhub.db")
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 
 from master_agent import incidents  # noqa: E402
-from TossiAN_core import model  # noqa: E402
+from TossiANAF_core import model  # noqa: E402
 
 
 def F(fid, ok, owner="upf", **kw):
@@ -68,7 +68,7 @@ def test_a_repair_of_the_upstream_cause_itself_is_not_blocked_by_it():
     session for as long as it was refused."""
     reset()
     m = merged(F("n4-association-stable", False, "cp"), F("pdu:001010100007488", False, "cp"))
-    import TossiAN_core.causality as ca
+    import TossiANAF_core.causality as ca
     real = ca.analyze
     ca.analyze = lambda facts: {"explained": {"pdu:001010100007488": ["n4-association-stable"]},
                                 "failed": ["n4-association-stable", "pdu:001010100007488"], "roots": []}
@@ -114,13 +114,13 @@ def test_incidents_follow_the_agents_and_close_when_the_root_clears():
 
 
 def test_an_agent_asks_the_master_before_changing_anything():
-    import TossiAN_core
-    from TossiAN_core import actgate
+    import TossiANAF_core
+    from TossiANAF_core import actgate
     from types import SimpleNamespace
     asked = []
     stub = SimpleNamespace(call=lambda agent, skill, params, timeout_s=30: asked.append((agent, skill, params))
                            or {"granted": False, "reason": "gnb-n2 failing — upstream first"})
-    sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = stub
+    sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = stub
     actgate.MASTER_LEASE = True
     actgate._inflight.clear()
     actgate._settle.clear()
@@ -131,7 +131,7 @@ def test_an_agent_asks_the_master_before_changing_anything():
 
 
 def test_the_master_drives_a_repair_as_a_recorded_run():
-    import TossiAN_core
+    import TossiANAF_core
     from types import SimpleNamespace
     from master_agent import a2a_skills
     reset()
@@ -139,7 +139,7 @@ def test_the_master_drives_a_repair_as_a_recorded_run():
     stub = SimpleNamespace(drive=lambda agent, skill, params, run_id, retry=None, timeout_s=0, alive=None: driven.append(
         (agent, skill, run_id, retry)) or {"outputs": {"resolved": True, "reason": "route restored; verified"},
                                           "completed": True, "error": None, "run_id": run_id, "retries": 1, "restored": 0})
-    sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = stub
+    sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = stub
     out = a2a_skills.drive_incident({"root": "upf-route-to-gnb", "executor": "infra-agent", "from": "tossicore-upf-agent",
                                      "payload": {"diagnosis": {"investigation": {"cause": "gNB N3 routed via eth0"}}}})
     inc = incidents.snapshot()["incidents"][0]
@@ -177,7 +177,7 @@ def test_a_reopened_incident_never_replays_an_earlier_occurrences_run(monkeypatc
     """Live 2026-11-15: upf-route-to-gnb came back (INC-1787, occurrence 7); the reopened incident counted its attempts
     from 0 again, its run took the id INC-1787-a1 of the 11-14 run, and the master 'restored' that run's answer in the
     same second: the executor was never asked, the UE stayed without downlink."""
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     reset()
     recorded: set[str] = set()
     monkeypatch.setattr(psop_driver, "load_run", lambda rid: {"run_id": rid, "completed": True} if rid in recorded else None)
@@ -223,8 +223,8 @@ if __name__ == "__main__":
 
 
 def test_a_server_fault_is_placed_on_its_own_server():
-    """2026-10-20: three's NIC fault (server-nic:192-168-1-113/enp175s0f0) showed as 'TossiAN host · 192.168.1.111' —
-    the TossiAN host's infra agent watches every server's NICs."""
+    """2026-10-20: three's NIC fault (server-nic:192-168-1-113/enp175s0f0) showed as 'TossiANAF host · 192.168.1.111' —
+    the TossiANAF host's infra agent watches every server's NICs."""
     from master_agent import incidents
     w = incidents.where_of("infra-agent", "server-nic:192-168-1-113/enp175s0f0")
     assert w["server"] == "192-168-1-113" and w["address"] == "192.168.1.113"

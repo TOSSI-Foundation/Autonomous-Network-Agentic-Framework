@@ -50,11 +50,11 @@ data:
           - {source_labels: [__meta_kubernetes_pod_phase], regex: Running, action: keep}
           - {source_labels: [__meta_kubernetes_pod_ip], target_label: __address__, replacement: '${1}:8080'}
           - {source_labels: [__meta_kubernetes_pod_label_app], target_label: app}
-      # the TossiAN agents' own metrics (LLM use, actions, gates, investigations, rollbacks, incidents, verdict)
-      - job_name: tossi-an-agents
+      # the TossiANAF agents' own metrics (LLM use, actions, gates, investigations, rollbacks, incidents, verdict)
+      - job_name: tossi-anaf-agents
         static_configs:
-          - targets: ['tossicore-cp-agent.tossi-an:8000', 'tossicore-upf-agent.tossi-an:8000', 'infra-agent.tossi-an:8000',
-                      'master-agent.tossi-an:8090']
+          - targets: ['tossicore-cp-agent.tossi-anaf:8000', 'tossicore-upf-agent.tossi-anaf:8000', 'infra-agent.tossi-anaf:8000',
+                      'master-agent.tossi-anaf:8090']
 ---
 apiVersion: apps/v1
 kind: Deployment

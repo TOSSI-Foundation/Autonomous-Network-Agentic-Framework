@@ -10,9 +10,9 @@ import sys
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-import TossiAN_core  # noqa: E402
-sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
-from TossiAN_core import tools  # noqa: E402
+import TossiANAF_core  # noqa: E402
+sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
+from TossiANAF_core import tools  # noqa: E402
 from tossicore_cp_agent import domain  # noqa: E402
 
 LIVE = ["amf", "ausf", "init-net", "kafka-controller", "mongodb", "mongodb-arbiter", "nef", "nrf", "nssf", "nwdaf",

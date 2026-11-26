@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import datapath  # noqa: E402
+from TossiANAF_core import datapath  # noqa: E402
 
 
 def _table(queues):
@@ -238,13 +238,13 @@ def test_the_deploy_agent_sets_the_rss_table_before_the_upf_takes_the_ports():
 
 def test_it_is_a_live_service_repair():
     from master_agent import incidents
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     assert incidents._repair_priority("upf-xdp-queues") == 3 and service_truth.is_user_level("upf-xdp-queues")
 
 
 def test_bess_deaf_while_the_nic_receives_is_a_structural_fault_the_harm_check_sees(monkeypatch):
     """Live 2026-10-29: a repair left BESS receiving nothing; the harm check skips traffic facts, so it saw no harm."""
-    from TossiAN_core import remediation
+    from TossiANAF_core import remediation
     nic = NIC()
     nic.rss = {"access": [0] * 48, "core": [0] * 48}
     _use(monkeypatch, nic)
@@ -264,7 +264,7 @@ def test_a_dpdk_upf_has_nothing_to_compare(monkeypatch):
 
 def test_a_datapath_fix_is_not_learned_while_the_service_is_down(monkeypatch):
     from types import SimpleNamespace
-    from TossiAN_core import memory, remediation, service_truth
+    from TossiANAF_core import memory, remediation, service_truth
     saved = []
     monkeypatch.setattr(remediation, "_winning_steps", lambda trail, final: [{"action": "fix-upf-xdp-queues"}])
     monkeypatch.setattr(remediation, "_harm", lambda *a: "")

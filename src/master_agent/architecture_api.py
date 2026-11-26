@@ -18,7 +18,7 @@ to names, states and counts — never a key or a token."""
 import time
 from datetime import datetime, timezone
 
-from TossiAN_core import architecture as arch
+from TossiANAF_core import architecture as arch
 
 TMF_BASE = "/tmf-api/intentManagement/v5/intent"
 RECENT = 10
@@ -147,7 +147,7 @@ def shared_view() -> dict:
     now, and by which rules), who gets model time, where each agent runs, the one door to act, and the record of it all.
     Never per domain: a fault can cross domains."""
     from master_agent import incidents, journal, models_api, status_api, supervisor
-    from TossiAN_core import toolgateway
+    from TossiANAF_core import toolgateway
     facts = _facts()
     now = time.time()
     leases = incidents.snapshot().get("leases") or []

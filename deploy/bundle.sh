@@ -2,11 +2,11 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 #
-# The TossiAN part of a TossiCore release bundle, written into the release folder's bundle/ (what ./tossi install reads):
+# The TossiANAF part of a TossiCore release bundle, written into the release folder's bundle/ (what ./tossi install reads):
 #   tossi-deploy-agent.tar.gz           the deploy agent (its version and checksum written into release.yaml)
-#   tossi-an-agents-<version>.tar       the agents' image
+#   tossi-anaf-agents-<version>.tar       the agents' image
 #   registry-center / orchestration-center images, when their sources are given (the A2A-T spine)
-# Every image is named and tagged exactly as the release's release.yaml pins it (TossiAN_agents, registry_center,
+# Every image is named and tagged exactly as the release's release.yaml pins it (TossiANAF_agents, registry_center,
 # orchestration_center).
 #
 #   deploy/bundle.sh <release folder>
@@ -33,14 +33,14 @@ save() {	# image, source folder, Dockerfile
 tar czf "$out/tossi-deploy-agent.tar.gz" -C "$here/src" --exclude=__pycache__ deploy_agent
 echo "deploy agent -> $out/tossi-deploy-agent.tar.gz"
 # pinned in release.yaml (version = the agents' tag, its checksum): ./tossi install takes only this tarball
-agents=$(pinned TossiAN_agents)
+agents=$(pinned TossiANAF_agents)
 if [ -f "$rel/tools/deploy_agent_source.py" ]; then
 	python3 "$rel/tools/deploy_agent_source.py" pin "$rel/release.yaml" "${agents##*:}" "$out/tossi-deploy-agent.tar.gz"
 else
 	echo "$rel has no tools/deploy_agent_source.py (a release from before the pin): deploy agent not pinned"
 fi
 
-save "$(pinned TossiAN_agents)" "$here" "$here/deploy/Dockerfile"
+save "$(pinned TossiANAF_agents)" "$here" "$here/deploy/Dockerfile"
 
 for spine in registry_center:${REGISTRY_CENTER_SRC:-} orchestration_center:${ORCHESTRATION_CENTER_SRC:-}; do
 	key=${spine%%:*} src=${spine#*:}

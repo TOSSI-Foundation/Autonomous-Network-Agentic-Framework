@@ -340,7 +340,7 @@ class Service:
 
             def master(path: str) -> dict | None:      # the master's views (open reads): its gNBs on the AMF, its facts
                 import urllib.request
-                base = os.getenv("TOSSIAN_MASTER_URL", "http://127.0.0.1:30890").rstrip("/")
+                base = os.getenv("TOSSIANAF_MASTER_URL", "http://127.0.0.1:30890").rstrip("/")
                 try:
                     with urllib.request.urlopen(f"{base}{path}", timeout=5) as r:
                         return json.loads(r.read() or b"{}")
@@ -354,7 +354,7 @@ class Service:
         return self._linker
 
     def kb(self):
-        """TossiKB on this server (kb_local): its packs follow the stacks TossiAN watches or this agent deployed."""
+        """TossiKB on this server (kb_local): its packs follow the stacks TossiANAF watches or this agent deployed."""
         if self._kb is None:
             from deploy_agent import kb_local
 
@@ -366,7 +366,7 @@ class Service:
                 out: set[str] = set()
                 if any(t.get("deployed") for t in self.targets()["targets"]):
                     out.add("tossicore")
-                base = os.getenv("TOSSIAN_MASTER_URL", "http://127.0.0.1:30890").rstrip("/")
+                base = os.getenv("TOSSIANAF_MASTER_URL", "http://127.0.0.1:30890").rstrip("/")
                 tok = os.getenv("AGENT_TOKEN", "")
                 try:
                     req = urllib.request.Request(f"{base}/api/v1/agents/servers/registry",

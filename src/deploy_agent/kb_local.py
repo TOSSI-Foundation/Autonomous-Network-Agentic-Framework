@@ -9,7 +9,7 @@ and agents, and only the stacks we watch"). From the NMS Knowledge base page (PO
   3. each downloaded, its sha256 checked against the list, unpacked under /var/lib/tossi/kb;
   4. TossiKB started in namespace tossi-kb (its database, Qdrant, zoekt and the server), the database restored, the
      index pieces loaded;
-  5. a key made on the server (never shown), the agents' TossiKB setting (Secret tossi-an-kb) set to Local with this
+  5. a key made on the server (never shown), the agents' TossiKB setting (Secret tossi-anaf-kb) set to Local with this
      server's TossiKB, and the agents that read it restarted.
 Every step says what it does on the page; a failed one stops there and says why; a run again picks up (a pack already
 downloaded with the right checksum is not fetched again).
@@ -34,8 +34,8 @@ HF = "https://huggingface.co/datasets/tossi/tossikb/resolve"
 SITE_URL_FILE = "/etc/tossi/kb-packs-url"
 DATA = os.getenv("TOSSI_KB_DATA", "/var/lib/tossi/kb")
 NS = "tossi-kb"
-AGENTS_NS = os.getenv("TOSSIAN_NAMESPACE", "tossi-an")
-SECRET = "tossi-an-kb"
+AGENTS_NS = os.getenv("TOSSIANAF_NAMESPACE", "tossi-anaf")
+SECRET = "tossi-anaf-kb"
 API_PORT = 16080
 EMBED_URL = os.getenv("TOSSI_KB_EMBED_URL", f"http://tei-embed.{AGENTS_NS}/v1")
 RULES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "defaults", "tossikb-packs.yaml")
@@ -325,7 +325,7 @@ class KbLocal:
         env = tempfile.NamedTemporaryFile("w", delete=False)
         try:
             os.chmod(env.name, 0o600)
-            env.write(f"TOSSIAN_KB_MODE=local\nTOSSIAN_KB_URL=http://kb-api.{NS}:{API_PORT}\nTOSSIAN_KB_TOKEN={token}\n")
+            env.write(f"TOSSIANAF_KB_MODE=local\nTOSSIANAF_KB_URL=http://kb-api.{NS}:{API_PORT}\nTOSSIANAF_KB_TOKEN={token}\n")
             env.close()
             self._sh(f"kubectl -n {AGENTS_NS} create secret generic {SECRET} --from-env-file={shlex.quote(env.name)} "
                      f"--dry-run=client -o yaml | kubectl apply -f -", "setting the agents to Local")

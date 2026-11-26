@@ -19,8 +19,8 @@ import time
 
 KEEP_S = 86400
 MAX_CHANGES = 500
-BEFORE_S = int(os.getenv("TOSSIAN_CORRELATE_BEFORE_S", "900"))   # a fault may show up to 15 min after the change
-AFTER_S = int(os.getenv("TOSSIAN_CORRELATE_AFTER_S", "300"))     # a long change (a scale-out) is recorded at its end
+BEFORE_S = int(os.getenv("TOSSIANAF_CORRELATE_BEFORE_S", "900"))   # a fault may show up to 15 min after the change
+AFTER_S = int(os.getenv("TOSSIANAF_CORRELATE_AFTER_S", "300"))     # a long change (a scale-out) is recorded at its end
 CP_NFS = {"amf", "smf", "nrf", "ausf", "udm", "udr", "pcf", "nssf", "webui", "simapp"}
 _NFS = ("upf-adapter", "amf", "smf", "nrf", "ausf", "udm", "udr", "pcf", "nssf", "webui", "simapp", "mongodb", "upf")
 
@@ -30,7 +30,7 @@ _LOADED = {"done": False}
 
 
 def _path() -> str:
-    from TossiAN_core import config
+    from TossiANAF_core import config
     return os.path.join(os.path.dirname(config.MEMORY_PATH) or ".", "changes.json")
 
 

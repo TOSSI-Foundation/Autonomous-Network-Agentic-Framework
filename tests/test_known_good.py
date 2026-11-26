@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-Service-level truth and the known-good stack record (operator 2026-10-21: "does TossiAN save our current stack env after
+Service-level truth and the known-good stack record (operator 2026-10-21: "does TossiANAF save our current stack env after
 seeing internet working? ... at one time our stack had these things and it worked").
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 os.environ.setdefault("AGENT_MEMORY_PATH", os.path.join(tempfile.mkdtemp(), "skillhub.db"))
 
 from master_agent import known_good as kg  # noqa: E402
-from TossiAN_core import service_truth as st  # noqa: E402
+from TossiANAF_core import service_truth as st  # noqa: E402
 
 SERVING = [{"id": "ue:001010100007488", "status": "ok"}, {"id": "pdu:001010100007488", "status": "ok"},
            {"id": "hop:uplink-on-wire", "status": "ok"}, {"id": "hop:downlink-to-gnb", "status": "ok"},

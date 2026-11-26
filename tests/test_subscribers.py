@@ -20,15 +20,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
-os.environ["TOSSIAN_MASTER_LEASE"] = "off"
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
-os.environ["TOSSIAN_OPERATOR_TOKEN"] = "op-tok"
+os.environ["TOSSIANAF_MASTER_LEASE"] = "off"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_OPERATOR_TOKEN"] = "op-tok"
 
-import TossiAN_core  # noqa: E402
+import TossiANAF_core  # noqa: E402
 
-sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
-from TossiAN_core import config, gnb_state, remediation, toolbox, toolgateway, tools  # noqa: E402
-from TossiAN_core.livelog import Source  # noqa: E402
+sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
+from TossiANAF_core import config, gnb_state, remediation, toolbox, toolgateway, tools  # noqa: E402
+from TossiANAF_core.livelog import Source  # noqa: E402
 from tossicore_cp_agent import live  # noqa: E402
 from infra_agent import domain as infra  # noqa: E402
 from master_agent import status_api as sa  # noqa: E402
@@ -276,7 +276,7 @@ def test_a_session_record_the_udm_cannot_use_is_the_measured_cause_of_the_failed
                 {"dnnConfigurations": {"internet": {"5gQosProfile": {"arp": {"priorityLevel": 8, "preemptCap": "",
                                                                              "preemptVuln": ""}}}}}]})()}
             return type("D", (), {"list_collection_names": lambda s: list(coll), "__getitem__": lambda s, k: coll[k]})()
-    from TossiAN_core import checks
+    from TossiANAF_core import checks
     real = checks._mongo
     checks._mongo = lambda *a: _Doc()
     try:
@@ -290,8 +290,8 @@ def test_a_session_record_the_udm_cannot_use_is_the_measured_cause_of_the_failed
 def test_the_udms_session_query_is_repeated_to_the_udr_with_and_without_the_slice():
     """Live 2026-10-29 02:47: after the ARP repair the UDM still answered 404 — the UDR returned 200 'null' for the
     slice query and the record without it. The agent repeats the UDM's own query both ways and says so."""
-    from TossiAN_core import remediation
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core import remediation
+    from TossiANAF_core.model import ActionResult
     calls = []
 
     def sbi(a, authz, dry):

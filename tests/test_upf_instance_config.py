@@ -21,8 +21,8 @@ _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
 
-from TossiAN_core import scaleops  # noqa: E402
-from TossiAN_core.model import fact as _fact  # noqa: E402
+from TossiANAF_core import scaleops  # noqa: E402
+from TossiANAF_core.model import fact as _fact  # noqa: E402
 
 
 def fact(fid, ok, owner, ev, **kw):
@@ -83,7 +83,7 @@ def test_a_new_upf_whose_datapath_ignores_its_config_is_not_a_working_upf():
 
 def test_the_operator_fix_acts_on_the_upf_whose_config_drifted():
     from infra_agent import domain as infra
-    from TossiAN_core.perception import Signals
+    from TossiANAF_core.perception import Signals
     s = Signals()
     s.facts = [fact("upf-pipeline-config", True, "upf", "the BESS pipeline runs its configured settings"),
                fact("upf-pipeline-config:aether-upf2/upf-0", False, "upf",
@@ -129,7 +129,7 @@ def test_the_operator_fix_acts_on_the_upf_whose_config_drifted():
 
 
 def test_the_action_names_the_upf_it_takes():
-    from TossiAN_core import remediation, toolbox
+    from TossiANAF_core import remediation, toolbox
     assert "upf" in toolbox.CATALOG["mount-upf-config"]["schema"]["optional"]
     args, note = remediation._bind_instance("mount-upf-config", {}, {"upf": "aether-upf2/upf-0"})
     assert args == {"upf": "aether-upf2/upf-0"} and not note
@@ -138,14 +138,14 @@ def test_the_action_names_the_upf_it_takes():
 def test_a_upf_running_the_wrong_config_is_a_broken_core_function():
     """No UE has to fail first: the fix is verified by built == configured (the operator's datapath rule — wait for
     live traffic — still holds for routes, BESS rules and hops)."""
-    from TossiAN_core import actgate
+    from TossiANAF_core import actgate
     assert any("upf-pipeline-config:aether-upf2/upf-0".startswith(p) for p in actgate.CORE)
     assert not any(x.startswith(p) for p in actgate.CORE for x in ("bess-uplink:10.0.0.1", "hop:upf-ingress"))
 
 
 def test_a_scaled_out_upf_s_fault_never_explains_the_primary_s_hops_or_ues():
     """Live 2026-10-16: upf2's config drift was blamed for the primary's hop:upf-ingress (and so cleared to act)."""
-    from TossiAN_core import causality
+    from TossiANAF_core import causality
     upf2 = fact("upf-pipeline-config:aether-upf2/upf-0", False, "upf", "built from the image's file",
                 upf="aether-upf2/upf-0")
     primary = fact("upf-pipeline-config", False, "upf", "built from the image's file")
@@ -164,7 +164,7 @@ def test_the_master_stops_waiting_on_an_executor_that_restarted():
     """Live 2026-10-16: a roll replaced the executor 13 s after a session repair was handed to it; the master waited
     its 900 s and two UEs stayed without data 15 min longer."""
     import time
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     real = psop_driver.run_psop_a2at
 
     async def silent(*a, **k):                    # the stream of an executor that is gone: no event, no error

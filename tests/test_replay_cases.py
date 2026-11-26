@@ -5,8 +5,8 @@ lead causality to the same roots, and the root must still explain the same failu
 differently fails here, not in the next outage. A case whose recorded reading was WRONG is corrected by hand: edit its
 "expected" and say why in "expected_why".
 
-Add cases from a running TossiAN (every closed incident is kept on the master's state volume, in cases/):
-    kubectl -n <tossian namespace> cp <master pod>:<state dir>/cases tests/replay_cases
+Add cases from a running TossiANAF (every closed incident is kept on the master's state volume, in cases/):
+    kubectl -n <tossianaf namespace> cp <master pod>:<state dir>/cases tests/replay_cases
 Run:  python3 -m pytest tests/test_replay_cases.py
 """
 from __future__ import annotations

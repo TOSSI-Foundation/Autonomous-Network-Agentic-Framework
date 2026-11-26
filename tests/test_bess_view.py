@@ -12,11 +12,11 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ["TOSSIAN_MASTER_LEASE"] = "off"          # local gate tests (the master has tests/test_master.py)
+os.environ["TOSSIANAF_MASTER_LEASE"] = "off"          # local gate tests (the master has tests/test_master.py)
 os.environ.setdefault("AGENT_MEMORY_PATH", os.path.join(tempfile.mkdtemp(), "skillhub.db"))
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 
-from TossiAN_core import datapath, tools  # noqa: E402
+from TossiANAF_core import datapath, tools  # noqa: E402
 from tossicore_upf_agent import bess  # noqa: E402
 
 _REAL_PARSE = datapath._parse_frames
@@ -120,7 +120,7 @@ def test_the_parser_reads_the_inner_protocol_under_the_session_container():
 def test_the_drops_name_the_tunnel_its_session_and_dnn():
     """Live 2026-09-30: 10 pdrLookupFail drops per window were the phone's DNS to 8.8.8.8 on its IMS tunnel (APN set to
     ims) — the fact only counted them, and the UE's missing internet was chased as a BESS fault."""
-    from TossiAN_core import causality
+    from TossiANAF_core import causality
     prog = {**PROG, "192.168.101.1": {"teid": 2, "fseid": "9", "ts": "2026-09-30T05:24:47Z"}}
     frames = [{"dst": "192.168.252.3", "src": "192.168.1.119", "teid": 2, "inner_src": "192.168.101.1",
                "inner_dst": "8.8.8.8", "inner_proto": 17} for _ in range(8)]

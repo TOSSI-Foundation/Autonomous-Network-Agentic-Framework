@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-Multi-server (operator 2026-10-15: "add servers in the dashboard; TossiAN finds which workloads to watch; a wire issue at
+Multi-server (operator 2026-10-15: "add servers in the dashboard; TossiANAF finds which workloads to watch; a wire issue at
 an edge site is known instantly"), offline: the registry, discovery parsing (real output of server three), the
 classification of workloads, the watch facts (NIC carrier, flapping, links between sites) and their causality.
 Run:  python3 -m pytest tests/test_servers.py
@@ -19,8 +19,8 @@ os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
 os.environ.setdefault("AGENT_NAME", "master-agent")
 
-from TossiAN_core import causality, servers  # noqa: E402
-from TossiAN_core.model import fact as _fact  # noqa: E402
+from TossiANAF_core import causality, servers  # noqa: E402
+from TossiANAF_core.model import fact as _fact  # noqa: E402
 
 FIX = os.path.join(os.path.dirname(__file__), "fixtures", "discovery-three.txt")
 
@@ -50,7 +50,7 @@ def test_the_real_discovery_of_server_three_is_classified():
     s = servers.summary(d)
     assert any(n.startswith("amf-") for n in s["core-cp"]) and "upf-0" in s["upf"]
     assert any(n.startswith("ocudu-cu-") for n in s["cu"]) and len(s["du"]) == 2 and len(s["ue"]) == 2
-    assert any(n.startswith("infra-agent-") for n in s["tossi-an"]) and s.get("gnb") == ["gnbsim-1"]
+    assert any(n.startswith("infra-agent-") for n in s["tossi-anaf"]) and s.get("gnb") == ["gnbsim-1"]
     assert "bessd" not in s["upf"]                       # an NF in a pod is counted once, as its pod
     assert d["nics"]["eno1"]["carrier"] is True and d["nics"]["eno1"]["ips"]
 
@@ -118,7 +118,7 @@ def test_the_registry_add_remove_and_report():
     reg = servers_api.registry()
     assert [s["name"] for s in reg["servers"]] == ["five"] and reg["rediscover"] == ["five"]
     assert servers_api.registry()["rediscover"] == []                       # asked once
-    servers_api.report({"pubkey": "ssh-ed25519 AAAA tossi-an",
+    servers_api.report({"pubkey": "ssh-ed25519 AAAA tossi-anaf",
                         "discovery": {"five": servers.parse_discovery(open(FIX).read())},
                         "watch": {"five": {"reachable": True, "ssh_ms": 40, "nics": {}, "pings": {}}}})
     lst = servers_api.listing()
@@ -176,7 +176,7 @@ def test_a_machine_with_two_addresses_on_one_lan_keeps_one_name():
     assert [x["ip"] for x in by["192.168.1.112"]["addresses"]] == ["192.168.1.112", "10.8.0.3"]
 
 
-def test_the_servers_tab_marks_which_machines_tossi_an_manages():
+def test_the_servers_tab_marks_which_machines_tossi_anaf_manages():
     from master_agent import servers_api
     servers_api.report({"scan": servers.parse_scan(_SCAN)})
     servers_api.operator({"op": "add", "name": "edge-a", "address": "10.8.0.6", "user": "ubuntu", "site": "edge"})
@@ -190,16 +190,16 @@ def test_the_servers_tab_marks_which_machines_tossi_an_manages():
     servers_api.operator({"op": "remove", "name": "edge-a"})
 
 
-def test_the_server_tossi_an_runs_on_is_a_server_in_the_list():
+def test_the_server_tossi_anaf_runs_on_is_a_server_in_the_list():
     from master_agent import servers_api
     servers_api.report({"scan": servers.parse_scan(_SCAN),
                         "self_discovery": servers.parse_discovery(open(FIX).read()),
                         "self_watch": {"reachable": True, "nics": {"eno1": {"carrier": True, "carrier_changes": 1}}}})
-    me = servers_api.listing()["tossi_an_server"]
+    me = servers_api.listing()["tossi_anaf_server"]
     assert me["self"] and me["name"] == "192.168.1.113" and me["reachable"]
     assert "core-cp" not in me["workloads"]                     # a stack on the host counts only once the operator ticks it
     assert servers_api.operator({"op": "stacks", "self": True, "stacks": ["sdcore"]})["ok"]
-    assert "core-cp" in servers_api.listing()["tossi_an_server"]["workloads"]
+    assert "core-cp" in servers_api.listing()["tossi_anaf_server"]["workloads"]
     servers_api.operator({"op": "stacks", "self": True, "stacks": []})
     assert "hostname" not in me["host"] and me["host"].get("cpus")                 # its address, not its host name
     assert {a["kind"] for a in me["addresses"]} == {"lan"} and me["watch_nics"]["eno1"]["carrier"]   # the LAN only
@@ -215,7 +215,7 @@ def test_the_tab_offers_the_lan_only():
     edge = next(m for m in sc["machines"] if m["name"] == "192.168.1.115")
     assert [a["kind"] for a in edge["addresses"]] == ["lan"]                  # its VPN addresses are not shown
     assert {n["kind"] for n in sc["networks"]} == {"lan"}
-    me = servers_api.listing()["tossi_an_server"]
+    me = servers_api.listing()["tossi_anaf_server"]
     assert me is None or {a["kind"] for a in me["addresses"]} == {"lan"}
 
 
@@ -275,14 +275,14 @@ def test_a_server_added_before_it_is_connected_is_not_a_fault():
 
 def test_a_server_s_stacks_are_found_and_only_the_chosen_ones_are_watched():
     """Operator 2026-10-16: "my server runs normal things, AI things, some stack, and TossiCore or OCUDU or OAI — how does
-    TossiAN know to watch only those?" — stacks by namespace / name / image; the operator ticks which ones."""
+    TossiANAF know to watch only those?" — stacks by namespace / name / image; the operator ticks which ones."""
     d = servers.parse_discovery(open(FIX).read())
     found = {st["id"]: st for st in servers.stacks(d)}
-    assert {"sdcore", "ocudu", "tossi-an"} <= set(found) and "tossicore" not in found     # SD-Core is not TossiCore
+    assert {"sdcore", "ocudu", "tossi-anaf"} <= set(found) and "tossicore" not in found     # SD-Core is not TossiCore
     assert "aether-5gc" in found["sdcore"]["where"] and "ocudu" in found["ocudu"]["where"]
     assert found["sdcore"]["roles"].get("upf") and found["ocudu"]["roles"].get("du") == 2
     by_name = {w["name"]: w["stack"] for w in d["workloads"]}
-    assert by_name["sdcore-cp-agent-785b579b9-lvmch"] == "tossi-an"          # TossiAN's own agents are not TossiCore
+    assert by_name["sdcore-cp-agent-785b579b9-lvmch"] == "tossi-anaf"          # TossiANAF's own agents are not TossiCore
     assert by_name["gnbsim-1"] == "sdcore" and by_name["ocudu-ue-dd4b9cc49-c9q88"] == "ocudu"
     assert not by_name["prometheus-6f854fbf68-24wgf"] and not by_name["chaos-daemon-wqfw9"]   # not a 5G stack: ignored
     # an AI app's MongoDB and an OAI gNB on the same server
@@ -308,17 +308,17 @@ def test_a_server_s_stacks_are_found_and_only_the_chosen_ones_are_watched():
 
 def test_the_key_is_installed_once_with_a_password_that_is_never_kept():
     """Operator 2026-10-16: "I have to add these things? I didn't even know — how will any client know?" — type the
-    server's password once; TossiAN installs its own restricted key and forgets the password."""
+    server's password once; TossiANAF installs its own restricted key and forgets the password."""
     import json
     from master_agent import servers_api
-    servers_api.report({"pubkey": "ssh-ed25519 AAAAkey tossi-an", "scan": servers.parse_scan(_SCAN)})
+    servers_api.report({"pubkey": "ssh-ed25519 AAAAkey tossi-anaf", "scan": servers.parse_scan(_SCAN)})
     r = servers_api.operator({"op": "add", "name": "one", "address": "192.168.1.111", "user": "one", "password": "s3cr'et"})
     assert r["ok"] and "installing" in r["note"]
     lst = servers_api.listing()
     assert "s3cr" not in json.dumps(lst) and "s3cr" not in json.dumps(dict(servers_api._reg().items()))   # never kept
     one = next(x for x in lst["servers"] if x["name"] == "one")
     assert one["key_install"]["state"] == "installing"
-    assert lst["key_line"].startswith('from="192.168.1.113",no-port-forwarding') and lst["key_line"].endswith("tossi-an")
+    assert lst["key_line"].startswith('from="192.168.1.113",no-port-forwarding') and lst["key_line"].endswith("tossi-anaf")
     jobs = servers_api.registry()["install"]                       # handed to the infra agent ONCE
     assert jobs == [{"name": "one", "password": "s3cr'et", "line": lst["key_line"]}]
     assert servers_api.registry()["install"] == [] and "s3cr" not in json.dumps(servers_api._SEEN, default=str)
@@ -332,7 +332,7 @@ def test_the_key_is_installed_once_with_a_password_that_is_never_kept():
     servers_api.operator({"op": "remove", "name": "one"})
     # the host command reads the password from stdin: it is not in the command
     cmd = servers.install_key_command({"user": "one", "address": "192.168.1.111", "port": 22}, lst["key_line"])
-    assert "s3cr" not in cmd and "read -r TOSSIAN_PW" in cmd and "SSH_ASKPASS_REQUIRE=force" in cmd
+    assert "s3cr" not in cmd and "read -r TOSSIANAF_PW" in cmd and "SSH_ASKPASS_REQUIRE=force" in cmd
     import subprocess
     assert subprocess.run(["bash", "-n", "-c", cmd]).returncode == 0
     assert "wrong password" in servers.install_key_error("one@1.2.3.4: Permission denied (publickey,password).", "one")
@@ -427,8 +427,8 @@ def test_the_lan_offers_servers_by_ip_and_no_personal_computers():
     servers_api.operator({"op": "remove", "name": "192-168-1-116"})
 
 
-def test_the_tossi_an_host_can_be_looked_at_again():
-    """2026-10-19: Refresh did nothing on the TossiAN host (not in the registry: 'no such server')."""
+def test_the_tossi_anaf_host_can_be_looked_at_again():
+    """2026-10-19: Refresh did nothing on the TossiANAF host (not in the registry: 'no such server')."""
     from master_agent import servers_api
     r = servers_api.operator({"op": "rediscover", "self": True})
     assert r["ok"] and servers_api.SELF_REDISCOVER in servers_api.registry()["rediscover"]
@@ -467,7 +467,7 @@ def test_a_deployed_stack_is_watched_where_it_was_deployed_and_dropped_when_remo
     assert not servers_api.deployed({"server": "five", "stack": "../x", "deployed": True})["ok"]
 
 
-def test_a_core_deployed_on_the_tossian_host_is_watched_there_by_any_of_its_names(monkeypatch):
+def test_a_core_deployed_on_the_tossianaf_host_is_watched_there_by_any_of_its_names(monkeypatch):
     """The deploy agent calls its own server "host" (and says self); the master knows it by its id."""
     from master_agent import servers_api
     me: dict = {}
@@ -483,7 +483,7 @@ def test_a_core_deployed_on_the_tossian_host_is_watched_there_by_any_of_its_name
 
 def test_the_core_the_tossi_deploy_agent_deployed_is_tossicore_not_other_5g():
     """Our own deploy puts the core in namespace tossi-core with TOSSI-built images: it is TossiCore (its agents bind)."""
-    from TossiAN_core import servers
+    from TossiANAF_core import servers
     amf = {"namespace": "tossi-core", "name": "amf-666559b9f9-wlz9b", "kind": "core-cp",
            "images": ["docker.io/tossi/amf:3.3.2-edcb4bb-ims-1338"]}
     assert servers.stack_of(amf) == servers.CORE
@@ -495,14 +495,14 @@ def test_the_core_the_tossi_deploy_agent_deployed_is_tossicore_not_other_5g():
            "images": ["docker.io/adityagairola23/tossi-ran-rfsim-mono:ocudu-dev_26_10-0fc9ea0"]}
     assert servers.stack_of(gnb) == "tossiran" and servers.STACK_LABEL["tossiran"] == "TossiRAN"     # not OCUDU
     assert servers.stack_of({"namespace": "ocudu", "name": "ocudu-cu-0", "kind": "ran-cu", "images": ["x/ocudu-cu:1"]}) == "ocudu"
-    from TossiAN_core import fleet
+    from TossiANAF_core import fleet
     assert fleet.roles_for("sdcore") == fleet.roles_for(servers.CORE) and fleet.roles_for("tossiran") == fleet.roles_for("ocudu")
     # the platform NMS's own database is not the core
     assert servers.stack_of({"namespace": "tossi-nms", "name": "mongodb-0", "kind": "core-cp",
                              "images": ["docker.io/library/mongo:7.0"]}) != servers.CORE
 
 
-def test_before_the_first_scan_the_tossian_host_is_named_by_its_lan_address(monkeypatch):
+def test_before_the_first_scan_the_tossianaf_host_is_named_by_its_lan_address(monkeypatch):
     """Right after the master starts there is no scan yet: the host's own LAN address names it, never the cluster's
     pod-network interface (live 2026-10-28: Calico's vxlan 10.42.166.128 sorted first and named the host for good)."""
     from master_agent import servers_api
@@ -519,12 +519,12 @@ def test_what_the_agents_last_saw_is_kept_across_a_master_restart():
     from master_agent import servers_api
     servers_api.report({"scan": servers.parse_scan(_SCAN), "self_discovery": servers.parse_discovery(open(FIX).read())})
     before = servers_api.listing()
-    assert before["scan"]["machines"] and before["tossi_an_server"]["address"]
+    assert before["scan"]["machines"] and before["tossi_anaf_server"]["address"]
     servers_api._SEEN["scan"], servers_api._SEEN["self_discovery"] = {}, {}      # a restart: memory empty
     servers_api._KEPT = None
     after = servers_api.listing()
     assert after["scan"]["machines"] == before["scan"]["machines"]
-    assert after["tossi_an_server"]["address"] == before["tossi_an_server"]["address"]
+    assert after["tossi_anaf_server"]["address"] == before["tossi_anaf_server"]["address"]
     servers_api.report({"scan": {"networks": [], "servers": []}})                   # a newer scan wins at once
     servers_api._SEEN["scan"] = {}
     servers_api._KEPT = None

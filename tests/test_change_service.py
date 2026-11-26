@@ -15,17 +15,17 @@ import time
 import types
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-_TMP = tempfile.mkdtemp(prefix="tossi-an-change-")
-os.environ.update({"TOSSIAN_TOOLGATEWAY_DEV": "1", "AGENT_NAME": "infra-agent", "TOSSIAN_EXECUTORS": "infra-agent",
-                   "TOSSIAN_CHANGE_FAKE": "on", "TOSSIAN_CHANGE_DB": os.path.join(_TMP, "change.db"),
-                   "TOSSIAN_MASTER_LEASE": "off", "TOSSIAN_OPERATOR_TOKEN": "op-secret",
+_TMP = tempfile.mkdtemp(prefix="tossi-anaf-change-")
+os.environ.update({"TOSSIANAF_TOOLGATEWAY_DEV": "1", "AGENT_NAME": "infra-agent", "TOSSIANAF_EXECUTORS": "infra-agent",
+                   "TOSSIANAF_CHANGE_FAKE": "on", "TOSSIANAF_CHANGE_DB": os.path.join(_TMP, "change.db"),
+                   "TOSSIANAF_MASTER_LEASE": "off", "TOSSIANAF_OPERATOR_TOKEN": "op-secret",
                    "AGENT_MEMORY_PATH": os.path.join(_TMP, "skillhub.db")})
 
 import pytest  # noqa: E402
 
-from TossiAN_core import config, skills  # noqa: E402
-from TossiAN_core.change import service  # noqa: E402
-from TossiAN_core.change.model import local_target  # noqa: E402
+from TossiANAF_core import config, skills  # noqa: E402
+from TossiANAF_core.change import service  # noqa: E402
+from TossiANAF_core.change.model import local_target  # noqa: E402
 
 INFRA = types.SimpleNamespace(name="infra-agent")
 CP = types.SimpleNamespace(name="tossicore-cp-agent")
@@ -46,7 +46,7 @@ def fast_engine(monkeypatch):
         monkeypatch.setattr(obj, "sleep", sleep)
     monkeypatch.setattr(eng, "facts", lambda: {"core:amf": {"id": "core:amf", "status": "ok"}})
     monkeypatch.setattr(eng, "notify", lambda skill, payload: None)
-    from TossiAN_core.change.lease import LocalLeases  # actgate's settle runs on the real clock
+    from TossiANAF_core.change.lease import LocalLeases  # actgate's settle runs on the real clock
     monkeypatch.setattr(eng, "leases", LocalLeases(clock=clock))
     yield eng
 
@@ -132,7 +132,7 @@ def test_the_legacy_free_form_path_is_unchanged():
 def test_a_confirmed_reading_reaches_the_change_engine_not_the_legacy_planner(monkeypatch):
     """Live 2026-10-18: the master's {intent, reading, answers} went to the legacy dry-run planner (10 min of ReAct),
     timed out as "no executor answered" and fell to the Orchestration Center."""
-    from TossiAN_core import remediation
+    from TossiANAF_core import remediation
     monkeypatch.setattr(remediation, "plan_change", lambda *a, **k: pytest.fail("legacy planner called"))
     params = {"intent": "switch ocudu-du-2 to the N310", "reading": {"kind": "change", "targets": ["ocudu-du-2"],
                                                                      "changes": []}, "answers": {}, "by": "operator"}
@@ -142,7 +142,7 @@ def test_a_confirmed_reading_reaches_the_change_engine_not_the_legacy_planner(mo
 
 
 def test_negotiation_proposal_is_where_the_workflow_engine_reads_it():
-    from TossiAN_core import a2at_gates, server
+    from TossiANAF_core import a2at_gates, server
     from workflow_engine.client.a2at_messages import A2atMessages
     neg = a2at_gates.input_required("change CP-1", {"approval": "approve plan CP-1"})
     md = server.negotiation_metadata(neg)
@@ -156,7 +156,7 @@ def test_negotiation_proposal_is_where_the_workflow_engine_reads_it():
 def _loop(monkeypatch, eng):
     """Executor -> master records (Notification-T) and master -> executor decisions (A2A-T), in one process."""
     from master_agent import a2a_skills, change_records
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     monkeypatch.setattr(eng, "notify", lambda skill, payload: a2a_skills.HANDLERS[skill](payload))
     seen = []
 
@@ -207,7 +207,7 @@ def test_the_operator_approves_through_the_master(monkeypatch, fast_engine):
 def test_accept_and_run_runs_the_plan_the_answer_made_and_retires_the_old_one(monkeypatch, fast_engine):
     """Live 2026-10-18: each "Accept and continue" made a new plan while the panel kept the old one asking — ten clicks,
     ten plans, nothing ran, and the plan previews used up the gateway's blast-radius budget."""
-    from TossiAN_core.change.model import Expectation, Precondition
+    from TossiANAF_core.change.model import Expectation, Precondition
     records, seen = _loop(monkeypatch, fast_engine)
     key = f"{local_target('fake')}|fake:Group::demo"
     service._STATE["fake"].preconditions[key] = [Precondition(
@@ -238,7 +238,7 @@ def test_a_plan_preview_is_never_charged_to_the_blast_radius(monkeypatch):
     import urllib.request
     from http.server import ThreadingHTTPServer
 
-    from TossiAN_core import toolgateway_service as gw
+    from TossiANAF_core import toolgateway_service as gw
     monkeypatch.setattr(gw, "decide", lambda r: ("allow", "ok"))
     monkeypatch.setattr(gw, "_tok_ok", lambda *a: True)
     monkeypatch.setattr(gw, "_audit", lambda *a: None)

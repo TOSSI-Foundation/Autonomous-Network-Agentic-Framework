@@ -1,4 +1,4 @@
-# OCUDU CU/DU on Kubernetes, watched by the TossiAN agents
+# OCUDU CU/DU on Kubernetes, watched by the Tossi ANAF agents
 
 `ocudu-split/` is a Helm chart that runs the OCUDU gNB (TOSSI-Foundation/OCUDU-RAN, `dev` a91a0f8e5) as two pods:
 the **CU** (`ocu`: CU-CP and CU-UP) and the **DU** (`odu`). The DU runs any split, chosen by `du.ru.mode`:
@@ -52,7 +52,7 @@ Push both images to a registry the cluster pulls from, or load them into each no
 `docker save <image> | sudo ctr -n k8s.io images import -`. RKE2 ships `ctr` under `/var/lib/rancher/rke2/bin`
 and uses the socket `/run/k3s/containerd/containerd.sock`.
 
-If the image is built for an instruction set such as AVX-512, set `TOSSIAN_OCUDU_CPU_FLAGS` (e.g. `avx512f`) in
+If the image is built for an instruction set such as AVX-512, set `TOSSIANAF_OCUDU_CPU_FLAGS` (e.g. `avx512f`) in
 `ocudu-agent-config`. The DU agent then checks that each node it lands on can run it (`host:cpu-isa`).
 
 ## 2. Site values, then validate
@@ -82,10 +82,10 @@ kubectl apply -f deploy/k8s-ocudu-agents.yaml
 
 The agents' ConfigMap `ocudu-agent-config` must match the chart's names. The chart defaults are: namespace
 `ocudu`; Deployments, pod prefixes and app labels `ocudu-cu` / `ocudu-du`; ConfigMaps `ocudu-cu-config` /
-`ocudu-du-config`. If you change any of these, update the matching `TOSSIAN_OCUDU_*` keys and the namespace of the
+`ocudu-du-config`. If you change any of these, update the matching `TOSSIANAF_OCUDU_*` keys and the namespace of the
 Role in that file.
 
-Both agents, the tool gateway and infra-agent must run the same `tossi-an-agents` build: 0.53 or later.
+Both agents, the tool gateway and infra-agent must run the same `tossi-anaf-agents` build: 0.53 or later.
 
 ## ZeroMQ notes
 

@@ -13,9 +13,9 @@ import time
 import types
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ.setdefault("TOSSIAN_TOOLGATEWAY_DEV", "1")
+os.environ.setdefault("TOSSIANAF_TOOLGATEWAY_DEV", "1")
 
-from TossiAN_core import actgate  # noqa: E402
+from TossiANAF_core import actgate  # noqa: E402
 
 NOW = time.time()
 

@@ -14,20 +14,20 @@ import tempfile
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ["TOSSIAN_MASTER_LEASE"] = "off"
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_MASTER_LEASE"] = "off"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
 
-import TossiAN_core  # noqa: E402
+import TossiANAF_core  # noqa: E402
 
 _EVENTS: list = []
 _stub = SimpleNamespace(call=lambda agent, skill, params, timeout_s=0: _EVENTS.append((agent, skill, params)) or {"ok": True})
-sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = _stub     # the A2A-T wire is not under test
+sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = _stub     # the A2A-T wire is not under test
 
-from TossiAN_core import config, remediation, scaleops  # noqa: E402
-from TossiAN_core.model import ActionResult, Diagnosis  # noqa: E402
+from TossiANAF_core import config, remediation, scaleops  # noqa: E402
+from TossiANAF_core.model import ActionResult, Diagnosis  # noqa: E402
 from infra_agent import domain as infra  # noqa: E402
 
 config.report_action = lambda *a, **k: None
@@ -74,7 +74,7 @@ def test_runbook_steps_roll_back_too_and_an_unfixed_harm_is_reported():
 def test_the_undo_of_the_agents_own_data_write_runs_without_a_card():
     """A tentative fix that did not clear its fault is put back at once — the gateway must not turn that undo into
     an approval card (live 2026-09-30: restore-data-backup is needs_approval, so the rollback would have stalled)."""
-    from TossiAN_core import toolgateway
+    from TossiANAF_core import toolgateway
     seen: list = []
     real = toolgateway.check
     def gate(**kw):
@@ -143,7 +143,7 @@ def test_a_route_is_put_back_exactly_or_removed_when_there_was_none():
 
 
 def test_a_scale_records_the_opposite_scale_as_its_undo():
-    from TossiAN_core import taskt
+    from TossiANAF_core import taskt
     taskt.available = lambda: False                                      # raw typed args (no SDK here)
     scaleops.scale_out_upf = lambda dry: ActionResult(True, "upf-1 up")
     r = scaleops.scale_nf({"nf": "upf", "action": "out", "count": 1}, True, False)
@@ -234,7 +234,7 @@ def test_old_text_backups_and_foreign_files_are_never_restored():
 
 
 def test_undoing_a_data_write_needs_the_operator():
-    from TossiAN_core import toolbox
+    from TossiANAF_core import toolbox
     assert toolbox.entry("restore-data-backup").get("needs_approval") is True
     assert not toolbox.entry("restore-upf-backup").get("needs_approval")                  # route/config: L4
 

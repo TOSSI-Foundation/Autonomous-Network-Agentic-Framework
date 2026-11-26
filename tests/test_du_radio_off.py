@@ -16,7 +16,7 @@ os.environ.setdefault("AGENT_MEMORY_PATH", os.path.join(tempfile.mkdtemp(), "ski
 
 from du_agent import domain as du  # noqa: E402
 from master_agent import understand as u  # noqa: E402
-from TossiAN_core import ocudu  # noqa: E402
+from TossiANAF_core import ocudu  # noqa: E402
 
 
 class D:

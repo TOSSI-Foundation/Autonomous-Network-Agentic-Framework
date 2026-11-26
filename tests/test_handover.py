@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """An update never leaves the network unwatched (operator 2026-10-29: "each fix start agent is very bad idea"): the new
 copy of an agent runs next to the old one, perceives at once, changes nothing until the old copy hands its act token
-over; the master gives the token to one copy at a time; the TossiAN host keeps its name across master restarts and the
+over; the master gives the token to one copy at a time; the TossiANAF host keeps its name across master restarts and the
 fleet supervisor writes an agent's settings in the order an install writes them (live 2026-10-29: every install
 stopped the agents, renamed the host twice and rolled each agent two or three times)."""
 from __future__ import annotations
@@ -17,13 +17,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 os.environ.setdefault("AGENT_NAME", "tossicore-upf-agent")
 
 import pytest  # noqa: E402
 
 from master_agent import incidents  # noqa: E402
-from TossiAN_core import actgate, handover, psop_driver  # noqa: E402
+from TossiANAF_core import actgate, handover, psop_driver  # noqa: E402
 
 
 @pytest.fixture
@@ -52,7 +52,7 @@ def master(monkeypatch):
 
 def _copy(monkeypatch, pod: str, served: bool = True):
     """This process as one copy of the agent (its pod name), with a fresh hand-over state; `served`: its keeper runs
-    (TossiAN_core.server starts it — the tests ask the master themselves)."""
+    (TossiANAF_core.server starts it — the tests ask the master themselves)."""
     monkeypatch.setattr(handover, "INSTANCE", pod)
     monkeypatch.setenv("HOSTNAME", pod)
     handover._S.update(holds=False, other="", asked=0.0, started=time.time(), ready_at=0.0, stopping=False,
@@ -176,15 +176,15 @@ def test_ready_after_the_first_cycle_or_the_backstop(monkeypatch):
 def test_the_fleet_writes_its_settings_where_an_install_put_them():
     from master_agent import supervisor
     base = [{"name": "AGENT_NAME", "value": "infra-agent"}, {"name": "KUBECONFIG", "value": "/k"},
-            {"name": "TOSSIAN_NAMESPACES", "value": "a,b"}, {"name": "T", "valueFrom": {"secretKeyRef": {}}}]
-    out = supervisor._env_set(base, {"KUBECONFIG": "/k", "AGENT_NAME": "infra-agent", "TOSSIAN_TARGET": "s/x"},
-                              {"TOSSIAN_NAMESPACES"})
-    assert [e["name"] for e in out] == ["AGENT_NAME", "KUBECONFIG", "T", "TOSSIAN_TARGET"]
-    assert supervisor._env_set(out, {"KUBECONFIG": "/k", "AGENT_NAME": "infra-agent", "TOSSIAN_TARGET": "s/x"},
-                               {"TOSSIAN_NAMESPACES"}) == out              # the same answer twice: no new pod template
+            {"name": "TOSSIANAF_NAMESPACES", "value": "a,b"}, {"name": "T", "valueFrom": {"secretKeyRef": {}}}]
+    out = supervisor._env_set(base, {"KUBECONFIG": "/k", "AGENT_NAME": "infra-agent", "TOSSIANAF_TARGET": "s/x"},
+                              {"TOSSIANAF_NAMESPACES"})
+    assert [e["name"] for e in out] == ["AGENT_NAME", "KUBECONFIG", "T", "TOSSIANAF_TARGET"]
+    assert supervisor._env_set(out, {"KUBECONFIG": "/k", "AGENT_NAME": "infra-agent", "TOSSIANAF_TARGET": "s/x"},
+                               {"TOSSIANAF_NAMESPACES"}) == out              # the same answer twice: no new pod template
 
 
-def test_the_tossian_host_keeps_its_name_across_master_restarts(monkeypatch):
+def test_the_tossianaf_host_keeps_its_name_across_master_restarts(monkeypatch):
     """Live 2026-10-29: before the first scan the sorted addresses named the host after its WireGuard address (an
     interface named after the server), after the scan after its LAN address — each rename stopped and re-bound the
     core's agents."""

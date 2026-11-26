@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """
 After a reboot (or a wiped network) a server goes back to the state its stack served with, fast: the cluster service
-first, then every recorded host dependency (TossiAN_core.stackdeps decides what they are, from each workload's own spec
+first, then every recorded host dependency (TossiANAF_core.stackdeps decides what they are, from each workload's own spec
 and config — tests/test_stackdeps.py), then pods in a back-off they no longer need (operator 2026-10-21).
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import known_good_restore as kgr  # noqa: E402
+from TossiANAF_core import known_good_restore as kgr  # noqa: E402
 
 
 class Server:
@@ -23,7 +23,7 @@ class Server:
         self.deps = [{"kind": "nic", "key": "gnbaccess", "ok": False, "fixable": True, "evidence": "interface gone",
                       "dep": {"kind": "nic"}},
                      {"kind": "vfs", "key": "enp175s0f1", "ok": False, "fixable": True, "evidence": "VFs none",
-                      "dep": {"kind": "vfs"}, "unit": "tossi-an-vfs-enp175s0f1.service"},
+                      "dep": {"kind": "vfs"}, "unit": "tossi-anaf-vfs-enp175s0f1.service"},
                      {"kind": "nic", "key": "eno2", "ok": False, "fixable": False, "evidence": "no carrier",
                       "dep": {"kind": "nic"}}]
 
@@ -87,6 +87,6 @@ def test_a_cluster_stuck_activating_is_restarted_not_left_waiting(monkeypatch):
 
 
 def test_the_restore_code_holds_no_site_value():
-    src = open(os.path.join(os.path.dirname(__file__), "..", "src", "TossiAN_core", "known_good_restore.py")).read()
+    src = open(os.path.join(os.path.dirname(__file__), "..", "src", "TossiANAF_core", "known_good_restore.py")).read()
     for site in ("enp175", "Server_", "192.168", "ofh", "7.2", "fronthaul_pf", "linuxptp"):
         assert site not in src, site

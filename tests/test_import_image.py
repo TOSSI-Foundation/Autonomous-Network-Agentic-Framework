@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import pytest  # noqa: E402
 
-from TossiAN_core import checks, node_tools, toolbox  # noqa: E402
+from TossiANAF_core import checks, node_tools, toolbox  # noqa: E402
 
 IMG = "ocudu/ocudu:dev-a91a0f8e5"
 
@@ -58,7 +58,7 @@ def test_import_copies_pins_and_recreates_only_the_failing_pods(node):
 
 def test_import_is_refused_for_an_image_no_failing_pod_wants_or_with_no_local_copy(node):
     r = node_tools.import_image("evil/thing:1", authorized=True, dry_run=False)
-    assert not r.ok and "no TossiAN pod is failing" in r.detail
+    assert not r.ok and "no TossiANAF pod is failing" in r.detail
     node["docker"] = False
     r = node_tools.import_image(IMG, authorized=True, dry_run=False)
     assert not r.ok and "not in this node's Docker store" in r.detail
@@ -84,7 +84,7 @@ def _f(fid, owner, ok=False, **kw):
 
 
 def test_a_pod_failing_on_its_image_explains_its_own_workload_not_being_ready():
-    from TossiAN_core import causality
+    from TossiANAF_core import causality
     img = _f("pods-not-unhealthy", "infra", pods=["ocudu/ocudu-cu-659dffc859-wxhv4"])
     assert causality._explains(img, _f("nf-ready:ocudu-cu", "cu", cu="ocudu-cu"))
     assert not causality._explains(img, _f("nf-ready:ocudu-du", "du", du="ocudu-du"))       # another workload
@@ -93,7 +93,7 @@ def test_a_pod_failing_on_its_image_explains_its_own_workload_not_being_ready():
 
 def test_the_infra_fix_for_another_agents_down_nf_passes_the_gate(monkeypatch):
     """The infra agent's root (its facts) explains the CU agent's nf-ready (the master's facts): acted on."""
-    from TossiAN_core import actgate, service_truth
+    from TossiANAF_core import actgate, service_truth
     mine = [_f("pods-not-unhealthy", "infra", pods=["ocudu/ocudu-cu-659dffc859-wxhv4"])]
     theirs = mine + [_f("nf-ready:ocudu-cu", "cu", cu="ocudu-cu")]
     monkeypatch.setattr(actgate, "_all_facts", lambda: theirs)
@@ -109,7 +109,7 @@ def test_the_infra_fix_for_another_agents_down_nf_passes_the_gate(monkeypatch):
 
 
 def test_perception_measures_where_an_unpullable_image_is_and_marks_the_cause(node, monkeypatch):
-    from TossiAN_core import model
+    from TossiANAF_core import model
     from infra_agent import domain
     from infra_agent import remote
     monkeypatch.setattr(domain, "_known_good_facts", lambda: [])
@@ -136,13 +136,13 @@ def test_the_incident_reads_its_own_agents_fact_and_names_that_agent():
     incidents._LOADED["done"] = True
     journal._STATE.update(changes=[], seq=0)
     journal._LOADED["done"] = True
-    three = _f("pods-not-unhealthy", "infra", evidence="1 TossiAN pod(s) failing on image pull / crash: ['ocudu/cu-1']")
-    one = {"id": "pods-not-unhealthy", "status": "ok", "owner": "infra", "evidence": "no TossiAN pod failing"}
+    three = _f("pods-not-unhealthy", "infra", evidence="1 TossiANAF pod(s) failing on image pull / crash: ['ocudu/cu-1']")
+    one = {"id": "pods-not-unhealthy", "status": "ok", "owner": "infra", "evidence": "no TossiANAF pod failing"}
     incidents._incident("pods-not-unhealthy", "infra", "infra-agent-192-168-1-113")
     [p] = incidents.problems({"pods-not-unhealthy": one}, by_agent={
         ("infra-agent", "pods-not-unhealthy"): one, ("infra-agent-192-168-1-113", "pods-not-unhealthy"): three})
     assert p["agent"] == "infra-agent-192-168-1-113"
-    assert p["title"].startswith("1 TossiAN pod(s) failing on image pull") and "check failed" not in p["title"]
+    assert p["title"].startswith("1 TossiANAF pod(s) failing on image pull") and "check failed" not in p["title"]
 
 
 def test_an_incident_without_a_failure_sentence_is_titled_in_words():

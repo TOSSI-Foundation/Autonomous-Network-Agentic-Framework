@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """
 A host networking setting a reboot wipes is repaired at once (operator 2026-10-16: "remove my N3/N2 routing ... see that
-TossiAN perceives it, how fast, diagnoses, fixes, learns — with clear latency"). Live run 1: the UE-pool return route was
-deleted; TossiAN perceived it after 72 s, investigated a wrong cause with the model for 6 min, and its gate refused the fix
+TossiANAF perceives it, how fast, diagnoses, fixes, learns — with clear latency"). Live run 1: the UE-pool return route was
+deleted; TossiANAF perceived it after 72 s, investigated a wrong cause with the model for 6 min, and its gate refused the fix
 ("explains none of the failing services ['hop:upf-uplink-forward']") — the trace had captured N6 on the WAN NIC because it
 chose the capture point by the very route that was gone. The harness restored the route after 600 s.
   * the trace captures N6 where the host reaches the UPF's own N6 address, never via the UE pool's route
@@ -25,9 +25,9 @@ _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
 
-from TossiAN_core import actgate, causality, datapath  # noqa: E402
-from TossiAN_core.model import Diagnosis  # noqa: E402
-from TossiAN_core.model import fact as _fact  # noqa: E402
+from TossiANAF_core import actgate, causality, datapath  # noqa: E402
+from TossiANAF_core.model import Diagnosis  # noqa: E402
+from TossiANAF_core.model import fact as _fact  # noqa: E402
 
 
 def fact(fid, ok, owner, ev, **kw):
@@ -74,9 +74,9 @@ def test_a_measured_host_datapath_break_is_repaired_whichever_hop_the_trace_blam
 
 
 def test_the_sentinel_dispatches_the_repair_without_waiting_for_the_cycle():
-    from TossiAN_core import config, diagnosis, investigate, perception, remediation, server
+    from TossiANAF_core import config, diagnosis, investigate, perception, remediation, server
     os.environ["SELF_MONITOR_INTERVAL_S"] = "60"            # the full cycle: far slower than the sentinel
-    os.environ["TOSSIAN_SENTINEL_S"] = "0.2"
+    os.environ["TOSSIANAF_SENTINEL_S"] = "0.2"
     began, ran = time.time(), []
     reads = {"n": 0}
 
@@ -101,14 +101,14 @@ def test_the_sentinel_dispatches_the_repair_without_waiting_for_the_cycle():
     finally:
         (perception.perceive, diagnosis.diagnose, remediation.remediate, config.report_action,
          investigate.start) = saved
-        os.environ.pop("TOSSIAN_SENTINEL_S", None)
+        os.environ.pop("TOSSIANAF_SENTINEL_S", None)
     assert ran and ran[0][0] == "fact:host-ue-pool-route" and ran[0][1] - began < 3     # seconds, not a 30 s cycle
 
 
 def test_a_past_crash_s_measured_damage_is_repaired_not_filed_as_its_symptom():
     """Live 2026-10-16 18:43: bessd restarted, BESS lost both UEs' sessions (measured); the verdict 'restart:bessd' (a past
     event — nothing to undo) ended 'undetermined, no change on a guess' and nothing repaired the sessions for 6 h."""
-    from TossiAN_core import diagnosis, investigate
+    from TossiANAF_core import diagnosis, investigate
     now = time.time()
     crash = fact("restart:bessd", True, "upf", "bessd restarted (exit 139)", finished_at=now - 300)
     lost = [fact(f"bess-session:192.168.100.{i}", False, "upf", "programmed earlier, but bessd restarted — BESS lost "
@@ -129,7 +129,7 @@ def test_a_past_crash_s_measured_damage_is_repaired_not_filed_as_its_symptom():
 
 def test_sessions_lost_to_a_bessd_restart_are_measured_and_repaired_together():
     """The overnight variant: programmed, then bessd restarted, the uplink not forwarded — measured, both UEs one event."""
-    from TossiAN_core import remediation
+    from TossiANAF_core import remediation
     from tossicore_upf_agent import bess
     prog = {ue: {"teid": t, "fseid": "1", "ts": "2026-10-16T07:27:25Z"} for ue, t in
             (("192.168.100.7", 2), ("192.168.100.9", 4))}
@@ -151,7 +151,7 @@ def test_sessions_lost_to_a_bessd_restart_are_measured_and_repaired_together():
 
 def test_a_peer_s_stale_copy_never_hides_the_agent_s_own_reading():
     """Live 2026-10-17 demo: infra's own gnb-n2 'ok' and a relayed 'unknown' copy; the copy won and the gate refused."""
-    from TossiAN_core import perception
+    from TossiANAF_core import perception
     own = fact("gnb-n2", True, "ran", "1 gNB holds N2", source="AMF kernel SCTP associations")
     copy = fact("gnb-n2", None, "ran", "no fresh read", source="AMF kernel SCTP associations (via tossicore-upf-agent)")
     copy.update(status="unknown")

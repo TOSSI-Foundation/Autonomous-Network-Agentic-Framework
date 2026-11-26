@@ -14,12 +14,12 @@ import json
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ["TOSSIAN_MASTER_LEASE"] = "off"          # local gate tests (the master has tests/test_master.py)
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"          # no gateway in unit tests (production fails closed)
+os.environ["TOSSIANAF_MASTER_LEASE"] = "off"          # local gate tests (the master has tests/test_master.py)
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"          # no gateway in unit tests (production fails closed)
 import tempfile  # noqa: E402
 os.environ.setdefault("AGENT_MEMORY_PATH", os.path.join(tempfile.mkdtemp(), "skillhub.db"))   # never the pod path
 
-from TossiAN_core import datapath, diagnosis, gnb_state, model, node_tools, perception, tools  # noqa: E402
+from TossiANAF_core import datapath, diagnosis, gnb_state, model, node_tools, perception, tools  # noqa: E402
 
 N3, N6, UE, GNB, TEID = "192.168.252.3", "192.168.250.3", "192.168.100.11", "192.168.1.119", 203
 UPF_MAC, HOST_MAC = "5e:93:0d:92:cf:e5", "e6:ca:9e:94:b1:3a"
@@ -326,7 +326,7 @@ def _iso(off):
 
 
 def test_recent_container_crash_is_a_fact_with_its_trigger():
-    from TossiAN_core import restarts
+    from TossiANAF_core import restarts
     from tossicore_upf_agent import domain as upf, live
     fin = _iso(-60)
     pods = [{"metadata": {"name": "upf-0"}, "status": {"containerStatuses": [
@@ -345,7 +345,7 @@ def test_recent_container_crash_is_a_fact_with_its_trigger():
 
 
 def test_rollout_flapping_is_a_fact():
-    from TossiAN_core import restarts
+    from TossiANAF_core import restarts
     rs = [{"metadata": {"creationTimestamp": _iso(-o), "ownerReferences": [{"kind": "Deployment", "name": "upf-adapter"}]}}
           for o in (3000, 2000, 1000, 100)] + \
          [{"metadata": {"creationTimestamp": _iso(-500), "ownerReferences": [{"kind": "Deployment", "name": "amf"}]}}]
@@ -355,7 +355,7 @@ def test_rollout_flapping_is_a_fact():
 
 
 def test_bess_routes_only_count_after_bessd_start_and_routectl_disconnect():
-    from TossiAN_core.livelog import Source
+    from TossiANAF_core.livelog import Source
     from tossicore_upf_agent import live
     for k in list(live.SOURCES):
         live.SOURCES[k] = Source(k, lambda: None, live.SOURCES[k].container, live.SOURCES[k].handler, sbi=False)
@@ -373,7 +373,7 @@ def test_bess_routes_only_count_after_bessd_start_and_routectl_disconnect():
 
 
 def test_pfcp_session_rejects_are_a_fact():
-    from TossiAN_core.livelog import Source
+    from TossiANAF_core.livelog import Source
     from tossicore_upf_agent import live
     p = live.SOURCES["pfcp-agent"] = Source("pfcp-agent", lambda: None, "pfcp-agent", live.SOURCES["pfcp-agent"].handler, sbi=False)
     _feed(p, [(-20, "2026-09-25T04:59:11.502Z\tERROR\tpfcpiface/messages.go:142\terror handling PFCP message type "
@@ -638,7 +638,7 @@ def _feed(src, lines, pod="p-0"):
 
 
 def test_livelog_generic_error_and_sbi_facts():
-    from TossiAN_core.livelog import Source
+    from TossiANAF_core.livelog import Source
     src = Source("udr", lambda: "udr-0")
     _feed(src, [(-30, _sbi(200, "GET", "/a")), (-20, _sbi(503, "GET", "/b")), (-10, _zl("boom", "ERROR"))])
     f = {x["id"]: x for x in src.facts("cp")}
@@ -654,7 +654,7 @@ def test_livelog_generic_error_and_sbi_facts():
 
 
 def test_patterns_mask_variables_so_one_event_is_one_template():
-    from TossiAN_core import logpatterns as lp
+    from TossiANAF_core import logpatterns as lp
     tr = lp.Tracker()
     now = time.time()
     for i, ip in enumerate(("10.42.0.73", "10.42.0.99")):
@@ -664,7 +664,7 @@ def test_patterns_mask_variables_so_one_event_is_one_template():
 
 
 def test_patterns_new_spike_and_silence_against_the_nfs_own_history():
-    from TossiAN_core import logpatterns as lp
+    from TossiANAF_core import logpatterns as lp
     tr, now = lp.Tracker(), time.time()
     hb = "2026-09-26T00:00:00.000Z\tINFO\tconsumer/nf_management.go:90\tnf profile [AMF] update success\t{}"
     for k in range(0, 5400, 60):                            # a heartbeat every minute for 90 min ...
@@ -683,7 +683,7 @@ def test_patterns_new_spike_and_silence_against_the_nfs_own_history():
 
 
 def test_patterns_go_to_diagnosis_only_when_tied_to_a_failing_service():
-    from TossiAN_core import logpatterns as lp
+    from TossiANAF_core import logpatterns as lp
     now = time.time()
     an = lambda ex, lvl="ERROR", t=now - 60: {"kind": "new", "template": ex, "level": lvl, "first": t, "last": t,  # noqa: E731
                                               "count": 1, "recent": 1, "baseline": 0, "example": ex, "from": t, "to": t}
@@ -719,8 +719,8 @@ def test_ue_journey_starts_the_chain_at_the_first_warning_of_the_latest_attempt(
 def test_ue_service_judges_the_dnns_the_ue_asked_for():
     """0.44-0.46 (operator): ue-service judges the DNNs the UE REQUESTED — a configured DNN it never asked for is not a
     core failure (that is ue-dnns', informational); a requested one without a session is."""
-    from TossiAN_core import gnb_state
-    from TossiAN_core.livelog import Source
+    from TossiANAF_core import gnb_state
+    from TossiANAF_core.livelog import Source
     from tossicore_cp_agent import live
     for k in list(live.SOURCES):
         live.SOURCES[k] = Source(k, lambda: None, live.SOURCES[k].container, live.SOURCES[k].handler, sbi=False)
@@ -743,8 +743,8 @@ def test_a_dnn_the_ue_never_asked_for_is_the_ues_side_and_explains_its_missing_s
     """Live 2026-09-30: the phone's APN was 'ims' — for 5 h it asked only for 'ims', and the missing internet session was
     pinned on a stale NRF record by fact type. The DNNs a UE asks for are perceived; what it never asked for is the
     UE's own setting (owner "ue": told, not repaired) and explains THAT UE's missing service."""
-    from TossiAN_core import causality, gnb_state
-    from TossiAN_core.livelog import Source
+    from TossiANAF_core import causality, gnb_state
+    from TossiANAF_core.livelog import Source
     from tossicore_cp_agent import live
     for k in list(live.SOURCES):
         live.SOURCES[k] = Source(k, lambda: None, live.SOURCES[k].container, live.SOURCES[k].handler, sbi=False)
@@ -783,7 +783,7 @@ def test_a_dnn_the_ue_never_asked_for_is_the_ues_side_and_explains_its_missing_s
 
 
 def test_livelog_reads_only_new_lines_and_resets_on_new_pod():
-    from TossiAN_core.livelog import Source
+    from TossiANAF_core.livelog import Source
     seen, ident = [], {"v": "uid-1/0"}
     src = Source("amf", lambda: "amf-0", handler=lambda s, t, ln: seen.append(ln))
     a, b = f"{_rt(-20)} one", f"{_rt(-10)} two"
@@ -801,7 +801,7 @@ def test_livelog_reads_only_new_lines_and_resets_on_new_pod():
 
 
 def _cp_live(gnb=True, gauge=1.0):
-    from TossiAN_core.livelog import Source
+    from TossiANAF_core.livelog import Source
     from tossicore_cp_agent import live
     for nf in list(live.SOURCES):
         live.SOURCES[nf] = Source(nf, lambda: None, handler=live.SOURCES[nf].handler)
@@ -846,7 +846,7 @@ def test_cp_live_state_from_every_nf_log():
 
 
 def test_cp_live_pdu_session_failure_with_smf_cause():
-    from TossiAN_core.livelog import Source
+    from TossiANAF_core.livelog import Source
     from tossicore_cp_agent import live
     live.SOURCES["smf"] = smf = Source("smf", lambda: None, handler=live.SOURCES["smf"].handler)
     lines = []
@@ -866,7 +866,7 @@ def test_cp_live_pdu_session_failure_with_smf_cause():
 
 
 def test_upf_live_state_from_its_nf_logs():
-    from TossiAN_core.livelog import Source
+    from TossiANAF_core.livelog import Source
     from tossicore_upf_agent import live
     for k in list(live.SOURCES):
         live.SOURCES[k] = Source(k, lambda: None, live.SOURCES[k].container, live.SOURCES[k].handler, sbi=False)
@@ -927,8 +927,8 @@ def test_mongo_unreadable_is_not_no_primary():
 
 
 def test_upf_not_associated_signature_and_frozen_allowlist():
-    from TossiAN_core import config, remediation
-    from TossiAN_core.model import ActionResult, Diagnosis
+    from TossiANAF_core import config, remediation
+    from TossiANAF_core.model import ActionResult, Diagnosis
     from infra_agent import domain as infra
     sig = next(x for x in infra.ONTOLOGY if x.id == "smf-upf-not-associated")
     bad = model.fact("pdu:001010100007488", False, "cp", "PDU session establishment FAILED: data path error: UPF "
@@ -953,15 +953,15 @@ def test_upf_not_associated_signature_and_frozen_allowlist():
     r = remediation.remediate(d, infra.DOMAIN)                       # allow-listed: restart first, no LLM
     assert calls == [{"deploy": "upf-adapter"}] and not r.resolved and "LLM fallback frozen" in r.reason
     config.ACTIONS_FROZEN, config.FREEZE_ALLOW = False, set()
-    from TossiAN_core import actgate
+    from TossiANAF_core import actgate
     changed = [k for k in actgate._settle if "upf-adapter" in k]
     assert changed and "settling" in actgate.claim("next", addresses=changed)   # the changed object settles
     actgate._settle.clear()
 
 
 def test_concurrent_grounded_faults_are_ordered_not_llm_picked():
-    from TossiAN_core import config, diagnosis
-    from TossiAN_core.model import Domain, FaultSignature, Match
+    from TossiANAF_core import config, diagnosis
+    from TossiANAF_core.model import Domain, FaultSignature, Match
     diagnosis.semantic.recall_similar = lambda *a, **k: []
     diagnosis._llm_pick = lambda *a, **k: (_ for _ in ()).throw(AssertionError("LLM used for grounded faults"))
     dom = Domain("x", "o", "d", kpis=[], ontology=[
@@ -980,7 +980,7 @@ def test_wedged_pod_needs_persistence():
         tools._kubectl = lambda args, timeout=30: f"infra-agent-x   Running   false   {t}"
         node_tools.crictl = lambda a, timeout=30: ("sb1" if a.startswith("pods") else
                                                    "SANDBOX_READY" if a.startswith("inspectp") else "c1")
-        node_tools.TOSSIAN_NS = {"tossi-an"}
+        node_tools.TOSSIANAF_NS = {"tossi-anaf"}
         return node_tools.wedged_pods()
     assert at(30) == []                    # starting up during a rollout: NOT wedged
     assert at(400) and at(400)[0]["pod"] == "infra-agent-x"
@@ -1006,7 +1006,7 @@ def test_n4_the_silent_side_is_measured_not_assumed():
 
 
 def test_n4_causality_follows_the_measured_side():
-    from TossiAN_core import causality
+    from TossiANAF_core import causality
     n4 = model.fact("n4-association-stable", False, "cp", "SMF re-associating", source="SMF log")
     smf_side = model.fact("pfcp-association", False, "cp", "UPF received nothing", source="prom", side="cp")
     upf_side = model.fact("pfcp-association", False, "upf", "UPF rejects associations", source="prom", side="upf")
@@ -1016,7 +1016,7 @@ def test_n4_causality_follows_the_measured_side():
 
 
 def test_an_empty_bess_pipeline_is_seen_and_is_upstream_of_n4():
-    from TossiAN_core import causality
+    from TossiANAF_core import causality
     from tossicore_upf_agent import domain as upf
     real = tools.bessctl
     try:

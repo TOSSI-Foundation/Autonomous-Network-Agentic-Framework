@@ -22,11 +22,11 @@ def _pod(name, phase, ready, owner=True, reason=None):
 
 def test_an_evicted_controller_pod_is_a_record_and_a_bare_failed_pod_still_counts(monkeypatch):
     from infra_agent import domain
-    from TossiAN_core.change.adapters import helm
+    from TossiANAF_core.change.adapters import helm
     pods = [_pod("ocudu-cu-659dffc859-7lm62", "Failed", False, reason="Evicted"),
             _pod("ocudu-cu-745bfbf8cf-5wmrl", "Running", True),
             _pod("debug-shell", "Failed", False, owner=False)]
-    monkeypatch.setenv("TOSSIAN_NAMESPACES", "ocudu")
+    monkeypatch.setenv("TOSSIANAF_NAMESPACES", "ocudu")
     monkeypatch.setattr(helm.Host, "kubectl", lambda self, args, timeout=30: (0, json.dumps({"items": pods})))
     names = {p["name"]: p for p in domain._stack_pods()}
     assert "ocudu-cu-659dffc859-7lm62" not in names                       # evicted days ago: its replacement runs

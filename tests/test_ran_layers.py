@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""The TOSSI RAN layer agents (the RAN team's ran-agents service) as agents of this TossiAN (master_agent/ran_layers.py):
+"""The TOSSI RAN layer agents (the RAN team's ran-agents service) as agents of this TossiANAF (master_agent/ran_layers.py):
 each one's state becomes facts like every agent's, a silent service is "unknown" (never healthy), each gets a Registry
 card with no skill; their gateway takes the master's repair lease over REST before every change."""
 from __future__ import annotations
@@ -17,12 +17,12 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 os.environ.setdefault("AGENT_MEMORY_PATH", os.path.join(tempfile.mkdtemp(), "skillhub.db"))
-os.environ.setdefault("TOSSIAN_AGENT_TOKEN", "agent-tok")
-import TossiAN_core  # noqa: E402
-sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
+os.environ.setdefault("TOSSIANAF_AGENT_TOKEN", "agent-tok")
+import TossiANAF_core  # noqa: E402
+sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
 from master_agent import ran_layers  # noqa: E402
 from master_agent import status_api as sa  # noqa: E402
-from TossiAN_core import config  # noqa: E402
+from TossiANAF_core import config  # noqa: E402
 # config reads these once, at its first import, which another test file may have made (see test_approvals.py)
 config.AGENT_TOKEN = "agent-tok"
 config.MEMORY_PATH = os.path.join(tempfile.mkdtemp(), "skillhub.db")

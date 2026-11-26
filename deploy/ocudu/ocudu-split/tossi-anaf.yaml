@@ -1,0 +1,119 @@
+# How TossiANAF reads, checks and changes a release of this chart (Change Engine, `deploy` adapter, kind HelmRelease).
+# Data, not code: nothing here names a radio model or a vendor. Equipment values come from the operator (a profile or
+# the values themselves); this file only says where in this chart's values each OCUDU section lives.
+chart: ocudu-split
+stack: ocudu                         # the stack (servers.STACKS id) its releases belong to: target <server>/ocudu
+
+# values the planner may change (JSON pointers into the release's values; a pointer covers its subtree)
+writable:
+  - /du/ru
+  - /du/cell
+  - /du/pod
+  - /du/hal
+  - /du/expertExecution
+  - /du/extraConfig
+  - /du/logLevel
+  - /du/enabled
+  - /du/sriov
+  - /ue/enabled
+  - /cu/enabled
+  - /cu/extraConfig
+  - /slices
+  - /tac
+
+# credentials in the values: masked on every read, never written by TossiANAF (they stay inside Helm)
+secrets:
+  - /ue/k
+  - /ue/opc
+
+# meaning of the values, for the planner (what they are, never what a particular radio needs)
+docs:
+  /du/ru/mode: "the DU's radio: zmq (split 8, simulated RF, needs a ZeroMQ peer such as the soft UE), sdr (split 8, a real SDR radio through a driver), ofh (O-RAN split 7.2, Open Fronthaul to an RU)"
+  /du/ru/sdr: "split 8 SDR radio: deviceDriver, deviceArgs (how to reach this radio), srate, txGain, rxGain, clockSource, syncSource; any other ru_sdr key under extra"
+  /du/ru/ofh: "the OCUDU ru_ofh section as-is (cells, network_interface, MACs, VLANs, eAxC ids, compression, timing)"
+  /du/hal: "the OCUDU hal section as-is (e.g. DPDK eal_args for Open Fronthaul)"
+  /du/expertExecution: "the OCUDU expert_execution section as-is (CPU affinities for real-time splits)"
+  /du/cell: "the cell: pci, band, dlArfcn, bandwidthMHz, scs, antennasDl, antennasUl; any other cell_cfg key under extra"
+  /du/pod: "the DU pod: privileged (real radio / DPDK), hostNetwork, hugepages, vfio, usb, uhdImages, networks (Multus, e.g. a fronthaul network), resources, nodeSelector"
+  /ue/enabled: "the ZeroMQ soft UE; only valid with du.ru.mode zmq"
+  /du/sriov: "split 7.2 host side, not rendered (TossiANAF sets it up before the DU starts): pf (the fronthaul port, or auto = measured), hint, mtu, link, vfs [{mac, vlan, qos, spoofchk, trust, driver}] — VF k is entry k"
+
+# an operator profile (OCUDU sections from a reference du.yml) -> where each section goes in these values
+# values that ARE a DU's identity: a change sets them only when the operator asked for exactly that
+identity: [/du/cell/pci]
+
+profile_map:
+  ru_sdr:
+    to: /du/ru/sdr
+    keys: {device_driver: deviceDriver, device_args: deviceArgs, srate: srate, tx_gain: txGain, rx_gain: rxGain,
+           clock: clockSource, sync: syncSource}
+    rest: extra
+    set: {/du/ru/mode: sdr}
+  ru_ofh:
+    to: /du/ru/ofh
+    set: {/du/ru/mode: ofh}
+  ru_zmq:
+    to: /du/ru/zmq
+    set: {/du/ru/mode: zmq}
+  hal: {to: /du/hal}
+  expert_execution: {to: /du/expertExecution}
+  cell_cfg:
+    to: /du/cell/extra
+    # the cell's identity is this site's (it must match the core and the other cells): a reference file never sets it
+    exclude: [plmn, tac, pci, slicing, nr_cgi, sector_id]
+
+# the configuration files the chart renders, checked by the NF's own validator before anything is written
+configs:
+  - configmap_key: du.yml
+    kind: ocudu-du                   # host requirements of the rendered config: hostspec.du_requirements
+    binary: odu
+    args: ["-c", "{file}", "--dryrun"]
+    placeholders: {__POD_IP__: 127.0.0.1}
+    # --dryrun passes configs the DU rejects at start (live 2026-10-18: "PUCCH F2 max payload must be at least 7
+    # bits"): the DU is STARTED in a pod cut off from everything real and must get past its own configuration checks
+    start_check:
+      args: ["-c", "{file}"]
+      seconds: 8
+      invalid: ["Invalid configuration", "was not expected", "could not be parsed", "Could not parse", "Error parsing",
+                "is not a valid", "INI was not able", "OCUDU ERROR: Invalid"]
+  - configmap_key: cu.yml
+    kind: ocudu-cu
+    binary: ocu
+    args: ["-c", "{file}", "--dryrun"]
+    placeholders: {__POD_IP__: 127.0.0.1}
+    start_check:
+      args: ["-c", "{file}"]
+      seconds: 8
+      invalid: ["Invalid configuration", "was not expected", "could not be parsed", "Could not parse", "Error parsing",
+                "is not a valid", "INI was not able", "OCUDU ERROR: Invalid"]
+
+# split 7.2: the host side of the fronthaul (Change Engine `host` adapter, kind SriovVfs). A preset's recipe at `sriov`
+# (VF MACs, VLAN, driver: the operator's values) is placed on the port the radio unit is MEASURED on (its MAC at
+# `ru_macs`, else the PTP grandmaster on the port, else a running ptp4l, else the recipe's hint); "{vf<k>}" in the
+# preset's values becomes that port's VF k PCI address. The VFs are created as stage 0 of the change.
+fronthaul:
+  sriov: /du/sriov
+  ru_macs: /du/ru/ofh/cells/*/ru_mac_addr
+
+# what proves a restarted workload works again (fact ids; {name} is the workload), and how long it may take: a DU's cell
+# is normally on air 30-60 s after its pod starts (operator 2026-10-18: no client waits 5 minutes for a verdict)
+expect_within_s: 150
+expect:
+  ocudu-du: ["nf-ready:{name}", "du-f1c:{name}", "du-cell:{pci}"]
+  ocudu-cu: ["nf-ready:{name}", "cu-f1c:{name}", "cu-n2:{name}"]
+  component:ue: ["du-ue:{name}"]           # a soft UE: attached, with a working data path (the DU agent's fact)
+# what a section of the rendered config adds to that proof (the agents publish these facts only with that section)
+expect_with_section:
+  ru_ofh:
+    ocudu-du: ["du-ofh:{pci}"]             # split 7.2: uplink frames arrive from the RU, on time
+# when the DU's radio unit cannot be reached yet (no PTP lock on this server): the change still goes in and the operator
+# is told (operator 2026-10-20); the DU proves itself without its radio, and the radio's facts are not harm
+expect_without_radio:
+  ocudu-du: ["nf-ready:{name}", "du-f1c:{name}"]
+radio_facts: ["du-cell:", "du-ofh:", "du-radio", "du-ue:", "du-harq:", "du-late-harqs:", "kpi:", "pdu:", "hop:"]
+# facts measured THROUGH this chart's UEs (the datapath checks follow the newest UE session): a restart of its
+# workloads disturbs them for the restart grace — then a failure is harm again (live 2026-10-18: stopping the soft UE
+# for the N310 broke hop:nat-out and the change was rolled back as "harm")
+disturbs: ["hop:", "pdu:"]
+# a restart of these interrupts service on them (the plan says so and asks)
+disruption_on_restart: sessions-dropped

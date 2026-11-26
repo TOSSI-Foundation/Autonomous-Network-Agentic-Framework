@@ -1,7 +1,7 @@
-# TossiAN OCUDU agents — plain Kubernetes. Two agents, one per OCUDU network function:
+# TossiANAF OCUDU agents — plain Kubernetes. Two agents, one per OCUDU network function:
 #   cu-agent  the CU  (`ocu`, or `ocucp` + `ocuup`)          app label ocudu-cu
 #   du-agent  the DU  (`odu`: split 8 ZMQ/USRP, split 7.2, FAPI) app label ocudu-du
-# They live in ns `tossi-an` like every TossiAN agent, PERCEIVE the OCUDU namespace (TOSSICORE_NS: ocudu) and are
+# They live in ns `tossi-anaf` like every TossiANAF agent, PERCEIVE the OCUDU namespace (TOSSICORE_NS: ocudu) and are
 # EXECUTORS there only: each heals its own NF (restart / rollout / config / OCUDU remote command) through the tool
 # gateway. Host prerequisites (host:* facts: hugepages, CPU pinning/isolation, governor, NIC, VFs, PTP, radio) are
 # owned by infra-agent, which heals them live or escalates to the operator.
@@ -12,14 +12,14 @@
 #   log: {filename: stdout}                                              # the agents read kubectl logs
 # The OCUDU names below (namespace, Deployments, ConfigMaps, labels) are the chart's defaults; keep them in step.
 # Tell the master these agents are part of this site, so their silence makes its verdict 'unknown':
-#   kubectl -n tossi-an set env deploy/master-agent \
-#     TOSSIAN_EXPECTED_AGENTS=tossicore-cp-agent,tossicore-upf-agent,infra-agent,cu-agent,du-agent
-# and the image tag below = the tossi-an-agents build that contains cu_agent / du_agent (0.53+). The
+#   kubectl -n tossi-anaf set env deploy/master-agent \
+#     TOSSIANAF_EXPECTED_AGENTS=tossicore-cp-agent,tossicore-upf-agent,infra-agent,cu-agent,du-agent
+# and the image tag below = the tossi-anaf-agents build that contains cu_agent / du_agent (0.53+). The
 # toolgateway (POLICY) and infra-agent (host:* ingestion) must run the same build.
 ---
 apiVersion: v1
 kind: ServiceAccount
-metadata: {name: ocudu-agent, namespace: tossi-an}
+metadata: {name: ocudu-agent, namespace: tossi-anaf}
 ---
 # act on the OCUDU NFs — in the OCUDU namespace only
 apiVersion: rbac.authorization.k8s.io/v1
@@ -46,7 +46,7 @@ rules:
     verbs: [patch]                           # rollout-restart
   - apiGroups: [""]
     resources: [configmaps, services]
-    verbs: [create, delete, patch]           # scale-du: a DU clone's config + Services (only TossiAN-created are deleted)
+    verbs: [create, delete, patch]           # scale-du: a DU clone's config + Services (only TossiANAF-created are deleted)
   - apiGroups: [apps]
     resources: [deployments]
     verbs: [create, delete]                  # scale-du: the DU / soft-UE clones (the operator's request only)
@@ -56,7 +56,7 @@ kind: RoleBinding
 metadata: {name: ocudu-agent, namespace: ocudu}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: ocudu-agent}
 subjects:
-  - {kind: ServiceAccount, name: ocudu-agent, namespace: tossi-an}
+  - {kind: ServiceAccount, name: ocudu-agent, namespace: tossi-anaf}
 ---
 # read the node the NF needs (allocatable hugepages, kubelet CPU-manager config) — even when the DU cannot start
 apiVersion: rbac.authorization.k8s.io/v1
@@ -75,57 +75,57 @@ kind: ClusterRoleBinding
 metadata: {name: ocudu-agent-node-read}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: ocudu-agent-node-read}
 subjects:
-  - {kind: ServiceAccount, name: ocudu-agent, namespace: tossi-an}
+  - {kind: ServiceAccount, name: ocudu-agent, namespace: tossi-anaf}
 ---
 # What the OCUDU agents need to know about this site. Explicit, so each agent knows PRECISELY what it handles.
 apiVersion: v1
 kind: ConfigMap
-metadata: {name: ocudu-agent-config, namespace: tossi-an}
+metadata: {name: ocudu-agent-config, namespace: tossi-anaf}
 data:
   TOSSICORE_NS: "ocudu"                          # the namespace the OCUDU NFs run in (perceive + act there only)
-  TOSSIAN_NAMESPACES: "ocudu"
-  TOSSIAN_EXECUTORS: "infra-agent,cu-agent,du-agent"
-  TOSSIAN_FREEZE_ACTIONS: "off"
+  TOSSIANAF_NAMESPACES: "ocudu"
+  TOSSIANAF_EXECUTORS: "infra-agent,cu-agent,du-agent"
+  TOSSIANAF_FREEZE_ACTIONS: "off"
   AGENT_AUTONOMY: "L4"
   AGENT_MIN_CONFIDENCE: "0.8"
   AGENT_MAX_STATE_CHANGES: "0"                # the blast-radius cap is the gateway's
-  TOSSIAN_GOVERNANCE_MODE: "off"
-  TOSSIAN_TOOLGATEWAY_URL: "http://toolgateway.tossi-an:8181"
-  TOSSIAN_TOOLGATEWAY_MANDATORY: "1"
-  TOSSIAN_LLM_TYPED_ONLY: "on"
+  TOSSIANAF_GOVERNANCE_MODE: "off"
+  TOSSIANAF_TOOLGATEWAY_URL: "http://toolgateway.tossi-anaf:8181"
+  TOSSIANAF_TOOLGATEWAY_MANDATORY: "1"
+  TOSSIANAF_LLM_TYPED_ONLY: "on"
   AGENT_SELF_MONITOR: "on"
   SELF_MONITOR_INTERVAL_S: "20"
   SELF_MONITOR_COOLDOWN_S: "240"
-  ACTION_REPORT_URL: "http://master-agent.tossi-an:8090/api/v1/agents/activity"
-  TOSSIAN_SKILLS_RAG: "on"
-  TOSSIAN_SKILLS_COLLECTION: "tossi_an_skills"
+  ACTION_REPORT_URL: "http://master-agent.tossi-anaf:8090/api/v1/agents/activity"
+  TOSSIANAF_SKILLS_RAG: "on"
+  TOSSIANAF_SKILLS_COLLECTION: "tossi_anaf_skills"
   # --- the OCUDU NFs ---
-  TOSSIAN_OCUDU_CU_PODS: "ocudu-cu"
-  TOSSIAN_OCUDU_CU_CONFIGMAPS: "ocudu-cu-config"
-  TOSSIAN_OCUDU_CU_EXPECTED_DUS: ""            # empty = as many DUs as are meant to run (their Deployments' replicas)
-  TOSSIAN_OCUDU_CU_DEPLOY: "ocudu-cu"
-  TOSSIAN_OCUDU_DU_SELECTOR: "app.kubernetes.io/component=du"   # every DU the CU should hold F1 with
-  TOSSIAN_OCUDU_UE_PROBE_TARGET: ""     # a soft UE's data path is probed by pinging this through its tunnel ("" = off)
-  TOSSIAN_CORE_AMF_AGENT: "tossicore-cp-agent"     # the core agent that publishes the AMF's health ("" = none)
-  TOSSIAN_CORE_AMF_FACT: "nf-ready:amf"
-  TOSSIAN_OCUDU_DU_PODS: "ocudu-du"
-  TOSSIAN_OCUDU_DU_CONFIGMAPS: "ocudu-du-config"
-  TOSSIAN_OCUDU_DU_DEPLOY: "ocudu-du"
-  TOSSIAN_OCUDU_DU_RADIO_PEERS: ""             # Deployments that ARE the DU's radio when it is not hardware (a ZeroMQ
+  TOSSIANAF_OCUDU_CU_PODS: "ocudu-cu"
+  TOSSIANAF_OCUDU_CU_CONFIGMAPS: "ocudu-cu-config"
+  TOSSIANAF_OCUDU_CU_EXPECTED_DUS: ""            # empty = as many DUs as are meant to run (their Deployments' replicas)
+  TOSSIANAF_OCUDU_CU_DEPLOY: "ocudu-cu"
+  TOSSIANAF_OCUDU_DU_SELECTOR: "app.kubernetes.io/component=du"   # every DU the CU should hold F1 with
+  TOSSIANAF_OCUDU_UE_PROBE_TARGET: ""     # a soft UE's data path is probed by pinging this through its tunnel ("" = off)
+  TOSSIANAF_CORE_AMF_AGENT: "tossicore-cp-agent"     # the core agent that publishes the AMF's health ("" = none)
+  TOSSIANAF_CORE_AMF_FACT: "nf-ready:amf"
+  TOSSIANAF_OCUDU_DU_PODS: "ocudu-du"
+  TOSSIANAF_OCUDU_DU_CONFIGMAPS: "ocudu-du-config"
+  TOSSIANAF_OCUDU_DU_DEPLOY: "ocudu-du"
+  TOSSIANAF_OCUDU_DU_RADIO_PEERS: ""             # Deployments that ARE the DU's radio when it is not hardware (a ZeroMQ
                                               # soft UE, an RU emulator), e.g. "ocudu-ue"; "" = a real radio
   # --- the host the DU needs ---
-  TOSSIAN_OCUDU_CPU_FLAGS: ""                  # CPU flags the OCUDU image was compiled for (e.g. avx512f for an AVX-512 build)
-  TOSSIAN_OCUDU_RADIO_IFACE: ""                # radio / fronthaul interface name as seen inside the DU pod ("" = not checked)
-  TOSSIAN_OCUDU_RADIO_MTU: "9000"
-  TOSSIAN_OCUDU_PTP_NS: ""                     # split 7.2: namespace + pod substring of linuxptp (ptp4l logs)
-  TOSSIAN_OCUDU_PTP_POD: ""
+  TOSSIANAF_OCUDU_CPU_FLAGS: ""                  # CPU flags the OCUDU image was compiled for (e.g. avx512f for an AVX-512 build)
+  TOSSIANAF_OCUDU_RADIO_IFACE: ""                # radio / fronthaul interface name as seen inside the DU pod ("" = not checked)
+  TOSSIANAF_OCUDU_RADIO_MTU: "9000"
+  TOSSIANAF_OCUDU_PTP_NS: ""                     # split 7.2: namespace + pod substring of linuxptp (ptp4l logs)
+  TOSSIANAF_OCUDU_PTP_POD: ""
   # --- what each agent may command over OCUDU remote control (typed, gateway-checked) ---
-  TOSSIAN_OCUDU_CU_COMMANDS: "log"
-  TOSSIAN_OCUDU_DU_COMMANDS: "log,tx_gain,rx_gain"
+  TOSSIANAF_OCUDU_CU_COMMANDS: "log"
+  TOSSIANAF_OCUDU_DU_COMMANDS: "log,tx_gain,rx_gain"
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: cu-agent, namespace: tossi-an, labels: {app: cu-agent}}
+metadata: {name: cu-agent, namespace: tossi-anaf, labels: {app: cu-agent}}
 spec:
   replicas: 1
   selector: {matchLabels: {app: cu-agent}}
@@ -135,34 +135,34 @@ spec:
       serviceAccountName: ocudu-agent
       containers:
         - name: agent
-          image: tossi-an-agents:0.53
+          image: tossi-anaf-agents:0.53
           imagePullPolicy: IfNotPresent
           env:
             - {name: AGENT_MODULE, value: cu_agent}
             - {name: AGENT_NAME, value: cu-agent}
             - {name: AGENT_FORMER_NAMES, value: ocudu-cu-agent}   # its old registry card + learned state
-            - {name: AGENT_ADVERTISE_URL, value: "http://cu-agent.tossi-an:8000"}
-            - {name: TOSSIAN_AGENT_TOKEN, valueFrom: {secretKeyRef: {name: tossi-an-tokens, key: TOSSIAN_AGENT_TOKEN}}}
+            - {name: AGENT_ADVERTISE_URL, value: "http://cu-agent.tossi-anaf:8000"}
+            - {name: TOSSIANAF_AGENT_TOKEN, valueFrom: {secretKeyRef: {name: tossi-anaf-tokens, key: TOSSIANAF_AGENT_TOKEN}}}
           # later envFrom wins on duplicates: the OCUDU settings (TOSSICORE_NS=ocudu, ...) override the shared ones; the
-          # TossiKB (optional): where it runs, its address and this site's key (Secret tossi-an-kb)
-          envFrom: [{configMapRef: {name: tossi-an-config}}, {configMapRef: {name: ocudu-agent-config}},
-                    {secretRef: {name: tossi-an-kb, optional: true}}]
+          # TossiKB (optional): where it runs, its address and this site's key (Secret tossi-anaf-kb)
+          envFrom: [{configMapRef: {name: tossi-anaf-config}}, {configMapRef: {name: ocudu-agent-config}},
+                    {secretRef: {name: tossi-anaf-kb, optional: true}}]
           ports: [{containerPort: 8000}]
-          volumeMounts: [{name: store, mountPath: /var/lib/tossi-an}, {name: audit, mountPath: /var/log/tossi-an}]
+          volumeMounts: [{name: store, mountPath: /var/lib/tossi-anaf}, {name: audit, mountPath: /var/log/tossi-anaf}]
       volumes:
-        - {name: store, persistentVolumeClaim: {claimName: tossi-an-store}}
+        - {name: store, persistentVolumeClaim: {claimName: tossi-anaf-store}}
         - {name: audit, emptyDir: {}}
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: cu-agent, namespace: tossi-an}
+metadata: {name: cu-agent, namespace: tossi-anaf}
 spec:
   selector: {app: cu-agent}
   ports: [{port: 8000, targetPort: 8000}]
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: du-agent, namespace: tossi-an, labels: {app: du-agent}}
+metadata: {name: du-agent, namespace: tossi-anaf, labels: {app: du-agent}}
 spec:
   replicas: 1
   selector: {matchLabels: {app: du-agent}}
@@ -172,25 +172,25 @@ spec:
       serviceAccountName: ocudu-agent
       containers:
         - name: agent
-          image: tossi-an-agents:0.53
+          image: tossi-anaf-agents:0.53
           imagePullPolicy: IfNotPresent
           env:
             - {name: AGENT_MODULE, value: du_agent}
             - {name: AGENT_NAME, value: du-agent}
             - {name: AGENT_FORMER_NAMES, value: ocudu-du-agent}   # its old registry card + learned state
-            - {name: AGENT_ADVERTISE_URL, value: "http://du-agent.tossi-an:8000"}
-            - {name: TOSSIAN_AGENT_TOKEN, valueFrom: {secretKeyRef: {name: tossi-an-tokens, key: TOSSIAN_AGENT_TOKEN}}}
-          envFrom: [{configMapRef: {name: tossi-an-config}}, {configMapRef: {name: ocudu-agent-config}},
-                    {secretRef: {name: tossi-an-kb, optional: true}}]
+            - {name: AGENT_ADVERTISE_URL, value: "http://du-agent.tossi-anaf:8000"}
+            - {name: TOSSIANAF_AGENT_TOKEN, valueFrom: {secretKeyRef: {name: tossi-anaf-tokens, key: TOSSIANAF_AGENT_TOKEN}}}
+          envFrom: [{configMapRef: {name: tossi-anaf-config}}, {configMapRef: {name: ocudu-agent-config}},
+                    {secretRef: {name: tossi-anaf-kb, optional: true}}]
           ports: [{containerPort: 8000}]
-          volumeMounts: [{name: store, mountPath: /var/lib/tossi-an}, {name: audit, mountPath: /var/log/tossi-an}]
+          volumeMounts: [{name: store, mountPath: /var/lib/tossi-anaf}, {name: audit, mountPath: /var/log/tossi-anaf}]
       volumes:
-        - {name: store, persistentVolumeClaim: {claimName: tossi-an-store}}
+        - {name: store, persistentVolumeClaim: {claimName: tossi-anaf-store}}
         - {name: audit, emptyDir: {}}
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: du-agent, namespace: tossi-an}
+metadata: {name: du-agent, namespace: tossi-anaf}
 spec:
   selector: {app: du-agent}
   ports: [{port: 8000, targetPort: 8000}]

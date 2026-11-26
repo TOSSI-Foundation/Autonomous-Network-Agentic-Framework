@@ -9,7 +9,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import tools  # noqa: E402
+from TossiANAF_core import tools  # noqa: E402
 from tossicore_upf_agent import domain  # noqa: E402
 
 IMAGE, CONFIGMAP = '{"gtppsc": false, "measure_upf": true}', '{"gtppsc": true, "measure_upf": true}'

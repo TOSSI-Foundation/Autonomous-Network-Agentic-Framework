@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-_harness.py — shared test harness for the TossiAN 5G autonomy suites.
+_harness.py — shared test harness for the TossiANAF 5G autonomy suites.
 
 One place for the config, the kubectl / pod-exec / HTTP / mongo helpers, and the PASS/FAIL scorecard,
 so test_5g_autonomy.py (smoke) and chaos_autonomy_suite.py (deep chaos + inter-agent collaboration)
@@ -17,7 +17,7 @@ import time
 import urllib.request
 
 # ---- config (defaults match the aether-5gc deployment on server three) -------------------------- #
-NS_TOSSIAN = os.getenv("NS_TOSSIAN", "tossi-an")
+NS_TOSSIANAF = os.getenv("NS_TOSSIANAF", "tossi-anaf")
 NS_CORE = os.getenv("NS_CORE", "aether-5gc")
 KUBECTL = os.getenv("KUBECTL",
                     "sudo -n /var/lib/rancher/rke2/bin/kubectl --kubeconfig /etc/rancher/rke2/rke2.yaml")
@@ -56,7 +56,7 @@ def running(pods_output: str, name: str) -> bool:
     return False
 
 
-def pod_py(deploy: str, code: str, ns: str = NS_TOSSIAN, timeout: int = 150) -> str:
+def pod_py(deploy: str, code: str, ns: str = NS_TOSSIANAF, timeout: int = 150) -> str:
     """Run a python snippet INSIDE an agent pod (in-cluster gateway/Task-T/SBI assertions)."""
     b = base64.b64encode(code.encode()).decode()
     inner = f'import base64;exec(base64.b64decode("{b}").decode())'
@@ -100,16 +100,16 @@ def ctx_count() -> int:
     return -1
 
 
-def agent_logs(deploy: str, since_s: int, ns: str = NS_TOSSIAN) -> str:
+def agent_logs(deploy: str, since_s: int, ns: str = NS_TOSSIANAF) -> str:
     return k(f"-n {ns} logs deploy/{deploy} --since={since_s}s", timeout=40)
 
 
 def ensure_self_monitor(deploy: str, interval_s: int = 60, extra_env: str = "") -> None:
     """Turn on an agent's self-monitor closed loop (idempotent — set-env only rolls on a real change).
     interval defaults to 60s to keep the single shared LLM from being starved by too-frequent ReAct."""
-    k(f"-n {NS_TOSSIAN} set env deploy/{deploy} AGENT_SELF_MONITOR=on "
+    k(f"-n {NS_TOSSIANAF} set env deploy/{deploy} AGENT_SELF_MONITOR=on "
       f"SELF_MONITOR_INTERVAL_S={interval_s} {extra_env}", timeout=40)
-    k(f"-n {NS_TOSSIAN} rollout status deploy/{deploy} --timeout=120s", timeout=130)
+    k(f"-n {NS_TOSSIANAF} rollout status deploy/{deploy} --timeout=120s", timeout=130)
 
 
 class Scorecard:

@@ -3,7 +3,7 @@
 """
 products.py — which TOSSI products the platform install puts on this server.
 
-The platform (Kubernetes, the NMS, the TossiAN agents: the MDO, the MAOs, the shared services) and the core deploy agent
+The platform (Kubernetes, the NMS, the TossiANAF agents: the MDO, the MAOs, the shared services) and the core deploy agent
 are always installed. On top of them the operator picks products; each platform step that installs a product's agents
 names it (`product: ran` / `product: smo` in platform.yaml; a step without one is the platform's own):
 

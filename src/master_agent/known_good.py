@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-known_good.py — the master remembers every stack combination that DELIVERED service (operator 2026-10-21: "does TossiAN
+known_good.py — the master remembers every stack combination that DELIVERED service (operator 2026-10-21: "does TossiANAF
 save our current stack env after seeing internet working? not as the only env where it runs, but: at one time our stack
 had these things and it worked").
 
@@ -19,11 +19,11 @@ import os
 import threading
 import time
 
-from TossiAN_core import service_truth
+from TossiANAF_core import service_truth
 
-KNOWN_GOOD_AFTER_S = int(os.getenv("TOSSIAN_KNOWN_GOOD_AFTER_S", "300"))
-REFRESH_S = int(os.getenv("TOSSIAN_KNOWN_GOOD_REFRESH_S", "1800"))
-KEEP = int(os.getenv("TOSSIAN_KNOWN_GOOD_KEEP", "20"))
+KNOWN_GOOD_AFTER_S = int(os.getenv("TOSSIANAF_KNOWN_GOOD_AFTER_S", "300"))
+REFRESH_S = int(os.getenv("TOSSIANAF_KNOWN_GOOD_REFRESH_S", "1800"))
+KEEP = int(os.getenv("TOSSIANAF_KNOWN_GOOD_KEEP", "20"))
 
 _LOCK = threading.Lock()
 _NOW: dict = {"serving": False, "evidence": "", "since": None, "checked": None}
@@ -35,7 +35,7 @@ _ST: dict = {}
 
 def _store():
     if "s" not in _ST:
-        from TossiAN_core.state import PersistentRecords
+        from TossiANAF_core.state import PersistentRecords
         _ST["s"] = PersistentRecords("known-good")
     return _ST["s"]
 
@@ -91,7 +91,7 @@ def observe(facts: list[dict], collect=None, now: float | None = None) -> dict:
 
 def _collect_all() -> dict:
     from master_agent import supervisor
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     inst = supervisor.instances()
     out = {}
     for exe in sorted(supervisor.executors()):
@@ -135,7 +135,7 @@ def _record(evidence: str, collect, now: float) -> None:
 def _persist_all() -> dict:
     """Each executor makes its LIVE host side boot-persistent (VF units from the live VFs, PTP as boot services)."""
     from master_agent import supervisor
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     inst = supervisor.instances()
     out = {}
     for exe in sorted(supervisor.executors()):

@@ -28,22 +28,22 @@ from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "src"))
-_TMP = tempfile.mkdtemp(prefix="tossi-an-bench-")
-os.environ.update(TOSSIAN_TOOLGATEWAY_DEV="1", TOSSIAN_MASTER_LEASE="off", AGENT_SEMANTIC_MEMORY="off",
-                  TOSSIAN_JSON_LOG="off", AGENT_MEMORY_PATH=os.path.join(_TMP, "skillhub.db"),
-                  TOSSIAN_LLM_IO_LOG=os.path.join(_TMP, "llm-io.jsonl"))
-# the same endpoints the agents use (their ConfigMap tossi-an-config); override through the same variables
+_TMP = tempfile.mkdtemp(prefix="tossi-anaf-bench-")
+os.environ.update(TOSSIANAF_TOOLGATEWAY_DEV="1", TOSSIANAF_MASTER_LEASE="off", AGENT_SEMANTIC_MEMORY="off",
+                  TOSSIANAF_JSON_LOG="off", AGENT_MEMORY_PATH=os.path.join(_TMP, "skillhub.db"),
+                  TOSSIANAF_LLM_IO_LOG=os.path.join(_TMP, "llm-io.jsonl"))
+# the same endpoints the agents use (their ConfigMap tossi-anaf-config); override through the same variables
 os.environ.setdefault("A2AT_LLM_BASE_URL", "http://100.95.194.6:8084/v1")
 os.environ.setdefault("A2AT_LLM_MODEL", "qwen3-coder-next")
 os.environ.setdefault("A2AT_LLM_API_KEY", "none")
 os.environ.setdefault("DIAG_LLM_BASE_URL", "http://100.95.194.6:8081/v1")
 os.environ.setdefault("DIAG_LLM_MODEL", "/Users/vr_team/AI_Stuff/models/TelecomGPT-R1-MLX-bf16")
 
-import TossiAN_core  # noqa: E402
+import TossiANAF_core  # noqa: E402
 
-if "TossiAN_core.psop_driver" not in sys.modules:           # no A2A-T in a benchmark
-    sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
-from TossiAN_core import causality, checks, config, investigate, memory, semantic  # noqa: E402
+if "TossiANAF_core.psop_driver" not in sys.modules:           # no A2A-T in a benchmark
+    sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
+from TossiANAF_core import causality, checks, config, investigate, memory, semantic  # noqa: E402
 
 RANK = {"undetermined": 0, "probable": 1, "proven": 2}
 OWNER = {"tossicore-cp-agent": "cp", "tossicore-upf-agent": "upf", "infra-agent": "infra"}

@@ -1,9 +1,9 @@
-# The tool gateway: the one policy decision point every agent action passes (TossiAN_core/toolgateway_service.py).
+# The tool gateway: the one policy decision point every agent action passes (TossiANAF_core/toolgateway_service.py).
 # Holds both tokens: it authenticates callers (agent token) and honours an approval only with the operator token.
-# Its audit trail is hash-chained on the agent store (/var/lib/tossi-an/gateway-audit.jsonl).
+# Its audit trail is hash-chained on the agent store (/var/lib/tossi-anaf/gateway-audit.jsonl).
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: toolgateway, namespace: tossi-an, labels: {app: toolgateway}}
+metadata: {name: toolgateway, namespace: tossi-anaf, labels: {app: toolgateway}}
 spec:
   replicas: 1
   selector: {matchLabels: {app: toolgateway}}
@@ -12,22 +12,22 @@ spec:
     spec:
       containers:
         - name: gateway
-          image: tossi-an-agents:0.1
+          image: tossi-anaf-agents:0.1
           imagePullPolicy: IfNotPresent
-          command: ["python3", "/opt/app/src/TossiAN_core/toolgateway_service.py"]
+          command: ["python3", "/opt/app/src/TossiANAF_core/toolgateway_service.py"]
           env:
-            - {name: TOSSIAN_TOOLGATEWAY_PORT, value: "8181"}
+            - {name: TOSSIANAF_TOOLGATEWAY_PORT, value: "8181"}
             - {name: PYTHONUNBUFFERED, value: "1"}
-            - {name: TOSSIAN_AGENT_TOKEN, valueFrom: {secretKeyRef: {name: tossi-an-tokens, key: TOSSIAN_AGENT_TOKEN}}}
-            - {name: TOSSIAN_OPERATOR_TOKEN, valueFrom: {secretKeyRef: {name: tossi-an-tokens, key: TOSSIAN_OPERATOR_TOKEN}}}
+            - {name: TOSSIANAF_AGENT_TOKEN, valueFrom: {secretKeyRef: {name: tossi-anaf-tokens, key: TOSSIANAF_AGENT_TOKEN}}}
+            - {name: TOSSIANAF_OPERATOR_TOKEN, valueFrom: {secretKeyRef: {name: tossi-anaf-tokens, key: TOSSIANAF_OPERATOR_TOKEN}}}
           ports: [{containerPort: 8181}]
-          volumeMounts: [{name: store, mountPath: /var/lib/tossi-an}]
+          volumeMounts: [{name: store, mountPath: /var/lib/tossi-anaf}]
       volumes:
-        - {name: store, persistentVolumeClaim: {claimName: tossi-an-store}}
+        - {name: store, persistentVolumeClaim: {claimName: tossi-anaf-store}}
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: toolgateway, namespace: tossi-an}
+metadata: {name: toolgateway, namespace: tossi-anaf}
 spec:
   selector: {app: toolgateway}
   ports: [{port: 8181, targetPort: 8181}]

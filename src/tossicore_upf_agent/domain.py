@@ -20,9 +20,9 @@ import os
 import re
 import time
 
-from TossiAN_core import deploymode, tools
-from TossiAN_core.model import Domain, FaultSignature, Kpi, Match, Signals, fact
-from TossiAN_core.names import CORE, UPF_AGENT
+from TossiANAF_core import deploymode, tools
+from TossiANAF_core.model import Domain, FaultSignature, Kpi, Match, Signals, fact
+from TossiANAF_core.names import CORE, UPF_AGENT
 
 
 # --- KPIs (UPF) -------------------------------------------------------------- #
@@ -121,7 +121,7 @@ def _primary_images() -> dict:
 
 def _upf_kind() -> str:
     """The user plane the deploy agent put in, by its record: 'bess' or 'eupf' (a core deployed some other way: BESS)."""
-    from TossiAN_core import datapath
+    from TossiANAF_core import datapath
     return str(datapath.deploy_record().get("upf_type") or "bess")
 
 
@@ -335,7 +335,7 @@ def _assigned_upfs() -> list[dict]:
     if time.time() - _ASSIGNED["t"] < 60:
         return _ASSIGNED["rows"]
     try:
-        from TossiAN_core import actgate, psop_driver
+        from TossiANAF_core import actgate, psop_driver
         r = psop_driver.call(actgate.MASTER_AGENT, "inventory", {"owner": DOMAIN.name}, timeout_s=10)
         if r is not None:
             _ASSIGNED.update(rows=[x for x in r.get("instances") or [] if x.get("kind") == "upf"])
@@ -425,8 +425,8 @@ def _instance_deep(i: dict) -> tuple[list[dict], dict]:
     its pod, the BESS pipeline it built (and with which config), its PDR rules, its restarts and the live analysis of
     its pfcp-agent / bessd / routectl logs (N4 peer, rejects, next hops, routes, crash loop)."""
     import json as _json
-    from TossiAN_core import restarts
-    from TossiAN_core.restarts import _epoch
+    from TossiANAF_core import restarts
+    from TossiANAF_core.restarts import _epoch
     from tossicore_upf_agent import live
     inst, ns, pod = i["inst"], i["ns"], i["pod"]
     sfx, where, src_ns = f":{inst}", f"UPF {inst}", f" (namespace {ns or PRIMARY_NS})"
@@ -525,10 +525,10 @@ def _facts(s: Signals) -> list[dict]:
     """The UPF pod's own state as facts: datapath pod Running with every container Ready, whether BESS
     can be observed at all (an unreadable pipeline is UNKNOWN, never healthy), plus the live analysis of
     the pfcp-agent / bessd / routectl logs (live.py)."""
-    from TossiAN_core import datapath, gnb_state
+    from TossiANAF_core import datapath, gnb_state
     from tossicore_upf_agent import bess, live
     live.poll()
-    from TossiAN_core.restarts import _epoch
+    from TossiANAF_core.restarts import _epoch
     if s.probes.get("upf_type") == "eupf":
         # the eUPF: its own state only — the BESS log analysis and session view read pfcp-agent / bessd it has not got
         pod = s.probes.get("datapath_pod")
@@ -567,7 +567,7 @@ def _facts(s: Signals) -> list[dict]:
     return out
 
 
-from TossiAN_core.actgate import MASTER_AGENT  # noqa: E402  (the master, by its name)
+from TossiANAF_core.actgate import MASTER_AGENT  # noqa: E402  (the master, by its name)
 _ASK: dict = {"t": 0.0, "reply": None}
 
 
@@ -576,7 +576,7 @@ def _ask_master(ue_ips: list[str], observation: str) -> dict | None:
     report what BESS holds, and ask which of these UEs the SMF holds an ACTIVE PDU session for, which gNB N3
     their downlink goes to, and the end-to-end facts. None = not answered (liveness unknown, never a yes)."""
     import time as _t
-    from TossiAN_core import config, psop_driver
+    from TossiANAF_core import config, psop_driver
     if _t.time() - _ASK["t"] < 20:
         return _ASK["reply"]
     r = psop_driver.call(MASTER_AGENT, "session-state",
@@ -592,9 +592,9 @@ def _ask_master(ue_ips: list[str], observation: str) -> dict | None:
 
 
 def _restart_facts(s: Signals) -> list[dict]:
-    """restart:<container> for the UPF pod (shared logic, TossiAN_core.restarts) + for bessd, what the pfcp-agent
+    """restart:<container> for the UPF pod (shared logic, TossiANAF_core.restarts) + for bessd, what the pfcp-agent
     did in the seconds before the crash (the rule operation that triggered it)."""
-    from TossiAN_core import restarts
+    from TossiANAF_core import restarts
     from tossicore_upf_agent import live
     pod = s.probes.get("datapath_pod")
     if not pod:

@@ -29,11 +29,11 @@ class _HttpClientLike(Protocol):
 def registry_auth_headers() -> dict[str, str]:
     """Bearer header for Registry Center WRITES (POST/PUT/DELETE of agent cards).
 
-    Token: TOSSIAN_REGISTRY_TOKEN, falling back to TOSSIAN_AGENT_TOKEN (the registry resolves its
+    Token: TOSSIANAF_REGISTRY_TOKEN, falling back to TOSSIANAF_AGENT_TOKEN (the registry resolves its
     expected token the same way). Empty when neither is set — a registry without write auth
     accepts that. Send it only to the registry, never to other services."""
-    token = (os.environ.get("TOSSIAN_REGISTRY_TOKEN", "").strip()
-             or os.environ.get("TOSSIAN_AGENT_TOKEN", "").strip())
+    token = (os.environ.get("TOSSIANAF_REGISTRY_TOKEN", "").strip()
+             or os.environ.get("TOSSIANAF_AGENT_TOKEN", "").strip())
     return {"Authorization": f"Bearer {token}"} if token else {}
 
 

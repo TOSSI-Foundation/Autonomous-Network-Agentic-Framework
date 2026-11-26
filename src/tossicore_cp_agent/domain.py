@@ -14,9 +14,9 @@ import os
 import re
 import time
 
-from TossiAN_core import deploymode, gnb_state, pfcp, target, tools
-from TossiAN_core.model import Domain, FaultSignature, Kpi, Match, Runbook, Signals, Step, fact
-from TossiAN_core.names import CORE, CP_AGENT
+from TossiANAF_core import deploymode, gnb_state, pfcp, target, tools
+from TossiANAF_core.model import Domain, FaultSignature, Kpi, Match, Runbook, Signals, Step, fact
+from TossiANAF_core.names import CORE, CP_AGENT
 
 
 # --- KPIs (real PromQL over the live core) ---------------------------------- #
@@ -134,7 +134,7 @@ def n4_association_stable() -> Kpi:
 
 # Declared operator intent (deployment env), checked against the live config every cycle: a reinstall
 # reverted enableUPFAdapter to true while the operator runs it false. Unset = no intent declared, no fact.
-INTENT_UPF_ADAPTER = os.getenv("TOSSIAN_INTENT_SMF_UPF_ADAPTER", "").strip().lower()
+INTENT_UPF_ADAPTER = os.getenv("TOSSIANAF_INTENT_SMF_UPF_ADAPTER", "").strip().lower()
 
 
 def smf_upf_adapter() -> bool | None:
@@ -242,7 +242,7 @@ def _facts(s: Signals) -> list[dict]:
                   **({"targets": sorted(tg), "recovery_changed": _N4_SEEN.get("recovery_changed") or 0}
                      if tg and not k.healthy else {}))
     live.poll()                    # every CP NF's live log: errors, SBI outcomes, UE/session/NRF state
-    from TossiAN_core import restarts
+    from TossiANAF_core import restarts
     pods = [p for p in restarts.fetch("pods")                      # upf-0 belongs to the UPF agent
             if not any(c.get("name") == "bessd" for c in (p.get("spec") or {}).get("containers") or [])]
     churn = restarts.container_facts(pods, "cp") + restarts.rollout_facts(
@@ -255,7 +255,7 @@ def _facts(s: Signals) -> list[dict]:
             *_address_facts(s), *_expiry_fact(s), *_notify_fact(s), *_n2_endpoint_fact(), *_nwdaf_facts(), *inventory]
 
 
-N2_PORT = int(os.getenv("TOSSIAN_N2_PORT", "38412"))
+N2_PORT = int(os.getenv("TOSSIANAF_N2_PORT", "38412"))
 
 
 def _n2_endpoint_fact() -> list[dict]:
@@ -371,7 +371,7 @@ DEAD_PEER_WINDOW_S = 600
 def _address_facts(s: Signals) -> list[dict]:
     """Who owns an address NOW (pods + services) vs who the NRF and the NFs still point at. Generic for every
     NF: an NRF registration nobody backs, and an NF calling an address nobody has, after an NF was replaced."""
-    from TossiAN_core import restarts
+    from TossiANAF_core import restarts
     from tossicore_cp_agent import live
     pods, svcs = restarts.fetch("pods"), restarts.fetch("services")
     if not pods:
@@ -588,14 +588,14 @@ def _notify_fact(s: Signals) -> list[dict]:
                     if measured else {}))]
 
 
-# --- the core's NWDAF: its own analytics of NF and slice load (TossiAN_core.nwdaf) ------------------------------ #
-NWDAF_NF_LOAD_HIGH = float(os.getenv("TOSSIAN_NWDAF_NF_LOAD_HIGH", "90"))   # % of the CPUs an NF's load is counted on
-NWDAF_SLICE_FULL = float(os.getenv("TOSSIAN_NWDAF_SLICE_FULL", "100"))      # % of the PDU sessions a slice is sized for
+# --- the core's NWDAF: its own analytics of NF and slice load (TossiANAF_core.nwdaf) ------------------------------ #
+NWDAF_NF_LOAD_HIGH = float(os.getenv("TOSSIANAF_NWDAF_NF_LOAD_HIGH", "90"))   # % of the CPUs an NF's load is counted on
+NWDAF_SLICE_FULL = float(os.getenv("TOSSIANAF_NWDAF_SLICE_FULL", "100"))      # % of the PDU sessions a slice is sized for
 NWDAF_SRC = "NWDAF Nnwdaf_AnalyticsInfo (TS 29.520)"
 
 
 def nwdaf_nf_load() -> Kpi:
-    from TossiAN_core import nwdaf
+    from TossiANAF_core import nwdaf
     rows, why = nwdaf.nf_load()
     if not rows:
         return Kpi("nwdaf_nf_load_max", None, None, why or "the NWDAF has no NF load sample yet")
@@ -605,7 +605,7 @@ def nwdaf_nf_load() -> Kpi:
 
 
 def nwdaf_slice_load() -> Kpi:
-    from TossiAN_core import nwdaf
+    from TossiANAF_core import nwdaf
     rows, why = nwdaf.slice_load()
     if not rows:
         return Kpi("nwdaf_slice_load", None, None, why or "the NWDAF reports no slice")
@@ -616,7 +616,7 @@ def nwdaf_slice_load() -> Kpi:
 
 
 def nwdaf_nsi_load() -> Kpi:
-    from TossiAN_core import nwdaf
+    from TossiANAF_core import nwdaf
     rows, why = nwdaf.nsi_load()
     if not rows:
         return Kpi("nwdaf_nsi_load", None, None, why or "the NWDAF reports no network slice instance")
@@ -635,7 +635,7 @@ def _bits(v: float) -> str:
 
 
 def nwdaf_registered_ues() -> Kpi:
-    from TossiAN_core import nwdaf
+    from TossiANAF_core import nwdaf
     rows, why = nwdaf.registered_ues()
     if rows is None:
         return Kpi("nwdaf_registered_ues", None, None, why)
@@ -644,7 +644,7 @@ def nwdaf_registered_ues() -> Kpi:
 
 
 def _user_plane_kpi(name: str, key: str, what: str) -> Kpi:
-    from TossiAN_core import nwdaf
+    from TossiANAF_core import nwdaf
     rows, why = nwdaf.user_plane()
     if rows is None:
         return Kpi(name, None, None, why)
@@ -663,7 +663,7 @@ def nwdaf_slice_ul_bps() -> Kpi:
 
 
 def nwdaf_slice_sessions() -> Kpi:
-    from TossiAN_core import nwdaf
+    from TossiANAF_core import nwdaf
     rows, why = nwdaf.user_plane()
     if rows is None:
         return Kpi("nwdaf_slice_sessions", None, None, why)
@@ -673,7 +673,7 @@ def nwdaf_slice_sessions() -> Kpi:
 
 
 def nwdaf_data_sources() -> Kpi:
-    from TossiAN_core import nwdaf
+    from TossiANAF_core import nwdaf
     src, why = nwdaf.data_sources()
     if src is None:
         return Kpi("nwdaf_data_sources", None, None, why)
@@ -686,7 +686,7 @@ def nwdaf_data_sources() -> Kpi:
 def _nwdaf_facts() -> list[dict]:
     """The NWDAF's analytics beside the other evidence: each NF type's load and each slice's load level (a refused
     session next to a full slice, a slow NF next to its load). No NWDAF in this core is n/a, not a fault."""
-    from TossiAN_core import nwdaf
+    from TossiANAF_core import nwdaf
     rows, why = nwdaf.nf_load()
     if rows is None:
         return [fact("nwdaf-analytics", None, "cp", "", source=NWDAF_SRC, scope="the core's NWDAF", na=why)]
@@ -723,7 +723,7 @@ MONGO_URI = os.getenv("TOSSICORE_MONGO_URI", f"mongodb://mongodb-headless.{tools
 def _probe() -> dict:
     """MongoDB truth read directly (read-only: replSetGetStatus + a count) — never via pod exec. A read
     error is carried into the facts as the evidence; it is never mistaken for "no primary"."""
-    from TossiAN_core import coredb
+    from TossiANAF_core import coredb
     _mdb = coredb.default_name("nrf")
     try:
         from pymongo import MongoClient
@@ -734,7 +734,7 @@ def _probe() -> dict:
             _mdb = coredb.db_for(c, "nrf") or _mdb
             udr = coredb.db_for(c, "udr") or _mdb
             ctx = c[udr]["subscriptionData.contextData.amf3gppAccess"].count_documents({}, maxTimeMS=4000)
-            from TossiAN_core.checks import nf_addresses
+            from TossiANAF_core.checks import nf_addresses
             # every ADDRESS the registration names (ipv4Addresses, ipEndPoints, apiPrefix hosts): checking only
             # ipv4Addresses once left an apiPrefix pointing at a dead AMF, which the SMF built its URLs from
             prof = [{"type": p.get("nfType"), "id": p.get("nfInstanceId"), "ips": sorted(nf_addresses(p)),

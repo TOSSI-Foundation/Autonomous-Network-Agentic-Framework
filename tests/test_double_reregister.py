@@ -7,7 +7,7 @@ and re-registered both again 38 s later. The second purge reached the AMF while 
 de-registration -> a nil-pointer panic in the AMF's purge handler. Then the 30-min 'amf-panics' window kept an incident
 "Investigating" with nothing shown while the core agent spent LLM rounds on a wrong hypothesis.
 Fixed: the lease claims every UE of the event; a UE is never re-registered twice within minutes; a past event that began
-with TossiAN's own change gets no model time and says so; every investigation result is a step on the console; the
+with TossiANAF's own change gets no model time and says so; every investigation result is a step on the console; the
 incident names the agent that owns it.
 Run:  python3 -m pytest tests/test_double_reregister.py
 """
@@ -23,10 +23,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
-os.environ.setdefault("TOSSIAN_TOOLGATEWAY_DEV", "1")
+os.environ.setdefault("TOSSIANAF_TOOLGATEWAY_DEV", "1")
 
-from TossiAN_core import actgate, remediation  # noqa: E402
-from TossiAN_core.model import Step  # noqa: E402
+from TossiANAF_core import actgate, remediation  # noqa: E402
+from TossiANAF_core.model import Step  # noqa: E402
 from master_agent import incidents, journal  # noqa: E402
 
 LOST = [{"id": "bess-session:192.168.100.13", "status": "fail", "cause_measured": True, "flushed_at": 1.0,
@@ -45,7 +45,7 @@ def test_an_all_lost_reregistration_claims_every_ue_of_the_event(monkeypatch):
 
 
 def test_a_ue_is_not_reregistered_twice_within_minutes(monkeypatch):
-    from TossiAN_core import actgate
+    from TossiANAF_core import actgate
     monkeypatch.setattr(actgate, "_all_facts", lambda: [])                 # readable; no phone is being served
     remediation._REREG_AT.clear()
     purges = []

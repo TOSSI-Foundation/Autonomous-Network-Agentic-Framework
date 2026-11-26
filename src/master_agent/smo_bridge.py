@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-smo_bridge.py — the TOSSI SMO ops agent (the SMO team's host service) as an agent of this TossiAN, the way ran_layers.py
+smo_bridge.py — the TOSSI SMO ops agent (the SMO team's host service) as an agent of this TossiANAF, the way ran_layers.py
 brings in the RAN team's agents (live 2026-11-20: the ops agent ran, took the master's lease and used the AI Gateway, yet
 the MDO, the incidents and the Agent Registry never saw it).
 
@@ -22,13 +22,13 @@ import threading
 import time
 import urllib.request
 
-from TossiAN_core.model import fact
+from TossiANAF_core.model import fact
 
 AGENT = "smo-ops-agent"
 ORG = "smo"
 URL = os.getenv("TOSSI_SMO_OPS_URL", "").rstrip("/")
 TOKEN = os.getenv("TOSSI_SMO_OPS_TOKEN", "")
-EVERY_S = int(os.getenv("TOSSIAN_SMO_BRIDGE_EVERY_S", "30"))
+EVERY_S = int(os.getenv("TOSSIANAF_SMO_BRIDGE_EVERY_S", "30"))
 SOURCE = "TOSSI SMO ops agent"
 # the deployment phases the SMO deploy agent reports (the ops agent's gate shows them): which are a working SMO
 _OK_PHASES = ("healthy", "degraded")          # degraded = up with known problems the operator chose to keep
@@ -107,7 +107,7 @@ def card(url: str = URL) -> dict:
 
 
 def _round(state: dict) -> None:
-    from TossiAN_core.registry_keep import card_present
+    from TossiANAF_core.registry_keep import card_present
     from master_agent import ran_layers, status_api
     view = read()
     now = time.time()

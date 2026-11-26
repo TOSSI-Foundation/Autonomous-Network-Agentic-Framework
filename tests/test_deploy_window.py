@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 os.environ.setdefault("AGENT_MEMORY_PATH", os.path.join(tempfile.mkdtemp(), "skillhub.db"))
 
-from TossiAN_core import actgate, datapath, tools  # noqa: E402
+from TossiANAF_core import actgate, datapath, tools  # noqa: E402
 from test_deploy_host_checks import NET, CoreHost, _deployer  # noqa: E402
 
 
@@ -58,7 +58,7 @@ def test_no_kubeconfig_is_written_without_the_servers_address(monkeypatch):
     """Live 2026-10-30: right after an install the master did not know this host's address yet; the access set up
     then said `server: https://:6443` for a day — every agent blind to the core."""
     from infra_agent import remote
-    from TossiAN_core import node_tools
+    from TossiANAF_core import node_tools
     ran = []
     monkeypatch.setattr(node_tools, "node_exec", lambda *a, **k: ran.append(a) or "")
     remote._ST["access"].pop("192-168-1-111", None)

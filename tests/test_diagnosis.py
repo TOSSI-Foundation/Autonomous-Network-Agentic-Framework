@@ -14,12 +14,12 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ["TOSSIAN_MASTER_LEASE"] = "off"          # local gate tests (the master has tests/test_master.py)
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"          # no gateway in unit tests (production fails closed)
+os.environ["TOSSIANAF_MASTER_LEASE"] = "off"          # local gate tests (the master has tests/test_master.py)
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"          # no gateway in unit tests (production fails closed)
 os.environ.setdefault("AGENT_MEMORY_PATH", os.path.join(tempfile.mkdtemp(), "skillhub.db"))
 os.environ["AGENT_INVESTIGATE"] = "off"          # stage 3 has its own scorecard (tests/test_investigation.py)
 
-from TossiAN_core import causality, diagnosis, model  # noqa: E402
+from TossiANAF_core import causality, diagnosis, model  # noqa: E402
 
 diagnosis.semantic.recall_similar = lambda *a, **k: []
 diagnosis._llm_pick = lambda *a, **k: None
@@ -241,14 +241,14 @@ def test_d4e_lost_session_restart_pfcp_agent_then_escalate():
 
 
 def test_d4f_each_container_restart_is_its_own_action_for_the_guardian():
-    from TossiAN_core import remediation
-    from TossiAN_core.model import Step
+    from TossiANAF_core import remediation
+    from TossiANAF_core.model import Step
     ids = {remediation._skill_id(Step("restart-upf-container", {"container": c})) for c in ("bessd", "pfcp-agent", "routectl")}
     assert len(ids) == 3                  # live: bessd + pfcp-agent shared one id -> cooldown stopped the runbook
 
 
 def test_d4g_cp_agent_sees_a_stale_amf_registration_and_the_smf_calling_it():
-    from TossiAN_core import restarts
+    from TossiANAF_core import restarts
     from tossicore_cp_agent import domain as cpd, live
     pods = [{"metadata": {"name": "amf-d78"}, "status": {"podIP": "10.42.0.123"}},
             {"metadata": {"name": "smf-657"}, "status": {"podIP": "10.42.0.64"}}]
@@ -287,8 +287,8 @@ def test_d4h_a_repair_that_failed_verification_lets_the_next_root_go_first():
 
 
 def test_d4i_llm_repairs_are_typed_only_no_shell_writes():
-    from TossiAN_core import config, remediation
-    from TossiAN_core.model import ActionResult, Diagnosis
+    from TossiANAF_core import config, remediation
+    from TossiANAF_core.model import ActionResult, Diagnosis
     CP, UPF, infra = agents()
     ran = []
     prims = {"node": lambda a, z, d: ran.append(("node", a)) or ActionResult(True, "done"),
@@ -309,7 +309,7 @@ def test_d4i_llm_repairs_are_typed_only_no_shell_writes():
 
 
 def test_d4j_a_moved_nf_is_repointed_not_deleted():
-    from TossiAN_core import restarts
+    from TossiANAF_core import restarts
     from tossicore_cp_agent import domain as cpd, live
     pods = [{"metadata": {"name": "amf-d78"}, "status": {"podIP": "10.42.0.123"}}]
     restarts.fetch = lambda kind: pods if kind == "pods" else []
@@ -322,7 +322,7 @@ def test_d4j_a_moved_nf_is_repointed_not_deleted():
 
 
 def test_d4k_repoint_rewrites_every_address_field_and_nothing_else():
-    from TossiAN_core.checks import nf_addresses, repoint_nf
+    from TossiANAF_core.checks import nf_addresses, repoint_nf
     p = {"nfInstanceId": "2768cc19", "ipv4Addresses": ["10.42.0.73"],
          "nfServices": [{"serviceName": "namf-comm", "apiPrefix": "https://10.42.0.73:29518",
                          "ipEndPoints": [{"ipv4Address": "10.42.0.73", "port": 29518}]}],
@@ -335,8 +335,8 @@ def test_d4k_repoint_rewrites_every_address_field_and_nothing_else():
 
 
 def test_d4l_one_target_is_not_restarted_twice_in_10_min_by_any_path():
-    from TossiAN_core import config, remediation
-    from TossiAN_core.model import ActionResult, Diagnosis
+    from TossiANAF_core import config, remediation
+    from TossiANAF_core.model import ActionResult, Diagnosis
     CP, UPF, infra = agents()
     remediation._TARGET_LAST.clear()
     ran = []
@@ -356,7 +356,7 @@ def test_d4l_one_target_is_not_restarted_twice_in_10_min_by_any_path():
 
 
 def test_l1_learned_fixes_are_scored_typed_only_and_removed_on_harm():
-    from TossiAN_core import memory
+    from TossiANAF_core import memory
     fx = [{"action": "rollout-restart", "args": {"deploy": "smf"}}]
     fault = "fact:test-score-" + str(int(time.time() * 1000))
     assert memory.save_learned_runbook(fault, fx, worked=True)
@@ -384,7 +384,7 @@ def test_l1_learned_fixes_are_scored_typed_only_and_removed_on_harm():
 
 
 def test_l2_the_executor_acts_only_on_a_finished_clear_diagnosis():
-    from TossiAN_core.model import Diagnosis
+    from TossiANAF_core.model import Diagnosis
     CP, UPF, infra = agents()
     running = Diagnosis("fact:bess-drops", "x", 0.9, [], method="causal",
                         rca_struct={"investigation": {"phase": "collecting evidence", "status": "running"}})
@@ -417,7 +417,7 @@ def test_d6_no_failed_facts_falls_back_to_the_signature_path():
 
 # --------------------------------------------------------------------------- stage 2: LLM + knowledge, validated
 def _llm(reply):
-    from TossiAN_core import config, diagnose_llm
+    from TossiANAF_core import config, diagnose_llm
     diagnose_llm._cache.clear()
     diagnose_llm.semantic.recall_similar = lambda *a, **k: [{"fault_id": "upf-uplink-pdr-miss", "worked": False}]
     diagnose_llm.memory.load_research = lambda k: None
@@ -465,7 +465,7 @@ def test_s2_stored_fix_is_offered_to_the_llm():
                      "supported_by": ["l2-adjacency-n3"], "contradicted_by": [], "likelihood": 0.9}], "best": 0,
                      "confidence": 0.9, "known_fix_applies": True, "next_check": "x", "owner": "infra"}))
     CP, UPF, infra = agents()
-    from TossiAN_core import memory
+    from TossiANAF_core import memory
     memory.save_learned_runbook("host-upf-l2-adjacency", [{"action": "rollout-restart", "args": {"deploy": "upf"}}],
                                 worked=True, proof="learned+verified")          # it really worked once -> memory
     root = {"fact": dict(F("l2-adjacency-n3", False, "infra", "eno1 vs enp24s0f0")), "explains": []}
@@ -475,7 +475,7 @@ def test_s2_stored_fix_is_offered_to_the_llm():
 
 
 def test_s2_ids_in_one_bracket_and_claims_outside_the_chain():
-    from TossiAN_core import diagnose_llm as dl
+    from TossiANAF_core import diagnose_llm as dl
     ids = {"restart:bessd", "routectl-connected", "bess-access-routes", "hop:upf-uplink-forward", "subscriber:9"}
     chain = {"restart:bessd", "routectl-connected", "bess-access-routes"}
     ok = {"why": "wiped [restart:bessd]; routes gone [routectl-connected, bess-access-routes]",

@@ -10,8 +10,8 @@ DISC = {"nfInstances": [{"nfType": "AMF", "nfServices": [
 
 
 def _fake_nrf(monkeypatch, body, calls):
-    from TossiAN_core import remediation
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core import remediation
+    from TossiANAF_core.model import ActionResult
     real = remediation._sbi_prim
 
     def fake(a, authz, dry):

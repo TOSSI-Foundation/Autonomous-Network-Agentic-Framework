@@ -20,14 +20,14 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(tempfile.mkdtemp(), "skillhub.db")
-os.environ["TOSSIAN_OPERATOR_TOKEN"] = "shared-op"
-os.environ["TOSSIAN_OPERATOR_TOKENS"] = "alice:alice-tok,bob:bob-tok"
-os.environ["TOSSIAN_AGENT_TOKEN"] = "agent-tok"
+os.environ["TOSSIANAF_OPERATOR_TOKEN"] = "shared-op"
+os.environ["TOSSIANAF_OPERATOR_TOKENS"] = "alice:alice-tok,bob:bob-tok"
+os.environ["TOSSIANAF_AGENT_TOKEN"] = "agent-tok"
 
-import TossiAN_core  # noqa: E402
+import TossiANAF_core  # noqa: E402
 
-sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
-from TossiAN_core import config, registry_keep  # noqa: E402
+sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
+from TossiANAF_core import config, registry_keep  # noqa: E402
 # config reads these once, when it is first imported: another test file may have imported it first (live 2026-11-13: run
 # after test_core_inventory, the decisions went to the real state folder); conftest puts them back after this file
 config.AGENT_TOKEN, config.OPERATOR_TOKEN = "agent-tok", "shared-op"

@@ -28,26 +28,26 @@ import threading
 import time
 import uuid
 
-from TossiAN_core import config
-from TossiAN_core.names import NS
+from TossiANAF_core import config
+from TossiANAF_core.names import NS
 
-ENABLED = os.getenv("TOSSIAN_INTENT_UNDERSTAND", "on").lower() in ("on", "1", "true", "yes")
+ENABLED = os.getenv("TOSSIANAF_INTENT_UNDERSTAND", "on").lower() in ("on", "1", "true", "yes")
 # primary: the fast model first (live 2026-10-18: the telecom R1 model took 45-67 s per reading, three readings per
 # intent; the primary ~10 s) | rca: the telecom model first. The other one is the fallback either way.
-MODEL = os.getenv("TOSSIAN_UNDERSTAND_MODEL", "primary").lower()
-TIMEOUT_S = int(os.getenv("TOSSIAN_UNDERSTAND_TIMEOUT_S", "150"))
-KEEP_S = int(os.getenv("TOSSIAN_UNDERSTAND_KEEP_S", "900"))        # a reading goes stale with the live state
-MAX_FACTS = int(os.getenv("TOSSIAN_UNDERSTAND_FACTS", "28"))
-INVESTIGATE = os.getenv("TOSSIAN_INTENT_INVESTIGATE", "on").lower() in ("on", "1", "true", "yes")
-INVESTIGATE_TIMEOUT_S = int(os.getenv("TOSSIAN_INVESTIGATE_TIMEOUT_S", "900"))
+MODEL = os.getenv("TOSSIANAF_UNDERSTAND_MODEL", "primary").lower()
+TIMEOUT_S = int(os.getenv("TOSSIANAF_UNDERSTAND_TIMEOUT_S", "150"))
+KEEP_S = int(os.getenv("TOSSIANAF_UNDERSTAND_KEEP_S", "900"))        # a reading goes stale with the live state
+MAX_FACTS = int(os.getenv("TOSSIANAF_UNDERSTAND_FACTS", "28"))
+INVESTIGATE = os.getenv("TOSSIANAF_INTENT_INVESTIGATE", "on").lower() in ("on", "1", "true", "yes")
+INVESTIGATE_TIMEOUT_S = int(os.getenv("TOSSIANAF_INVESTIGATE_TIMEOUT_S", "900"))
 # the operator's time (2026-10-28: "ask within 30 s, a change done in 1-2 min"): a look-up for a question gets a few
 # seconds and two rounds, a change's investigation under a minute and three — then it concludes with what it has
-QUICK_PRESETS_S = float(os.getenv("TOSSIAN_QUICK_PRESETS_S", "6"))
-LOOKUP_BUDGET_S = int(os.getenv("TOSSIAN_LOOKUP_BUDGET_S", "12"))
-LOOKUP_STEPS = int(os.getenv("TOSSIAN_LOOKUP_STEPS", "2"))
-CHANGE_BUDGET_S = int(os.getenv("TOSSIAN_CHANGE_INVESTIGATE_BUDGET_S", "40"))
-CHANGE_STEPS = int(os.getenv("TOSSIAN_CHANGE_INVESTIGATE_STEPS", "3"))
-KB_DOMAINS = {x.strip() for x in os.getenv("TOSSIAN_REFS_KB_DOMAINS", "ran,core").split(",") if x.strip()}
+QUICK_PRESETS_S = float(os.getenv("TOSSIANAF_QUICK_PRESETS_S", "6"))
+LOOKUP_BUDGET_S = int(os.getenv("TOSSIANAF_LOOKUP_BUDGET_S", "12"))
+LOOKUP_STEPS = int(os.getenv("TOSSIANAF_LOOKUP_STEPS", "2"))
+CHANGE_BUDGET_S = int(os.getenv("TOSSIANAF_CHANGE_INVESTIGATE_BUDGET_S", "40"))
+CHANGE_STEPS = int(os.getenv("TOSSIANAF_CHANGE_INVESTIGATE_STEPS", "3"))
+KB_DOMAINS = {x.strip() for x in os.getenv("TOSSIANAF_REFS_KB_DOMAINS", "ran,core").split(",") if x.strip()}
 _RAN_AGENTS = {"du-agent", "cu-agent"}
 _CORE_AGENTS = {"tossicore-cp-agent", "tossicore-upf-agent"}
 
@@ -186,11 +186,11 @@ def cards() -> dict[str, str]:
 
 def _kb_lines(intent: str, owners: list[str]) -> list[str]:
     """Cited core / RAN doctrine that shares at least two of the intent's words (the KB answers loosely; anything else
-    is noise), for an intent about the core or the RAN (TOSSIAN_REFS_KB_DOMAINS)."""
+    is noise), for an intent about the core or the RAN (TOSSIANAF_REFS_KB_DOMAINS)."""
     if not (("ran" in KB_DOMAINS and set(owners) & _RAN_AGENTS) or ("core" in KB_DOMAINS and set(owners) & _CORE_AGENTS)):
         return []
     try:
-        from TossiAN_core import knowledge
+        from TossiANAF_core import knowledge
         if not knowledge.enabled():
             return []
         text = knowledge.context(intent, 900)
@@ -225,7 +225,7 @@ def prompt(intent: str, facts: list[tuple[str, dict]], descs: dict[str, str], kb
     if kb:
         parts += ["", "Background from the knowledge base (cited, may not apply):", *kb]
     if evidence and evidence.get("steps"):
-        parts += ["", "What TossiAN found by investigating, read-only (cite these as \"evidence\": [\"E<n>\"]):",
+        parts += ["", "What TossiANAF found by investigating, read-only (cite these as \"evidence\": [\"E<n>\"]):",
                   f"Summary: {evidence.get('summary') or '-'}",
                   *[f"Finding: {f.get('what')}: {f.get('value')} ({', '.join(f.get('evidence') or [])})"
                     for f in evidence.get("findings") or []],
@@ -254,11 +254,11 @@ def prompt(intent: str, facts: list[tuple[str, dict]], descs: dict[str, str], kb
  "keep": [{"target": "<live name>", "what": "<a property the operator mentioned that is ALREADY so>",
            "value": "<value>", "fact": "<fact id>"}],
  "unknowns": [{"what": "<a value needed to do this that the operator did not give>", "question": "<what to ask>"}],
- "answer": "<kind question only: the full answer IF the facts / what TossiAN found above contain it, written as rule 13
+ "answer": "<kind question only: the full answer IF the facts / what TossiANAF found above contain it, written as rule 13
             says; otherwise empty>",
  "lookup": "<what you still need FROM THE LIVE SYSTEM (a question without an answer, or a change missing a current
             value, a live name, an address): what and where it is kept (which configuration, Kubernetes object, Helm
-            values, database, log or file) — TossiAN reads it next, before the operator is asked anything>",
+            values, database, log or file) — TossiANAF reads it next, before the operator is asked anything>",
  "risks": ["<a doubt you found about the network or the equipment, e.g. something that may not answer>"],
  "assumptions": ["<anything you assumed>"]}
 Rules:
@@ -281,15 +281,15 @@ Rules:
    again; the change is to use that profile. An object the operator named in an answer is THE target.
 9. "unknowns" are ONLY choices the operator must make: a target value neither the words nor the network give, or one
    of several options. A FACT about the network — a live name, an address, where something runs, a current setting —
-   is never asked: it goes into "lookup" (TossiAN reads it). Ask only what the change cannot be planned without. Never ask whether to do what the operator asked, whether to
+   is never asked: it goes into "lookup" (TossiANAF reads it). Ask only what the change cannot be planned without. Never ask whether to do what the operator asked, whether to
    proceed, or whether to stay as things are: a doubt (an address that may not answer, a closed port) goes into
    "risks" — every change is checked against the live network before anything is written, and stopped if it fails.
 10. When several files the investigation found fit, ask which one with the files as the choice — one question, never
    a free-text one.
 11. A question is answered from what is above, or looked up: never answer that something "is not exposed", "not in
    the telemetry" or needs new monitoring — the network's configuration, objects, databases and logs can be READ by
-   TossiAN; say in "lookup" where it is. Only what the live system holds nowhere is "unknown".
-12. Presets (tool "presets" in what TossiAN found) are the operator's own validated configurations. When what the
+   TossiANAF; say in "lookup" where it is. Only what the live system holds nowhere is "unknown".
+12. Presets (tool "presets" in what TossiANAF found) are the operator's own validated configurations. When what the
    operator asks for is what a preset provides, the change's "to" is exactly "preset:<name>" (cite that evidence) —
    never ask for files or values a preset already holds.
 13. Write "answer" for a person reading a console, in Markdown, like a careful engineer would:
@@ -307,7 +307,7 @@ Rules:
 
 
 def parse(text: str) -> dict | None:
-    from TossiAN_core.change.planner import parse_json
+    from TossiANAF_core.change.planner import parse_json
     return parse_json(text)
 
 
@@ -354,7 +354,7 @@ def check(r: dict, intent: str, facts: dict[str, dict], objects: dict[str, set[s
             errs.append(f"change of '{c['what']}' to '{c['to']}' is a count nobody stated (a number naming a "
                         f"configuration is that configuration's value)")   # never an invented count
             continue
-        # where the value comes from, said honestly: the operator's words, what TossiAN found, or to be worked out from
+        # where the value comes from, said honestly: the operator's words, what TossiANAF found, or to be worked out from
         # the files by the planner (and checked by the chart and the NF's own validator before anything is written)
         c["source"] = "words" if from_words else "found" if from_evidence else "derived"
         c["evidence"] = ev if seen else []
@@ -402,7 +402,7 @@ def check(r: dict, intent: str, facts: dict[str, dict], objects: dict[str, set[s
 
 
 _ALL = re.compile(r"\b(all|both|every|each)\b", re.I)
-_PROCEED_Q = re.compile(r"\b(should (we|i|tossi-an) (still )?(proceed|continue|go ahead)|do you (still )?want to "
+_PROCEED_Q = re.compile(r"\b(should (we|i|tossi-anaf) (still )?(proceed|continue|go ahead)|do you (still )?want to "
                         r"(proceed|continue|go ahead|use)|proceed (with|anyway)|or (stay|keep|remain) (with|on|as)|"
                         r"fix\b.{0,60}\bfirst)\b", re.I)
 _CONF_PATH = re.compile(r"(?<![\w/])(/[A-Za-z0-9._/-]+\.(?:ya?ml|json|conf|cfg))(?![\w.])")
@@ -503,7 +503,7 @@ def read(intent: str, by_agent: dict[str, list[dict]] | None = None, ask=None,
                     f"of them, state it as \"to\": \"preset:<name>\"; if the words do not tell which, ask which")
     if named and not reading["changes"]:   # the operator's words name a preset: that IS the change (live 2026-10-18:
         errs.append(f"the operator's words name preset:{named[0]} — state the change with \"to\": "  # the model hedged)
-                    f"\"preset:{named[0]}\" for the object meant (if several fit, name one: TossiAN asks which); never "
+                    f"\"preset:{named[0]}\" for the object meant (if several fit, name one: TossiANAF asks which); never "
                     f"ask what the facts show")
     last = raw
     if errs:
@@ -512,7 +512,7 @@ def read(intent: str, by_agent: dict[str, list[dict]] | None = None, ask=None,
         if again is not None:
             r2, e2 = check(again, intent, by_id, objs, steps)
             reading, errs, last = r2, e2, again
-        # what the checker still doubts stays TossiAN's problem: kept in "findings", never asked of the operator
+        # what the checker still doubts stays TossiANAF's problem: kept in "findings", never asked of the operator
         if reading["unknowns"]:
             reading["kind"] = "change" if reading["changes"] or raw.get("kind") == "change" else reading["kind"]
     if named and not any("preset:" in str(c.get("to") or "") for c in reading["changes"]):
@@ -586,9 +586,9 @@ def _paths_in(steps: list[dict]) -> dict[str, str]:
 
 
 def file_choices(reading: dict, steps: list[dict]) -> None:
-    """Which file is the operator's, as ONE click among the files TossiAN found (live 2026-10-18: it came as a free-text
+    """Which file is the operator's, as ONE click among the files TossiANAF found (live 2026-10-18: it came as a free-text
     question naming three files, after two other rounds): a question naming two or more of them becomes that choice;
-    a change worked out from two or more files TossiAN read gets it too."""
+    a change worked out from two or more files TossiANAF read gets it too."""
     paths = _paths_in(steps)
     have = any(u.get("files") for u in reading["unknowns"])
     kept = []
@@ -613,7 +613,7 @@ def file_choices(reading: dict, steps: list[dict]) -> None:
                 cited.append(path)
     if len(cited) >= 2:
         reading["unknowns"].append({"what": "the configuration file to use", "options": cited[:8], "files": True,
-                                    "question": f"The change can be worked out from {len(cited)} files TossiAN read. "
+                                    "question": f"The change can be worked out from {len(cited)} files TossiANAF read. "
                                                 f"Which one is yours?"})
 
 
@@ -625,11 +625,11 @@ def held_note(reading: dict, held: dict) -> None:
         can, cannot = [o for o in opts if held[o]], [o for o in opts if not held[o]]
         if can and cannot:
             u["held"] = {o: held[o] for o in opts}
-            u["question"] = (f"{u['question']} TossiAN can change {', '.join(can)} itself; no adapter holds "
+            u["question"] = (f"{u['question']} TossiANAF can change {', '.join(can)} itself; no adapter holds "
                              f"{', '.join(cannot)} yet, so a change to it goes to the Orchestration Center.")
 
 
-HISTORY_S = int(os.getenv("TOSSIAN_UNDERSTAND_HISTORY_S", str(24 * 3600)))
+HISTORY_S = int(os.getenv("TOSSIANAF_UNDERSTAND_HISTORY_S", str(24 * 3600)))
 HISTORY_INCIDENTS, HISTORY_CHANGES = 12, 10
 HISTORY_WINDOWS_H = (1, 2, 6, 24)
 
@@ -718,7 +718,7 @@ def site_map() -> dict | None:
     in three's old core; TossiCore runs in tossi-core on one)."""
     try:
         from master_agent import servers_api
-        from TossiAN_core import servers
+        from TossiANAF_core import servers
         reg, disc = servers_api.fleet_view()
     except Exception:  # noqa: BLE001 — no map is no worse than before
         return None
@@ -727,7 +727,7 @@ def site_map() -> dict | None:
         watched = set(rec.get("watch_stacks") or [])
         for st in servers.stacks(disc.get(name) or {}):
             lines.append(f"{st.get('label') or st['id']} ({'watched' if st['id'] in watched else 'found, not watched'}): "
-                         f"server {name} at {rec.get('address')}" + (" — the TossiAN host" if rec.get("self") else "")
+                         f"server {name} at {rec.get('address')}" + (" — the TossiANAF host" if rec.get("self") else "")
                          + f"; namespace(s) {', '.join(st.get('where') or []) or '-'}; {st.get('running', '?')} running")
     return {"tool": "site-map", "args": {}, "out": "\n".join(lines)} if lines else None
 
@@ -772,7 +772,7 @@ def _preset_reading(name: str, intent: str, objs: dict, facts: list, steps: list
 
 def named_presets(intent: str, steps: list[dict]) -> list[str]:
     """Presets (from the evidence) whose distinguishing name parts the operator's words contain ('n310' -> n310-sdr)."""
-    from TossiAN_core.change import reference
+    from TossiANAF_core.change import reference
     said = reference.words_of(intent)
     out = []
     for st in steps:
@@ -807,7 +807,7 @@ def _quick_evidence(intent: str) -> dict | None:
     waited 10 minutes for a full investigation it did not need)."""
     import concurrent.futures
 
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     by_agent = _facts_by_agent(time.time())
     exes = executors([a for a, _ in relevant(intent, by_agent)[0]])
     rows: list[dict] = []
@@ -858,7 +858,7 @@ def config_search(intent: str, agents: list[str] | None = None) -> list[dict]:
         return []
     import concurrent.futures
 
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     exes = executors(agents)[:3]
     with concurrent.futures.ThreadPoolExecutor(max(1, len(exes))) as ex:
         outs = list(ex.map(lambda e: (e, psop_driver.call(e, "config-search", {"terms": terms}, timeout_s=45)), exes))
@@ -870,7 +870,7 @@ def config_search(intent: str, agents: list[str] | None = None) -> list[dict]:
 def _await_view(limit_s: float = 20) -> None:
     """Right after the master starts, the fleet and the agents' facts arrive within a cycle: an intent sent then waits
     for them (bounded) instead of reading a network it cannot see (live 2026-10-28: sent seconds after an agents
-    update — 0 look-ups, no server to ask, and the operator was asked for names TossiAN knows)."""
+    update — 0 look-ups, no server to ask, and the operator was asked for names TossiANAF knows)."""
     from master_agent import status_api, supervisor
     if status_api.STARTED_AT is None or time.time() - status_api.STARTED_AT > 180:
         return                                   # not a master that just started: nothing is still arriving
@@ -899,7 +899,7 @@ def executors(agents: list[str] | None = None) -> list[str]:
 def _investigate(intent: str, hints: str = "", rid: str = "") -> dict | None:
     """The executor with host access looks at everything the intent needs (read-only skill investigate-intent),
     starting from what the agents already know; each step lands on the reading record as it is taken."""
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     by_agent = _facts_by_agent(time.time())
     seed = seed_for(intent, by_agent)
     facts, _ = relevant(intent, by_agent)
@@ -999,7 +999,7 @@ PENDING = ("understanding", "confirm", "questions", "planning", "ready")
 
 
 def pending() -> list[dict]:
-    """The readings still in progress or waiting for the operator, newest first — so the Ask TossiAN tab shows one typed
+    """The readings still in progress or waiting for the operator, newest first — so the Ask TossiANAF tab shows one typed
     in another browser or sent to the API, not only its own (live 2026-10-20: an intent sent to the API waited for a
     confirmation the operator could not see)."""
     with _LOCK:
@@ -1201,7 +1201,7 @@ def _slug(name: str) -> str:
 
 def _read_reference(path: str, words: list[str]) -> dict:
     """The executor with host access reads the operator's folder (read-only skill read-reference)."""
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     last = None
     for exe in executors():                         # the folder is on one of the servers: the one that has it answers
         out = psop_driver.call(exe, "read-reference", {"path": path, "words": words}, timeout_s=90)
@@ -1234,7 +1234,7 @@ def _profile_from(fname: str, text: str, who: str, path: str, read_ref=None) -> 
 
 def cited_profile(rec: dict, who: str, read_ref=None) -> tuple[str, str]:
     """No profile chosen, and the confirmed reading's changes take their values from exactly ONE configuration file
-    TossiAN found (cited as evidence or named in the new value): that file is the profile, and the operator is told.
+    TossiANAF found (cited as evidence or named in the new value): that file is the profile, and the operator is told.
     Several: that is the operator's choice (file_choices asks it). Live 2026-10-18: with no profile the planner asked
     the operator for the N310's IP address, which the files on the host already had."""
     vals = [str(v) for v in (rec.get("answers") or {}).values()] + [str(a) for _, a in rec.get("answered_pairs") or []]
@@ -1261,7 +1261,7 @@ def cited_profile(rec: dict, who: str, read_ref=None) -> tuple[str, str]:
     name, why = _profile_from(os.path.basename(path), text, who, os.path.dirname(path), read_ref)
     if not name:
         return "", ""
-    return name, f"{path} (found by TossiAN, cited by the reading you confirmed) is the radio profile {name}" + \
+    return name, f"{path} (found by TossiANAF, cited by the reading you confirmed) is the radio profile {name}" + \
         (f"; {why}" if why else "")
 
 
@@ -1281,7 +1281,7 @@ def after_answers(rid: str, who: str, read_ref=None, ask=None) -> str:
     the operator's words; one -> a saved profile, several -> a choice), then the intent is read AGAIN with the answers,
     so it becomes a concrete change (or a new, exact question). -> 'confirm' (back to the operator) | 'ready'."""
     from master_agent import profiles
-    from TossiAN_core.change import reference
+    from TossiANAF_core.change import reference
     rec = get(rid)
     r, answers = rec["reading"], dict(rec.get("answers") or {})
     unknowns = r.get("unknowns") or []
@@ -1385,7 +1385,7 @@ def after_answers(rid: str, who: str, read_ref=None, ask=None) -> str:
 
 def _file_text(path: str, read_ref=None) -> str:
     """A file the investigation found but did not read: read now (same allowed folders, configuration files only)."""
-    from TossiAN_core.change import reference
+    from TossiANAF_core.change import reference
     if not reference.path_in(path) or reference.allowed(os.path.dirname(path)):
         return ""
     res = (read_ref or _read_reference)(os.path.dirname(path), sorted(reference.words_of(os.path.basename(path))))

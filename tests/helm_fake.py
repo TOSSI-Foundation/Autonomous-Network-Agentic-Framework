@@ -10,11 +10,11 @@ import os
 
 import yaml
 
-from TossiAN_core.change.adapters import helm
+from TossiANAF_core.change.adapters import helm
 
 T = "local/ocudu"
 KIND = "HelmRelease-ocudu-split"
-CATALOG = open(os.path.join(os.path.dirname(__file__), "..", "deploy", "ocudu", "ocudu-split", "tossi-an.yaml")).read()
+CATALOG = open(os.path.join(os.path.dirname(__file__), "..", "deploy", "ocudu", "ocudu-split", "tossi-anaf.yaml")).read()
 DEFAULTS = {"du": {"cell": {"pci": 1, "extra": {}}, "pod": {"privileged": False}, "hal": {}, "logLevel": "warning"},
             "ue": {"enabled": False}}
 VALUES = {"du": {"ru": {"mode": "zmq"}, "name": "ocudu-du"}, "ue": {"enabled": True, "imsi": "001010000000001",

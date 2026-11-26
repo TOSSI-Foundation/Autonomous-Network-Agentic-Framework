@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import checks, tools  # noqa: E402
+from TossiANAF_core import checks, tools  # noqa: E402
 
 UDR = """configuration:
   mongodb:

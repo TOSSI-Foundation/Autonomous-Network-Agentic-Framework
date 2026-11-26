@@ -9,7 +9,7 @@ import sys
 import time
 import urllib.request
 
-from TossiAN_core import config
+from TossiANAF_core import config
 
 BASE = "http://127.0.0.1:" + os.getenv("STATUS_API_PORT", "8090")
 HDR = {"Content-Type": "application/json", "Authorization": f"Bearer {config.OPERATOR_TOKEN}"}

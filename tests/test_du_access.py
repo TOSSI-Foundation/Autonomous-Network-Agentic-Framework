@@ -9,7 +9,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import ocudu  # noqa: E402
+from TossiANAF_core import ocudu  # noqa: E402
 from du_agent import domain  # noqa: E402
 
 

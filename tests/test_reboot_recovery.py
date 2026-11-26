@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-A server restart is brought back by TossiAN alone, fast, and shown on the console while it happens (operator 2026-10-21:
-"tossi-an should fix this completely, nothing manual, and latency is a factor"; "my dashboard should show these things
+A server restart is brought back by TossiANAF alone, fast, and shown on the console while it happens (operator 2026-10-21:
+"tossi-anaf should fix this completely, nothing manual, and latency is a factor"; "my dashboard should show these things
 when it's doing this").
 
 Live 2026-10-21 (three rebooted): rke2 stuck 'activating' 7 min ("no current running pod found" while its API server
@@ -18,8 +18,8 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import known_good_restore as kgr  # noqa: E402
-from TossiAN_core import service_truth  # noqa: E402
+from TossiANAF_core import known_good_restore as kgr  # noqa: E402
+from TossiANAF_core import service_truth  # noqa: E402
 
 BOOT, NOW = 1_000_000.0, 1_000_400.0
 class Host:
@@ -40,19 +40,19 @@ class Host:
             out += f"@@CLX rke2-server {self.not_synced} {self.api}\n"
         else:
             out += "@@U rke2-server.service active 150000000\n"                     # active 150 s after boot
-        out += ("@@U tossi-an-vfs-enp175s0f1.service active 30000000\n@@U tossi-an-ptp4l-enp175s0f1.service active 52000000\n"
-                "@@U tossi-an-phc2sys-enp175s0f1.service active 61000000\n@@NIC core up 1500 192.168.250.1/24,\n"
+        out += ("@@U tossi-anaf-vfs-enp175s0f1.service active 30000000\n@@U tossi-anaf-ptp4l-enp175s0f1.service active 52000000\n"
+                "@@U tossi-anaf-phc2sys-enp175s0f1.service active 61000000\n@@NIC core up 1500 192.168.250.1/24,\n"
                 "@@PTP ptp4l ./ptp4l -i enp175s0f1\n@@PTP phc2sys ./phc2sys -w -s enp175s0f1\n")
         return out
 
 
 # what the dependency survey reports once the boot units brought them back (tests/test_stackdeps.py derives them)
 DEPS = [{"kind": "vfs", "key": "enp175s0f1", "ok": True, "evidence": "2 VFs as recorded", "dep": {"kind": "vfs"},
-         "unit": "tossi-an-vfs-enp175s0f1.service"},
+         "unit": "tossi-anaf-vfs-enp175s0f1.service"},
         {"kind": "timing", "key": "ptp4l-enp175s0f1", "ok": True, "evidence": "ptp4l runs, locked",
-         "dep": {"kind": "timing", "daemon": "ptp4l", "iface": "enp175s0f1"}, "unit": "tossi-an-ptp4l-enp175s0f1.service"},
+         "dep": {"kind": "timing", "daemon": "ptp4l", "iface": "enp175s0f1"}, "unit": "tossi-anaf-ptp4l-enp175s0f1.service"},
         {"kind": "timing", "key": "phc2sys-enp175s0f1", "ok": True, "evidence": "phc2sys runs, locked",
-         "dep": {"kind": "timing", "daemon": "phc2sys", "iface": "enp175s0f1"}, "unit": "tossi-an-phc2sys-enp175s0f1.service"},
+         "dep": {"kind": "timing", "daemon": "phc2sys", "iface": "enp175s0f1"}, "unit": "tossi-anaf-phc2sys-enp175s0f1.service"},
         {"kind": "nic", "key": "core", "ok": True, "evidence": "core up", "dep": {"kind": "nic"}}]
 
 
@@ -97,7 +97,7 @@ def test_the_restart_is_laid_out_as_steps_with_their_times_after_boot():
     kgr.drift(Host(), pods, deps=lambda: DEPS)
     rv = kgr.recovery({"serving": True, "evidence": "UE 7488 data both ways", "since": BOOT + 260})
     by = {s["key"]: s for s in rv["steps"]}
-    assert by["vfs:enp175s0f1"]["after_boot_s"] == 30 and "boot unit tossi-an-vfs-enp175s0f1" in by["vfs:enp175s0f1"]["how"]
+    assert by["vfs:enp175s0f1"]["after_boot_s"] == 30 and "boot unit tossi-anaf-vfs-enp175s0f1" in by["vfs:enp175s0f1"]["how"]
     assert by["timing:ptp4l-enp175s0f1"]["after_boot_s"] == 52 and by["timing:phc2sys-enp175s0f1"]["after_boot_s"] == 61
     assert by["timing:ptp4l-enp175s0f1"]["title"] == "PTP locked (ptp4l on enp175s0f1)"
     assert [s["key"] for s in rv["steps"]][:4] == ["boot", "vfs:enp175s0f1", "timing:ptp4l-enp175s0f1",
@@ -131,7 +131,7 @@ def test_the_idle_ue_hold_ends_when_a_server_is_down_or_still_recovering():
 
 
 def test_the_master_shows_one_restart_incident_from_down_to_service_back(tmp_path, monkeypatch):
-    monkeypatch.setenv("TOSSIAN_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("TOSSIANAF_STATE_DIR", str(tmp_path))
     from master_agent import incidents
     monkeypatch.setattr(incidents, "_path", lambda: str(tmp_path / "incidents.json"))
     incidents._STATE.clear()
@@ -144,7 +144,7 @@ def test_the_master_shows_one_restart_incident_from_down_to_service_back(tmp_pat
     assert inc["status"] == "open" and "waiting for it to come back" in inc["events"][0]["detail"]
     steps = [{"key": "boot", "title": "Server booted", "ok": True, "at": BOOT, "after_boot_s": 0, "how": "the host started"},
              {"key": "cluster", "title": "Kubernetes ready", "ok": True, "at": BOOT + 150, "after_boot_s": 150,
-              "how": "restarted by TossiAN at 00:00:00 — systemctl restart --no-block rke2-server.service"},
+              "how": "restarted by TossiANAF at 00:00:00 — systemctl restart --no-block rke2-server.service"},
              {"key": "service", "title": "Service delivered (UE data both ways)", "ok": False, "at": None,
               "waiting": "no registered UE"}]
     rf = {"id": f"recovery:{n}", "status": "ok", "agent": f"infra-agent-{n}",

@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-TossiKB inside TossiAN (knowledge.py), offline, against a stand-in KB with the real API's shape and key check:
-  * off (the default), or a key without local / online: TossiAN does not ask it
-  * no URL / token / a refused token / the KB down: TossiAN works as before, and a dead KB is not asked every cycle
+TossiKB inside TossiANAF (knowledge.py), offline, against a stand-in KB with the real API's shape and key check:
+  * off (the default), or a key without local / online: TossiANAF does not ask it
+  * no URL / token / a refused token / the KB down: TossiANAF works as before, and a dead KB is not asked every cycle
   * a RAN agent's FAILING service gets the KB's explanation of its FAPI / L1 log lines as doctrine (not evidence)
   * the diagnosis gets the KB briefing for a RAN root, and an answer citing a reference the KB did not return is rejected
   * the investigation tool "knowledge" is read-only, offered to the core and RAN agents and the master, never in the fast path
@@ -25,11 +25,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
-os.environ["TOSSIAN_SKILLS_RAG"] = "off"            # no Milvus in a test: only the KB part of the seam
+os.environ["TOSSIANAF_SKILLS_RAG"] = "off"            # no Milvus in a test: only the KB part of the seam
 
-from TossiAN_core import diagnose_llm, remediation, skillrag, knowledge  # noqa: E402
+from TossiANAF_core import diagnose_llm, remediation, skillrag, knowledge  # noqa: E402
 
-TOKEN = "t-tossi-an"
+TOKEN = "t-tossi-anaf"
 CALLS: list[str] = []
 LINE = "10:15:02.118205 W [SCF.PHY] decode_config_tlvs config request: BEAM_ID (message ID 1023) not supported"
 MATCH = {"statement": "log:aerial/aerial-cuda-accelerated-ran/cuPHY-CP/scfl2adapter/lib/scf_5g_fapi/scf_5g_fapi_phy.cpp:3012",
@@ -83,7 +83,7 @@ def _use(url=BASE, token=TOKEN, log_mode="AERIAL_OCUDU", mode="online"):
     CALLS.clear()
 
 
-def test_without_access_tossi_an_works_as_before():
+def test_without_access_tossi_anaf_works_as_before():
     _use(url="", token="")
     assert not knowledge.enabled() and knowledge.context("anything") == ""
     assert "is off" in knowledge.explain_log(LINE)["error"]

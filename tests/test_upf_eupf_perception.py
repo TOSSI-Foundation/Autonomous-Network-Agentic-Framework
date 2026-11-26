@@ -9,7 +9,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import datapath, model, tools  # noqa: E402
+from TossiANAF_core import datapath, model, tools  # noqa: E402
 from tossicore_upf_agent import domain  # noqa: E402
 
 POD = "eupf-6d8f9c7b5-x2k4q"
@@ -161,7 +161,7 @@ def test_the_same_text_is_embedded_once_and_only_its_head(monkeypatch):
     """Live 2026-10-30: TEI on ~18 cores embedding the same incident texts every cycle, up to 8000 characters each."""
     import io
     import urllib.request
-    from TossiAN_core import semantic
+    from TossiANAF_core import semantic
     semantic._CACHE.clear()
     sent = []
 
@@ -199,7 +199,7 @@ def test_downlink_through_the_eupf_is_what_it_redirected_beyond_the_uplink(monke
 
 
 def test_the_eupf_counters_make_the_service_count_as_served():
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     service_truth._DATA_SEEN.clear()
     now = 1000.0
     facts = [{"id": "ue:001010100007488", "status": "ok"}, {"id": "pdu:001010100007488", "status": "ok"},

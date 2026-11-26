@@ -12,8 +12,8 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import service_truth  # noqa: E402
-from TossiAN_core.model import fact  # noqa: E402
+from TossiANAF_core import service_truth  # noqa: E402
+from TossiANAF_core.model import fact  # noqa: E402
 from tossicore_cp_agent import live  # noqa: E402
 
 
@@ -47,7 +47,7 @@ def test_a_service_reject_means_the_phone_has_no_service_and_says_what_to_do():
 
 def test_a_registration_accept_that_never_reached_the_phone_is_not_registered():
     """Live 2026-10-22 03:33: the SMF answered the AMF's session update after 30 s; the Accept went out after the CU had
-    released the phone, T3550 expired 4x — and TossiAN said 'registered'."""
+    released the phone, T3550 expired 4x — and TossiANAF said 'registered'."""
     s = Src()
     t = time.time()
     ng = "AMF_UE_NGAP_ID:8916964"
@@ -94,8 +94,8 @@ def test_the_upfs_per_ue_counters_count_as_data_both_ways():
 def test_stale_contexts_used_during_an_outage_are_history_once_the_phone_registered_again():
     """Live 2026-10-22 09:05 IST: 5 stale-context uses during a phone's failed re-registration kept '5G core fault —
     Investigating' on the dashboard (and the LLM busy) for 10 min after the phone was back online."""
-    from TossiAN_core import gnb_state
-    from TossiAN_core.livelog import Source
+    from TossiANAF_core import gnb_state
+    from TossiANAF_core.livelog import Source
     for k in list(live.SOURCES):
         live.SOURCES[k] = Source(k, lambda: None, live.SOURCES[k].container, live.SOURCES[k].handler, sbi=False)
     gnb_state.truth_connected, gnb_state.connected_gnbs = (lambda: True), (lambda: [])
@@ -134,7 +134,7 @@ def test_a_background_check_alone_never_turns_registration_or_pdu_sessions_red()
 def test_ue_sessions_lost_while_the_upf_refuses_pfcp_is_a_consequence_not_a_root():
     """Live 2026-10-22 04:52: after a pfcp-agent restart the UPF refused every PFCP association; the UEs' lost sessions
     were repaired first (re-registering a phone cannot help while N4 is down) and the N4 repair waited as 'priority 2'."""
-    from TossiAN_core import causality
+    from TossiANAF_core import causality
     n4 = {"id": "n4-accept", "status": "fail", "owner": "upf",
           "evidence": "the UPF REFUSES every PFCP Association Setup Request of the SMF side"}
     lost = {"id": "bess-session:192.168.64.7", "status": "fail", "owner": "upf", "cause_measured": True,
@@ -146,7 +146,7 @@ def test_ue_sessions_lost_while_the_upf_refuses_pfcp_is_a_consequence_not_a_root
 
 
 def test_only_actions_that_touch_credentials_ask_the_operator():
-    from TossiAN_core import toolgateway_service as g
+    from TossiANAF_core import toolgateway_service as g
     base = {"principal": "infra-agent-192-168-1-115", "resource": "x", "context": {"confidence": 0.95}}
     for _ in range(6):
         g.record_outcome("infra-agent-192-168-1-115", False)            # a run of failures: 0 % self-success
@@ -185,8 +185,8 @@ def test_an_idle_phone_is_not_served_while_its_data_path_is_measured_broken():
 def test_only_an_agent_watching_tossicore_counts_gnbs_for_it(monkeypatch):
     """Another server's AMF (three runs its own core) must not put its gNBs on TossiCore's count: the master takes the
     N2 truth only from an agent whose target is a TossiCore stack, and only such an agent reads and publishes it."""
-    from TossiAN_core import gnb_state
-    from TossiAN_core.names import CORE
+    from TossiANAF_core import gnb_state
+    from TossiANAF_core.names import CORE
     truth = {"source": "amf-kernel-sctp", "gnbs": [{"addr": "10.8.0.4"}], "ts": 1.0}
     assert gnb_state.accept_truth({**truth, "target": f"192-168-1-111/{CORE}"})
     assert gnb_state.accept_truth({**truth, "target": f"192-168-1-111/ocudu+{CORE}"})
@@ -195,10 +195,10 @@ def test_only_an_agent_watching_tossicore_counts_gnbs_for_it(monkeypatch):
     assert gnb_state.accept_truth({**truth, "target": ""})            # a single-core install: its one core
     read = []
     monkeypatch.setattr(gnb_state, "read_kernel_truth", lambda reader="": read.append(reader) or None)
-    monkeypatch.setenv("TOSSIAN_TARGET", "192-168-1-113/ocudu")
+    monkeypatch.setenv("TOSSIANAF_TARGET", "192-168-1-113/ocudu")
     monkeypatch.setattr(gnb_state, "STATUS_API_URL", "http://127.0.0.1:9")
     gnb_state.refresh("infra-agent-192-168-1-113")
     assert read == []                                               # a RAN server's agent does not read an AMF
-    monkeypatch.setenv("TOSSIAN_TARGET", f"192-168-1-111/{CORE}")
+    monkeypatch.setenv("TOSSIANAF_TARGET", f"192-168-1-111/{CORE}")
     gnb_state.refresh("tossicore-upf-agent")
     assert read == ["tossicore-upf-agent"]

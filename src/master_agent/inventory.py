@@ -29,7 +29,7 @@ _LOADED = {"done": False}
 
 
 def _path() -> str:
-    from TossiAN_core import config
+    from TossiANAF_core import config
     return os.path.join(os.path.dirname(config.MEMORY_PATH) or ".", "inventory.json")
 
 
@@ -65,7 +65,7 @@ def _llm_owner(kind: str, detail: str) -> str:
         return _STATE["llm_assigned"][kind]
     owner = ""
     try:
-        from TossiAN_core import config
+        from TossiANAF_core import config
         with config.operator_lane():
             txt = config.chat(config.LLM_BASE_URL, config.LLM_MODEL, config.LLM_KEY,
                               "An autonomous 5G core has three agents: cp (AMF, SMF, NRF, AUSF, UDM, UDR, PCF, NSSF, "

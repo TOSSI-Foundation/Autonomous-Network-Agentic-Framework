@@ -21,13 +21,13 @@ import threading
 import time
 
 from master_agent import cases
-from TossiAN_core.names import CP_AGENT, UPF_AGENT
+from TossiANAF_core.names import CP_AGENT, UPF_AGENT
 
-LEASE_TTL_S = int(os.getenv("TOSSIAN_LEASE_TTL_S", "900"))     # a holder that vanished does not block forever
-SETTLE_S = int(os.getenv("TOSSIAN_SETTLE_S", "90"))
-MAX_REPAIRS = int(os.getenv("TOSSIAN_MAX_REPAIRS", "2"))       # repairs in flight at once; headroom kept for live UE/gNB
+LEASE_TTL_S = int(os.getenv("TOSSIANAF_LEASE_TTL_S", "900"))     # a holder that vanished does not block forever
+SETTLE_S = int(os.getenv("TOSSIANAF_SETTLE_S", "90"))
+MAX_REPAIRS = int(os.getenv("TOSSIANAF_MAX_REPAIRS", "2"))       # repairs in flight at once; headroom kept for live UE/gNB
 CHANGE_ROOT = "change:"
-ACT_TTL_S = int(os.getenv("TOSSIAN_ACT_TTL_S", "60"))          # an agent copy that stopped renewing its act token has gone
+ACT_TTL_S = int(os.getenv("TOSSIANAF_ACT_TTL_S", "60"))          # an agent copy that stopped renewing its act token has gone
 
 
 def _objects(xs) -> set[str]:
@@ -64,7 +64,7 @@ def _repair_priority(root: str) -> int:
     """Live UE/gNB service first (operator 2026-10-01: the upf-route / smf-upf faults made the UE wait — ue/gnb needs
     priority). 3 = a live UE/gNB service is down — a RAN function too: a stalled radio or a cell off air IS the gNB not
     serving; 2 = a core function; 1 = housekeeping (restarts, log anomalies, drift)."""
-    from TossiAN_core import actgate, service_truth
+    from TossiANAF_core import actgate, service_truth
     r = str(root)
     if r.startswith(actgate.SERVICE + actgate.RAN + PREVENTS_OUTAGE + DATA_PATH) or service_truth.is_user_level(r):
         return 3
@@ -74,7 +74,7 @@ def _repair_priority(root: str) -> int:
 
 
 def _path() -> str:
-    from TossiAN_core import config
+    from TossiANAF_core import config
     return os.path.join(os.path.dirname(config.MEMORY_PATH) or ".", "incidents.json")
 
 
@@ -107,7 +107,7 @@ def _event(inc: dict, kind: str, agent: str, detail: str, extra: dict | None = N
     inc["events"] = inc["events"][-40:]
 
 
-REOPEN_S = int(os.getenv("TOSSIAN_INCIDENT_REOPEN_S", str(24 * 3600)))
+REOPEN_S = int(os.getenv("TOSSIANAF_INCIDENT_REOPEN_S", str(24 * 3600)))
 WORKED = ("open", "diagnosing", "proven", "repairing", "verifying", "recovering")   # an agent is on it right now
 
 
@@ -143,7 +143,7 @@ def attribution(merged: dict) -> dict:
     """Causality over EVERY agent's facts at once — what no single agent sees. {"up": {failing fact: [the failing
     ROOT(s) it follows from, in any agent's facts]}, "predicted": {root: [facts still ok that it will break next]},
     "facts": {root: its fact}}. Past events are left out: they cannot be fixed first (as in the repair lease)."""
-    from TossiAN_core import causality
+    from TossiANAF_core import causality
     now = time.time()
     if now - _ATT["t"] < ATT_CACHE_S and _ATT["n"] == len(merged):
         return _ATT["v"]
@@ -301,7 +301,7 @@ def event(params: dict) -> dict:
 def _recorded(run_id: str) -> bool:
     """A repair run with this id was already recorded by the driver (its answer would be restored, not asked)."""
     try:
-        from TossiAN_core import psop_driver
+        from TossiANAF_core import psop_driver
         return psop_driver.load_run(run_id) is not None
     except Exception:  # noqa: BLE001 — an unreadable record: treated as taken, a fresh id costs nothing
         return True
@@ -384,7 +384,7 @@ def lease(params: dict, merged: dict) -> dict:
     objects and none is a consequence of another (upstream first). Live UE/gNB faults (priority 3) keep a reserved
     slot so housekeeping (restarts, log anomalies) can never make the user wait for internet (operator 2026-10-01).
     A vanished holder's lease expires (LEASE_TTL_S); each object settles on its own after it is changed."""
-    from TossiAN_core import causality
+    from TossiANAF_core import causality
     op, holder = str(params.get("op") or "acquire"), str(params.get("holder") or "")
     root = str(params.get("root") or "")
     now = time.time()
@@ -414,7 +414,7 @@ def lease(params: dict, merged: dict) -> dict:
                            "a change was made" if params.get("changed") else "no change")
                 _save()
             return {"granted": False, "released": True}
-        # acquire: one copy of an agent acts at a time (TossiAN_core.handover) — an older build sends no instance
+        # acquire: one copy of an agent acts at a time (TossiANAF_core.handover) — an older build sends no instance
         inst, tok = str(params.get("instance") or ""), (_STATE.get("act") or {}).get(holder)
         if inst and tok and tok.get("instance") != inst and now - float(tok.get("seen") or 0) <= ACT_TTL_S:
             return {"granted": False, "reason": f"another copy of {holder} ({tok.get('instance')}) acts — this one "
@@ -432,7 +432,7 @@ def lease(params: dict, merged: dict) -> dict:
             # cells off air, a UE's packets dropped in the UPF) is a live fault, whatever its own kind — a config change,
             # or a PAST EVENT whose damage persists (live 2026-10-15: a bessd crash left BESS without routes for 15 h;
             # its repair waited behind the slot kept for live faults as 'priority 1')
-            from TossiAN_core import actgate, causality
+            from TossiANAF_core import actgate, causality
             ca = causality.analyze([dict(f) for f in merged.values()])
             fx = next((r.get("explains") or [] for r in ca.get("roots") or [] if r["fact"]["id"] == root), None)
             if fx is None:
@@ -488,7 +488,7 @@ def lease(params: dict, merged: dict) -> dict:
 
 
 def act_token(params: dict) -> dict:
-    """The one copy of an agent that may change things while an update runs two (TossiAN_core.handover): granted to
+    """The one copy of an agent that may change things while an update runs two (TossiANAF_core.handover): granted to
     the copy that holds it, or to any copy once the holder stopped renewing for ACT_TTL_S; handed back on release."""
     op, agent, inst = str(params.get("op") or "acquire"), str(params.get("holder") or ""), str(params.get("instance") or "")
     if not agent or not inst:
@@ -517,7 +517,7 @@ def where_of(agent: str, root: str = "") -> dict:
     """The server and stack an agent instance watches (the fleet supervisor's binding), for the operator: with several
     servers, "du-agent" alone does not say where a problem is (operator 2026-10-19). {} when unbound or unknown.
     A fault that names its server in its own id (server-nic:<server>/<nic>) is on THAT server, whoever reported it
-    (live 2026-10-20: three's NIC showed as 'TossiAN host · 192.168.1.111' — the TossiAN host's infra agent watches it)."""
+    (live 2026-10-20: three's NIC showed as 'TossiANAF host · 192.168.1.111' — the TossiANAF host's infra agent watches it)."""
     import re as _re
     m = _re.match(r"^(?:fact:)?server-[a-z-]+:([a-z0-9-]+)(?:/|$)", str(root or ""))
     if m:
@@ -530,8 +530,8 @@ def where_of(agent: str, root: str = "") -> dict:
             pass
     try:
         from master_agent import servers_api, supervisor
-        from TossiAN_core import servers as _srv
-        from TossiAN_core import target as _tg
+        from TossiANAF_core import servers as _srv
+        from TossiANAF_core import target as _tg
         insts = supervisor.instances()
         inst = insts.get(agent) or next((v for k, v in insts.items() if _tg.k8s_name(k) == _tg.k8s_name(agent)), {})
         sid = inst.get("server") or (servers_api.self_name() if agent in ("infra-agent", "master-agent") else "")
@@ -540,7 +540,7 @@ def where_of(agent: str, root: str = "") -> dict:
         rec = servers_api._reg().get(sid) or {}
         stack = inst.get("stack") or ""
         return {"server": sid, "address": rec.get("address") or sid.replace("-", "."), "stack": stack,
-                "stack_label": _srv.STACK_LABEL.get(stack, stack) if stack else "TossiAN host"}
+                "stack_label": _srv.STACK_LABEL.get(stack, stack) if stack else "TossiANAF host"}
     except Exception:  # noqa: BLE001
         return {}
 
@@ -555,13 +555,13 @@ def snapshot() -> dict:
     return {"incidents": incs, "leases": leases, "lease": leases[0] if leases else None, "last_change": last}
 
 
-OWN_CHANGE_S = int(os.getenv("TOSSIAN_OWN_CHANGE_S", "60"))
+OWN_CHANGE_S = int(os.getenv("TOSSIANAF_OWN_CHANGE_S", "60"))
 _OWNER_AGENT = {"cp": CP_AGENT, "core": CP_AGENT, "upf": UPF_AGENT, "infra": "infra-agent",
                 "du": "du-agent", "cu": "cu-agent"}
 
 
 def own_change_of(root: str, merged: dict) -> dict | None:
-    """A PAST EVENT (a windowed count: panics, restarts) that began with one of TossiAN's own changes to the same part of
+    """A PAST EVENT (a windowed count: panics, restarts) that began with one of TossiANAF's own changes to the same part of
     the core, within OWN_CHANGE_S either side of its onset (live 2026-10-17: two re-registrations purged a UE twice and
     the AMF's purge handler panicked; the agent then spent LLM rounds guessing at a stale record)."""
     f = (merged or {}).get(root) or {}
@@ -583,7 +583,7 @@ def note_own_change(root: str, r: dict) -> None:
         inc["caused_by_change"] = {k: r.get(k) for k in ("id", "by", "action", "target", "at", "seconds_before_fault")}
         dt = int(r.get("seconds_before_fault") or 0)
         _event(inc, "own-change", "master",
-               f"It began with TossiAN's own change {r.get('id')}: {r.get('action')} {r.get('target') or ''} by "
+               f"It began with TossiANAF's own change {r.get('id')}: {r.get('action')} {r.get('target') or ''} by "
                f"{r.get('by')} at {r.get('at')}, {abs(dt)} s {'before' if dt >= 0 else 'after'} its onset. No LLM time is "
                f"spent on it; that change's own verification judges it.")
         _save()
@@ -611,7 +611,7 @@ ATTACH_KINDS = {"detected", "execute", "auto-heal", "verified", "not-verified", 
 _KEEP = ("action", "source", "lane", "method", "resolved", "ok", "why", "result", "references", "refs_cited",
          "confirmed_refs")
 RECENT_S = 900                 # a report after its problem closed (the learning, the verdict) still belongs to it
-STALL_S = int(os.getenv("TOSSIAN_INCIDENT_STALL_S", "900"))   # Investigating longer than this, no fix: the operator's
+STALL_S = int(os.getenv("TOSSIANAF_INCIDENT_STALL_S", "900"))   # Investigating longer than this, no fix: the operator's
 
 
 _RAN_ROLES = ("cu-agent", "du-agent")
@@ -620,12 +620,12 @@ _RAN_ROOTS = ("gnb-n2", "ng-setup", "cu-", "du-", "ran-")
 
 def ran_lead() -> str:
     """Why no agent can fix a RAN-owned root when no RAN runs (live 2026-11-20: three's Kubernetes was reinstalled, the
-    RAN was never deployed again, and gnb-n2 read 'investigated 1129 min without a fix TossiAN can make'). From the
+    RAN was never deployed again, and gnb-n2 read 'investigated 1129 min without a fix TossiANAF can make'). From the
     Agent Manager's fleet view: a RAN stack (the catalog's stacks whose roles are the CU and DU agents) that is waiting,
     or none at all. '' while a RAN stack is bound (then the RAN's own agents own the problem)."""
     try:
         from master_agent import supervisor
-        from TossiAN_core import fleet
+        from TossiANAF_core import fleet
         snap, cat = supervisor.snapshot(), (fleet.catalog().get("stacks") or {})
     except Exception:  # noqa: BLE001 — no fleet view: say nothing rather than guess
         return ""
@@ -744,7 +744,7 @@ def _ref_key(r: dict) -> tuple:
     return (str(r.get("kind")), str(r.get("source")), str(r.get("title")))
 
 
-_REF_KIND = {"check": "TossiAN check", "spec": "spec", "code": "code", "kb": "related spec", "experience": "past fix"}
+_REF_KIND = {"check": "TossiANAF check", "spec": "spec", "code": "code", "kb": "related spec", "experience": "past fix"}
 
 
 def _ref_summary(refs: list) -> str:
@@ -793,7 +793,7 @@ def _timeline(inc: dict) -> list[dict]:
             row.update(title="Back again", text=f"The same problem came back (occurrence {len(inc.get('past') or []) + 1});"
                                                 f" last fixed {_hms((inc.get('past') or [{}])[-1].get('closed'))} UTC.")
         elif k == "own-change":
-            row.update(title="Caused by an TossiAN change", text=d)
+            row.update(title="Caused by an TossiANAF change", text=d)
         elif k in ("diagnosing", "proven"):
             st_, _, cause = d.partition(": ") if ": " in d else ("", "", d)
             if k == "diagnosing" and not cause.strip():
@@ -867,7 +867,7 @@ def _timeline(inc: dict) -> list[dict]:
 
 
 def _owner_agent(inc: dict, f: dict) -> str:
-    from TossiAN_core import target
+    from TossiANAF_core import target
     role = _OWNER_AGENT.get(str(inc.get("owner") or f.get("owner") or ""))
     who = str(inc.get("agent") or "")
     return who if who and role and target.role_of(who) == role else (role or who)
@@ -880,7 +880,7 @@ def problems(facts: dict | None = None, limit: int = 40, by_agent: dict | None =
         _load()
         incs = sorted(_STATE["incidents"].values(), key=lambda i: float(i.get("opened") or 0), reverse=True)[:limit]
     out = []
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     try:
         from master_agent import known_good
         serving_now = bool(known_good.now_view().get("serving"))
@@ -913,7 +913,7 @@ def problems(facts: dict | None = None, limit: int = 40, by_agent: dict | None =
         elif inc.get("consequence_of"):
             status = "follows"            # a symptom of another problem: that one is fixed first
         elif inc.get("caused_by_change"):
-            status = "own-change"         # a past event that began with one of TossiAN's own changes
+            status = "own-change"         # a past event that began with one of TossiANAF's own changes
         elif needs and not healed:
             status = "needs-you"
         elif fix:
@@ -924,13 +924,13 @@ def problems(facts: dict | None = None, limit: int = 40, by_agent: dict | None =
             status = "cleared"
         elif status == "diagnosing" and closed is None and time.time() - float(inc.get("opened") or 0) > STALL_S:
             # never 'Investigating' for hours (operator 2026-10-21: "why is this 2 hr and 35 min ... why didn't it get
-            # solved in 2-3 min?"): past STALL_S without a fix TossiAN can make, it is the operator's to see — with the lead
+            # solved in 2-3 min?"): past STALL_S without a fix TossiANAF can make, it is the operator's to see — with the lead
             lead = next((str(e.get("detail") or "") for e in reversed(ev) if e.get("kind") in ("proven", "diagnosing")
                          and str(e.get("detail") or "").partition(": ")[2].strip()), "")
             status = "needs-you"
             ran = ran_lead() if _ran_owned(inc["root"], str(inc.get("owner") or "")) else ""
             needs = {"detail": ran or (f"investigated for {int((time.time() - float(inc.get('opened') or 0)) // 60)} min "
-                                       f"without a fix TossiAN can make"
+                                       f"without a fix TossiANAF can make"
                                        + (f" — best lead: {lead.partition(': ')[2][:200]}" if lead else ""))}
         # the fact as the incident's OWN agent reports it: two servers' infra agents both have pods-not-unhealthy (live
         # 2026-10-28: the healthy copy from one was taken for three's failing one — the incident lost its plain title)
@@ -1002,7 +1002,7 @@ def _fold_consequences(rows: list[dict]) -> list[dict]:
 
 
 # ---- a server restart, as ONE incident on the console (operator 2026-10-21: "my dashboard should show these things,
-# when it's doing this — it didn't show anything while TossiAN was fixing our server env after the reboot") -----------
+# when it's doing this — it didn't show anything while TossiANAF was fixing our server env after the reboot") -----------
 REC = "recovery:"
 BLIP_S = 300                   # a server that answers again without having restarted: a network interruption
 
@@ -1030,7 +1030,7 @@ def _at(inc: dict, kind: str, agent: str, detail: str, ts: float, extra: dict | 
 
 def _recovery_pass(merged: dict) -> None:
     """down (the central watch waits for it) -> booted -> each step of its known-good stack with its time after boot ->
-    service delivered. The executor measures the steps (recovery:<server>, TossiAN_core.known_good_restore.recovery)."""
+    service delivered. The executor measures the steps (recovery:<server>, TossiANAF_core.known_good_restore.recovery)."""
     now = time.time()
     for fid, f in merged.items():
         if fid.startswith("server:") and f.get("down_since"):
@@ -1121,7 +1121,7 @@ def _recovery_row(inc: dict) -> dict:
     ev = inc.get("events") or []
     rv = inc.get("recovery") or {}
     resolved = inc.get("status") == "resolved"
-    acted = [e for e in ev if e.get("kind") == "recovery-step" and "by TossiAN" in str(e.get("detail") or "")]
+    acted = [e for e in ev if e.get("kind") == "recovery-step" and "by TossiANAF" in str(e.get("detail") or "")]
     stepped = [e for e in ev if e.get("kind") == "recovery-step"]
     status = ("needs-you" if inc.get("incomplete") else "fixed" if resolved
               else "fixing" if stepped or rv else "diagnosing")
@@ -1135,7 +1135,7 @@ def _recovery_row(inc: dict) -> dict:
             "diagnosed": ({"at": float(rv["booted_at"]), "how": "measured directly (boot vs known-good record)"}
                           if rv.get("booted_at") else None),
             "fixed": ({"at": fix["ts"], "action": "restore-known-good" if acted else "boot units",
-                       "agent": fix.get("agent"), "how": "TossiAN" if acted else "TossiAN boot units",
+                       "agent": fix.get("agent"), "how": "TossiANAF" if acted else "TossiANAF boot units",
                        "detail": str(fix.get("detail") or "")[:200], "ok": True} if fix else None),
             "verified": ({"at": closed} if resolved and not inc.get("incomplete") else None),
             "learned": None,
@@ -1187,9 +1187,9 @@ def _after_physical(inc: dict, fid: str, merged: dict) -> bool:
 
 # ---- stalled incidents: is it hurting the stack? (operator 2026-10-21: "is it affecting our stack and env? if yes, find
 # the solution clearly, execute it and learn; if not, find as much as you can, save it, and that's it — so if it comes
-# again TossiAN knows we already researched it, checks whether it affects us NOW, and only then proceeds, with that
+# again TossiANAF knows we already researched it, checks whether it affects us NOW, and only then proceeds, with that
 # context, without taking much time") ----------------------------------------------------------------------------------
-KNOWN_DECIDE_S = int(os.getenv("TOSSIAN_KNOWN_DECIDE_S", "60"))   # a finding seen before: decide after this, not STALL_S
+KNOWN_DECIDE_S = int(os.getenv("TOSSIANAF_KNOWN_DECIDE_S", "60"))   # a finding seen before: decide after this, not STALL_S
 
 
 DATA_PATH_LAYERS = ("ran-transport", "n4", "session", "host-datapath", "upf-bess", "user-plane")
@@ -1199,7 +1199,7 @@ def _impact(inc: dict, merged: dict, att: dict, serving: bool) -> tuple[bool, st
     """(affecting, why), MEASURED: the root breaks a service (the judge names it as a service's first failure), or the
     service is not delivered and the root causes a failing UE-level check (causality over every agent's facts)."""
     from master_agent import judge
-    from TossiAN_core import actgate, service_truth
+    from TossiANAF_core import actgate, service_truth
     root = inc["root"]
     gone = _sims_off_network(merged.get(root) or {}, merged)
     if gone:
@@ -1218,7 +1218,7 @@ def _impact(inc: dict, merged: dict, att: dict, serving: bool) -> tuple[bool, st
         return True, "a RAN path / core function is failing and no UE is served"
     # a failing root ON the user's data path while no UE is served is never parked (live 2026-11-15: the UPF's route back
     # to the gNB, layer host-datapath, was parked as 'not affecting' while the phone had no internet; no repair came)
-    from TossiAN_core import layers
+    from TossiANAF_core import layers
     n = layers.layer(root)
     if not serving and n < len(layers.LAYERS) and layers.LAYERS[n][0] in DATA_PATH_LAYERS:
         return True, f"the service is not delivered and it is on the user's data path ({layers.LAYERS[n][0]})"
@@ -1249,7 +1249,7 @@ def _lead(inc: dict) -> str:
 
 
 def _remember(inc: dict, affecting: bool, why: str) -> dict:
-    """What TossiAN found about this root, kept across incidents and restarts (persisted with the registry)."""
+    """What TossiANAF found about this root, kept across incidents and restarts (persisted with the registry)."""
     now = time.time()
     fnd = _STATE.setdefault("findings", {}).setdefault(inc["root"], {"root": inc["root"], "first_seen": inc["opened"],
                                                                      "times": 0, "incidents": []})
@@ -1275,11 +1275,11 @@ def _offer_deeper(inc: dict, fnd: dict, affecting: bool) -> None:
             "ts": time.time(), "agent": agent, "action": "continue-research",
             "args": {"research_key": f"{agent}:fact:{inc['root']}"}, "fault_id": f"fact:{inc['root']}",
             "request": f"investigate {inc['root']} deeper",
-            "detail": (f"{'AFFECTING' if affecting else 'Not affecting'} the service ({fnd.get('why')}). TossiAN looked "
+            "detail": (f"{'AFFECTING' if affecting else 'Not affecting'} the service ({fnd.get('why')}). TossiANAF looked "
                        f"for {fnd.get('researched_min', 0)} min" + (f"; what it found: {fnd['cause'][:220]}"
                                                                     if fnd.get("cause") else "")
                        + (". It is parked: no more model time unless it starts to affect the service."
-                          if not affecting else ". No fix TossiAN can make yet.") + " Investigate deeper?"),
+                          if not affecting else ". No fix TossiANAF can make yet.") + " Investigate deeper?"),
             "reason": "stalled investigation — your call", "no_refresh": True, "hold_on_expiry": True})
     except Exception:  # noqa: BLE001 — the card is best-effort; the incident says it all
         pass
@@ -1324,11 +1324,11 @@ def _stall_pass(merged: dict, att: dict) -> None:
         inc["assessed"] = "affecting" if affecting else "not"
         if affecting:
             _event(inc, "assessed", "master", f"AFFECTING the service ({why}); investigated "
-                                              f"{int((now - float(inc['opened'])) // 60)} min without a fix TossiAN can "
+                                              f"{int((now - float(inc['opened'])) // 60)} min without a fix TossiANAF can "
                                               f"make" + (f" — best lead: {fnd['cause'][:200]}" if fnd.get("cause") else ""))
         else:
             inc["parked"] = {"since": now, "why": why}
-            _event(inc, "parked", "master", f"not affecting the service ({why}). What TossiAN found is saved"
+            _event(inc, "parked", "master", f"not affecting the service ({why}). What TossiANAF found is saved"
                                             + (f": {fnd['cause'][:200]}" if fnd.get("cause") else "")
                                             + ". Parked: no more model time unless it starts to affect the service; "
                                               "next time it is recognised at once")

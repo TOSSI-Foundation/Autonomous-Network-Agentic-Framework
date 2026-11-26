@@ -36,11 +36,11 @@ import time
 import urllib.request
 
 from master_agent import status_api
-from TossiAN_core import config, diagnosis, handoff, psop_driver, remediation
-from TossiAN_core.perception import perceive
+from TossiANAF_core import config, diagnosis, handoff, psop_driver, remediation
+from TossiANAF_core.perception import perceive
 from tossicore_cp_agent.domain import DOMAIN as CP
 from tossicore_upf_agent.domain import DOMAIN as UPF
-from TossiAN_core.names import CORE, NS
+from TossiANAF_core.names import CORE, NS
 
 ORCH_URL = os.getenv("ORCH_URL", f"http://orchestration-center.{NS}:5001")
 NOTIFY_URL = os.getenv("MASTER_NOTIFY_URL") or os.getenv("ASSURANCE_NOTIFY_URL", "")        # optional NOC webhook for handoffs
@@ -92,7 +92,7 @@ def fire_intent(domain, diag) -> bool:
 
 def notify_human(domain, diag, reason: str, attempted=None) -> None:
     """Expert handoff (Notification-T): a human is told, with full diagnosis + X.733 alarm.
-    Also recorded (priority-ranked by severity) for the TossiAN portal's Expert-Handoff section."""
+    Also recorded (priority-ranked by severity) for the TossiANAF portal's Expert-Handoff section."""
     # carry the RCA's SPECIFIC recommendation into the handoff (not a generic "manual triage")
     st = getattr(diag, "rca_struct", None) or {}
     recommended = None
@@ -185,7 +185,7 @@ def step(domain) -> None:
 
     if DRIVE == "a2at":
         # ECOSYSTEM PATH: drive the leaf agent's heal PSOP (diagnose->remediate->verify) over
-        # A2A-T via the TossiAN workflow engine — NO in-process shortcut. Guardian gating still
+        # A2A-T via the TossiANAF workflow engine — NO in-process shortcut. Guardian gating still
         # happens inside the leaf agent's remediate skill.
         config.log("REMEDIATE", f"{key}: driving heal PSOP (diagnose->remediate->verify) over A2A-T")
         outcome = asyncio.run(psop_driver.heal_via_a2at(diag.fault_id, domain.name))
@@ -315,7 +315,7 @@ def serve_a2at() -> None:
     """The master agent's A2A-T endpoint: peers ask it about the state it keeps (Task-T), and report what
     they observed (Notification-T). Registered in the Registry Center with its skills."""
     from master_agent import a2a_skills
-    from TossiAN_core import server
+    from TossiANAF_core import server
     # a number only: Kubernetes injects <SERVICE>_PORT=tcp://ip:port for every Service, and a Service named master-a2a
     # sets exactly MASTER_A2A_PORT (live 2026-10-15: the A2A-T endpoint failed to start on that value)
     raw = [v for v in (os.getenv("MASTER_A2A_PORT"), os.getenv("ASSURANCE_A2A_PORT")) if v and v.strip().isdigit()]
@@ -329,16 +329,16 @@ def serve_a2at() -> None:
 
 
 def loop() -> None:
-    status_api.start()   # expose gNB connectivity + expert handoffs + activity to the TossiAN portal
+    status_api.start()   # expose gNB connectivity + expert handoffs + activity to the TossiANAF portal
     import threading as _th
     from master_agent import models_api as _models
     _th.Thread(target=_models.ensure_planner, daemon=True, name="planner-model").start()
     from master_agent import supervisor
     supervisor.start()   # §16: the stacks the operator watches -> agent instances bound to them
     from master_agent import ran_layers
-    ran_layers.start()   # the TOSSI RAN layer agents as agents of this TossiAN (when they are connected)
+    ran_layers.start()   # the TOSSI RAN layer agents as agents of this TossiANAF (when they are connected)
     from master_agent import smo_bridge
-    smo_bridge.start()   # the TOSSI SMO ops agent as an agent of this TossiAN (when it is connected)
+    smo_bridge.start()   # the TOSSI SMO ops agent as an agent of this TossiANAF (when it is connected)
     if MODE == "judge":
         import threading
         t = threading.Thread(target=judge_loop, daemon=True, name="judge")

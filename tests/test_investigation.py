@@ -17,12 +17,12 @@ import threading
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ["TOSSIAN_NOISE_GATE"] = "off"   # the investigation machinery under test (the gate: test_fast_path)
-os.environ["TOSSIAN_MASTER_LEASE"] = "off"          # local gate tests (the master has tests/test_master.py)
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"          # no gateway in unit tests (production fails closed)
+os.environ["TOSSIANAF_NOISE_GATE"] = "off"   # the investigation machinery under test (the gate: test_fast_path)
+os.environ["TOSSIANAF_MASTER_LEASE"] = "off"          # local gate tests (the master has tests/test_master.py)
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"          # no gateway in unit tests (production fails closed)
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(tempfile.mkdtemp(), "skillhub.db")
 
-from TossiAN_core import checks, config, investigate, memory, model, tools  # noqa: E402
+from TossiANAF_core import checks, config, investigate, memory, model, tools  # noqa: E402
 
 CRASH_T = time.time() - 300
 BACKTRACE = ("2026-09-25T06:55:02.868631058Z F0925 06:55:02.868511 69865 debug.cc:407] A critical error has occured. "
@@ -485,7 +485,7 @@ def test_i19_an_event_fact_shows_when_the_event_happened():
 
 
 def test_p1_crash_playbook_collects_the_decisive_evidence_before_the_llm():
-    from TossiAN_core import playbooks
+    from TossiANAF_core import playbooks
     world()
     pods = json.loads(json.dumps(PODS))
     pods[0]["spec"]["volumes"] = [{"name": "cfg", "configMap": {"name": "upf"}}]
@@ -512,7 +512,7 @@ def test_p1_crash_playbook_collects_the_decisive_evidence_before_the_llm():
 
 
 def test_p2_missing_record_playbook_runs_the_record_the_control_formats_deletes_and_provisioning():
-    from TossiAN_core import playbooks
+    from TossiANAF_core import playbooks
     world()
     coll = "subscriptionData.authenticationData.authenticationSubscription"
     auth = {"ueId": "imsi-001010100007488", "permanentKey": {"permanentKeyValue": "5122"}}
@@ -563,7 +563,7 @@ github.com/omec-project/amf/gmm.ContextSetup({0x1b36a58, 0xc0015932f0}, 0x186d65
 
 
 def test_a1_amf_panic_is_named_even_behind_a_long_goroutine_dump():
-    from TossiAN_core import restarts
+    from TossiANAF_core import restarts
     assert restarts.go_frame(AMF_PANIC) == "github.com/omec-project/amf/gmm.HandleMobilityAndPeriodicRegistrationUpdating (handler.go:1009)"
     world()
     pods = [{"metadata": {"name": "amf-586"}, "spec": {"containers": [{"name": "amf"}]}, "status": {"containerStatuses": [
@@ -576,7 +576,7 @@ def test_a1_amf_panic_is_named_even_behind_a_long_goroutine_dump():
 
 
 def test_a2_amf_crash_playbook_names_the_panic_and_what_preceded_it():
-    from TossiAN_core import playbooks
+    from TossiANAF_core import playbooks
     world()
     pods = [{"metadata": {"name": "amf-586"}, "spec": {"containers": [{"name": "amf"}]}, "status": {"containerStatuses": [
         {"name": "amf", "restartCount": 1, "state": {"running": {"startedAt": "2026-09-25T09:45:20Z"}}}]}}]
@@ -595,8 +595,8 @@ def test_a2_amf_crash_playbook_names_the_panic_and_what_preceded_it():
 
 
 def test_a3_a_gnb_whose_ng_setup_was_rejected_is_not_in_service_and_the_amf_restart_is_its_root():
-    from TossiAN_core import causality, gnb_state
-    from TossiAN_core.livelog import Source
+    from TossiANAF_core import causality, gnb_state
+    from TossiANAF_core.livelog import Source
     from tossicore_cp_agent import live
     for k in list(live.SOURCES):
         live.SOURCES[k] = Source(k, lambda: None, live.SOURCES[k].container, live.SOURCES[k].handler, sbi=False)
@@ -651,7 +651,7 @@ def test_a4_every_crash_gets_one_postmortem_even_after_the_damage_is_over():
 
 
 def test_t1_unknown_errors_go_to_the_llm_known_and_benign_ones_do_not():
-    from TossiAN_core import triage
+    from TossiANAF_core import triage
     world()
     now = time.time()
     a = lambda tpl, lvl="ERROR": {"kind": "new", "template": tpl, "level": lvl, "first": now - 60, "last": now - 10,  # noqa: E731
@@ -686,8 +686,8 @@ def test_t1_unknown_errors_go_to_the_llm_known_and_benign_ones_do_not():
 def test_t3_only_important_new_anomalies_reach_the_llm_and_only_one_waits():
     """Live 2026-09-30: a phone toggling in and out made ~20 WARN/ERROR patterns, each queued for its own LLM
     investigation — while the fault that kept the UE off the internet was never looked at."""
-    from TossiAN_core import triage
-    import TossiAN_core.causality as ca
+    from TossiANAF_core import triage
+    import TossiANAF_core.causality as ca
     world()
     now = time.time()
     a = lambda tpl, lvl="ERROR": {"kind": "new", "template": tpl, "level": lvl, "first": now - 60, "last": now - 10,  # noqa: E731
@@ -726,7 +726,7 @@ def test_t2_a_pattern_the_llm_proves_benign_is_remembered():
                              {"id": "H2", "cause": "a real fault", "contradicted_by": [c("log-anomaly:abc123abc123", "NEW WARN pattern")]}],
               "best": "H1", "check": None, "conclusion": "a normal cache refill"}
     review = {"verdicts": [{"n": n, "valid": True, "why": "ok"} for n in (1, 2, 3)]}
-    import TossiAN_core.playbooks as pb
+    import TossiANAF_core.playbooks as pb
     real = pb.for_root
     pb.for_root = lambda r: (lambda *a: [{"id": "H1", "cause": "benign: normal", "benign": True}])
     try:
@@ -743,7 +743,7 @@ def test_t2_a_pattern_the_llm_proves_benign_is_remembered():
 
 
 def test_c3_crash_fact_names_the_crashing_function():
-    from TossiAN_core import restarts
+    from TossiANAF_core import restarts
     m = restarts._FRAME0.search(BACKTRACE)
     assert restarts._demangle(m.group(1)) == "FlowMeasure::CommandReadStats"
 
@@ -751,7 +751,7 @@ def test_c3_crash_fact_names_the_crashing_function():
 def test_a_retry_is_taken_up_by_the_rca_model_with_the_primarys_notebook():
     """The ladder (operator 2026-09-29): Qwen first; what it could not prove goes to TelecomGPT, which starts from
     Qwen's notebook (what was tried and why it failed) — not from zero, and not in parallel."""
-    from TossiAN_core import config as cfg
+    from TossiANAF_core import config as cfg
     saved = (investigate._safe_run, cfg.DIAG_LLM_BASE_URL, investigate.SECOND_OPINION, cfg.llm_enabled)
     ran = []
 
@@ -1094,7 +1094,7 @@ def test_an_nf_not_deployed_on_the_site_is_not_a_readiness_fault(monkeypatch):
 def test_an_unreadable_cluster_makes_an_nf_unknown_never_not_running(monkeypatch):
     """Live 2026-11-13: TossiCore was destroyed and the agents' access went with its namespace (Unauthorized): every NF
     became "not running" and 13 Critical incidents opened. Not read = unknown; not deployed = nothing to be Ready."""
-    from TossiAN_core import perception
+    from TossiANAF_core import perception
     monkeypatch.setattr(tools, "ready", lambda nf: False)
     tools._READY_DETAIL.pop("amf", None)
     monkeypatch.setattr(tools, "deployed", lambda nf: None)                 # the cluster refused the read

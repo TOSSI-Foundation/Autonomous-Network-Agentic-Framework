@@ -20,8 +20,8 @@ import ipaddress
 import re
 from collections import Counter
 
-from TossiAN_core import datapath, service_truth, tools
-from TossiAN_core.model import fact
+from TossiANAF_core import datapath, service_truth, tools
+from TossiANAF_core.model import fact
 
 WINDOW_S = int(__import__("os").getenv("UPF_BESS_WINDOW_S", "12"))
 _OG = re.compile(r"(\d+): batches \d+\s+packets (\d+)\s+-> \d+:(\S+)")

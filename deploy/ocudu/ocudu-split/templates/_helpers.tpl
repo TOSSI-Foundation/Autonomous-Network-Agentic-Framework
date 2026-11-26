@@ -43,7 +43,7 @@ __POD_IP__
 {{- $p -}}
 {{- end }}
 
-{{/* Start an NF: fill the pod's own IP into its config, keep the result at the path the TossiAN agent reads, run. */}}
+{{/* Start an NF: fill the pod's own IP into its config, keep the result at the path the TossiANAF agent reads, run. */}}
 {{- define "ocudu.start" -}}
 - /bin/sh
 - -c

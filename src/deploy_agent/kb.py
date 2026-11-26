@@ -6,7 +6,7 @@ the platform is removed.
 
 TossiKB (the agents' knowledge base) is optional. `tossi-core platform` (run by ./tossi install) asks once, on a
 terminal: off, local (a TossiKB on the operator's own network) or online (one run for them over the internet). The
-answer is kept in ANSWER (root only); the platform's Ansible step makes it the agents' Secret tossi-an-kb when there is
+answer is kept in ANSWER (root only); the platform's Ansible step makes it the agents' Secret tossi-anaf-kb when there is
 none yet, so the NMS Knowledge base page owns it after the first install. `--kb off|local|online [--kb-url ADDRESS]` (the key
 from TOSSI_KB_KEY: a key on a command line is seen by every user of the server) answers without asking and replaces
 the NMS's choice — only with one that works: a wrong address or key changes nothing. Without a terminal and without
@@ -24,8 +24,8 @@ import urllib.request
 from typing import Callable
 
 ANSWER = os.getenv("TOSSI_KB_ANSWER", "/etc/tossi/kb.json")
-NAMESPACE = os.getenv("TOSSIAN_NAMESPACE", "tossi-an")
-SECRET = "tossi-an-kb"
+NAMESPACE = os.getenv("TOSSIANAF_NAMESPACE", "tossi-anaf")
+SECRET = "tossi-anaf-kb"
 MODES = ("off", "local", "online")
 _ADDRESS = re.compile(r"^https?://[A-Za-z0-9._:-]+(/[A-Za-z0-9._/-]*)?$")
 ABOUT = ("  TossiKB: the agents' knowledge base for the 5G core and RAN (3GPP specs, how the core and RAN software\n"
@@ -149,7 +149,7 @@ def keep_from_cluster(kube: list[str]) -> bool:
         d = {k: base64.b64decode(v).decode() for k, v in (json.loads(r.stdout).get("data") or {}).items()}
     except (OSError, subprocess.SubprocessError, ValueError, UnicodeDecodeError):
         return False
-    mode = d.get("TOSSIAN_KB_MODE", "off")
-    keep({"mode": mode if mode in MODES else "off", "url": d.get("TOSSIAN_KB_URL", ""),
-          "key": d.get("TOSSIAN_KB_TOKEN", ""), "replaces": False})
+    mode = d.get("TOSSIANAF_KB_MODE", "off")
+    keep({"mode": mode if mode in MODES else "off", "url": d.get("TOSSIANAF_KB_URL", ""),
+          "key": d.get("TOSSIANAF_KB_TOKEN", ""), "replaces": False})
     return True

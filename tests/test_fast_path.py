@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-The fast path (operator 2026-10-15: "tossi-an is very slow ... diagnoses unnecessary things ... rarely acts"), offline:
+The fast path (operator 2026-10-15: "tossi-anaf is very slow ... diagnoses unnecessary things ... rarely acts"), offline:
   1. a MEASURED cause is decided at once: typed CHANGE actions only (no read / lookup exploration), few steps
   2. a measured cause no typed action removes asks the operator ONCE, with the change to make ("needs you")
   3. no model time for a side issue (breaks no live service / core function) or a sibling of a measured cause
@@ -17,21 +17,21 @@ import tempfile
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ["TOSSIAN_MASTER_LEASE"] = "off"
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_MASTER_LEASE"] = "off"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
 
-import TossiAN_core  # noqa: E402
+import TossiANAF_core  # noqa: E402
 
 _EVENTS: list = []
 _stub = SimpleNamespace(call=lambda agent, skill, params, timeout_s=0: _EVENTS.append((agent, skill, params)) or {"ok": True})
-sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = _stub
+sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = _stub
 
-from TossiAN_core import causality, config, investigate, remediation  # noqa: E402
-from TossiAN_core.model import Diagnosis  # noqa: E402
-from TossiAN_core.model import fact as _fact  # noqa: E402
+from TossiANAF_core import causality, config, investigate, remediation  # noqa: E402
+from TossiANAF_core.model import Diagnosis  # noqa: E402
+from TossiANAF_core.model import fact as _fact  # noqa: E402
 
 config.report_action = lambda *a, **k: None
 

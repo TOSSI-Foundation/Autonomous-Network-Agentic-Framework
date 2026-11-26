@@ -443,7 +443,7 @@ def test_an_unknown_stack_or_server_is_said_in_plain_words(tmp_path):
     lk = linker(tmp_path, run, FakeAgent(), lambda: {})
     with pytest.raises(RuntimeError, match="no stack named nope"):
         lk.prepare("one", "three", "nope", lambda s: None)
-    with pytest.raises(RuntimeError, match="not a server TossiAN reaches"):
+    with pytest.raises(RuntimeError, match="not a server TossiANAF reaches"):
         lk.prepare("one", "seven", "split72-gnb", lambda s: None)
 
 

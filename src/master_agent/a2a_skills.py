@@ -15,7 +15,7 @@ import time
 
 def _merged(now: float) -> dict[str, dict]:
     from master_agent import judge, status_api
-    from TossiAN_core.model import prefer
+    from TossiANAF_core.model import prefer
     merged: dict[str, dict] = {}
     for rec in status_api.facts_store().values():
         if now - float(rec.get("ts") or 0) > judge.STALE_S:
@@ -36,7 +36,7 @@ def session_state(params: dict) -> dict:
     m = _merged(now)
     sm = m.get("smf-sessions") or {}
     known = sm.get("status") == "ok"
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     # each session with its phone's state and whether a newer one replaced it: the UPF side never repairs a stale
     # record (live 2026-10-25: sessions of phones that were off, or re-attached since, were "repaired" by re-registering
     # and restarting — the served phone was knocked off four times)
@@ -122,7 +122,7 @@ def _started(agent: str) -> float | None:
 
 
 def _drive(executor: str, payload: dict, run_id: str) -> dict:
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     began = _started(executor)
     alive = (lambda: _started(executor) in (None, began)) if began else None
     return psop_driver.drive(executor, "remediate", payload, run_id, retry=DRIVE_RETRY, timeout_s=DRIVE_TIMEOUT_S,
@@ -146,7 +146,7 @@ def drive_incident(params: dict) -> dict:
     hands its PROVEN diagnosis here; the master runs `remediate` on the executor over A2A-T — retried on transport
     failure, with an execution record, resumable by run id — and keeps the timeline. params: {"root", "executor",
     "from", "payload": <the remediate params>} -> the executor's answer (+ run_id)."""
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     from master_agent import incidents
     root, executor, payload = str(params.get("root") or ""), str(params.get("executor") or ""), params.get("payload")
     if not root or not executor or not isinstance(payload, dict):
@@ -163,8 +163,8 @@ def drive_incident(params: dict) -> dict:
     res = run.get("outputs") or {}
     detail = str(res.get("reason") or res.get("proof") or run.get("error") or "no answer")[:250]
     incidents.end_run(root, run_id, executor, bool(res.get("resolved")), detail, run)
-    from TossiAN_core import metrics
-    metrics.inc("tossi_an_repairs_driven_total", executor=executor,
+    from TossiANAF_core import metrics
+    metrics.inc("tossi_anaf_repairs_driven_total", executor=executor,
                 result="no-answer" if not res else "resolved" if res.get("resolved") else "unresolved")
     return {**res, "resolved": bool(res.get("resolved")), "reason": res.get("reason") or detail, "run_id": run_id,
             "driven_by": "master", "retries": run.get("retries", 0), "restored": run.get("restored", 0)}
@@ -172,10 +172,10 @@ def drive_incident(params: dict) -> dict:
 
 def _outage_first(root: str, merged: dict) -> str:
     """'' unless the service is NOT delivered and `root` is not on its path: a check of the user's service, a function or
-    data-path layer (TossiAN_core.layers), or a cause of a failing user-level check. Such a root waits for model time
+    data-path layer (TossiANAF_core.layers), or a cause of a failing user-level check. Such a root waits for model time
     (live 2026-10-22: during a PFCP outage two of three model slots worked on radio KPIs, the outage waited)."""
     from master_agent import known_good
-    from TossiAN_core import causality, layers, service_truth
+    from TossiANAF_core import causality, layers, service_truth
     try:
         if known_good.now_view().get("serving") is not False:
             return ""
@@ -231,8 +231,8 @@ def investigation_lease(params: dict) -> dict:
         if own:                              # a past event our own change began: no model time (its harm check judges it)
             llm_budget.lease({**params, "op": "release"})
             incidents.note_own_change(root, own)
-            return llm_budget.attributed(params, [{"id": f"{own.get('id')} {own.get('action')}", "owner": "tossi-an",
-                                                   "evidence": f"TossiAN's own change by {own.get('by')} at {own.get('at')}"}])
+            return llm_budget.attributed(params, [{"id": f"{own.get('id')} {own.get('action')}", "owner": "tossi-anaf",
+                                                   "evidence": f"TossiANAF's own change by {own.get('by')} at {own.get('at')}"}])
     return llm_budget.lease(params)
 
 

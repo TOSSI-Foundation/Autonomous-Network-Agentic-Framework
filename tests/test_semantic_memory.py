@@ -16,14 +16,14 @@ import time
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ["TOSSIAN_MASTER_LEASE"] = "off"
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_MASTER_LEASE"] = "off"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 os.environ.setdefault("AGENT_MEMORY_PATH", os.path.join(tempfile.mkdtemp(), "skillhub.db"))
 
-import TossiAN_core  # noqa: E402
+import TossiANAF_core  # noqa: E402
 
-sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
-from TossiAN_core import semantic  # noqa: E402
+sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
+from TossiANAF_core import semantic  # noqa: E402
 
 
 class FakeMilvus:
@@ -140,7 +140,7 @@ def test_compaction_merges_the_old_copies_after_a_backup():
 
 
 def test_a_fix_that_harmed_is_never_remembered_as_worked():
-    from TossiAN_core import remediation
+    from TossiANAF_core import remediation
     stored = []
     saved = (remediation._learn_fix, remediation.memory, remediation.semantic)
     remediation._learn_fix = lambda *a, **k: "bess-core-routes broke"

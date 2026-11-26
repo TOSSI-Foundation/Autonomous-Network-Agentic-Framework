@@ -4,9 +4,9 @@
 profiles.py — the operator's named equipment profiles (operator 2026-10-17: "how can it know our specific LiteON
 configuration? ... it can ask user input, maybe a reference file or exact values").
 
-TossiAN never fills equipment- or vendor-specific values (radio addresses, MACs, VLANs, eAxC ids, compression, timing,
+TossiANAF never fills equipment- or vendor-specific values (radio addresses, MACs, VLANs, eAxC ids, compression, timing,
 device arguments) from general knowledge. The operator gives them once — a reference file (a working OCUDU du.yml,
-or just its radio sections) or the values — under a name ("liteon-lab"); TossiAN keeps the sections as given, shows them,
+or just its radio sections) or the values — under a name ("liteon-lab"); TossiANAF keeps the sections as given, shows them,
 and offers the profile when an intent names it. Profiles are data, never code: a new radio is a new profile.
 
 What a profile holds is decided by its content, not by a vendor list: the OCUDU configuration sections it contains
@@ -34,7 +34,7 @@ _LOADED = {"done": False}
 
 
 def _path() -> str:
-    from TossiAN_core import config
+    from TossiANAF_core import config
     return os.path.join(os.path.dirname(config.MEMORY_PATH) or ".", "profiles.json")
 
 

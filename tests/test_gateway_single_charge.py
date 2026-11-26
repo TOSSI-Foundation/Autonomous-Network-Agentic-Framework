@@ -5,16 +5,16 @@ unresolved. The caller authorises (authz=True) and reports the outcome; a primit
 from types import SimpleNamespace
 
 # imported inside each test, like the other files: a module-level import here would load toolgateway before a later
-# file sets its environment (TOSSIAN_TOOLGATEWAY_DEV is read once, at import)
+# file sets its environment (TOSSIANAF_TOOLGATEWAY_DEV is read once, at import)
 
 
 def _diag(fault="fact:upf-gateway-neighbors"):
-    from TossiAN_core.model import Diagnosis
+    from TossiANAF_core.model import Diagnosis
     return Diagnosis(fault, "x", 0.95, ["e"], [], "causal", {}, "", None)
 
 
 def test_typed_host_fix_is_checked_and_reported_once(monkeypatch):
-    from TossiAN_core import datapath, remediation, toolgateway
+    from TossiANAF_core import datapath, remediation, toolgateway
     from infra_agent import domain as infra
     checks, outcomes = [], []
     monkeypatch.setattr(toolgateway, "check",
@@ -31,7 +31,7 @@ def test_typed_host_fix_is_checked_and_reported_once(monkeypatch):
 
 
 def test_primitive_alone_never_asks_the_gateway(monkeypatch):
-    from TossiAN_core import datapath, toolgateway
+    from TossiANAF_core import datapath, toolgateway
     from infra_agent import domain as infra
 
     def no_check(**k):

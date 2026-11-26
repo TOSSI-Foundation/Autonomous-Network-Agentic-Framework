@@ -19,14 +19,14 @@ import yaml
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
-os.environ.setdefault("TOSSIAN_TOOLGATEWAY_DEV", "1")
+os.environ.setdefault("TOSSIANAF_TOOLGATEWAY_DEV", "1")
 
-from TossiAN_core.change import engine, policy  # noqa: E402
-from TossiAN_core.change.adapters import helm  # noqa: E402
-from TossiAN_core.change.lease import LocalLeases  # noqa: E402
-from TossiAN_core.change.model import Change, Expectation, Op, PatchOp, ResourceRef, TxnState  # noqa: E402
-from TossiAN_core.change.registry import Registry  # noqa: E402
-from TossiAN_core.change.store import TxnStore  # noqa: E402
+from TossiANAF_core.change import engine, policy  # noqa: E402
+from TossiANAF_core.change.adapters import helm  # noqa: E402
+from TossiANAF_core.change.lease import LocalLeases  # noqa: E402
+from TossiANAF_core.change.model import Change, Expectation, Op, PatchOp, ResourceRef, TxnState  # noqa: E402
+from TossiANAF_core.change.registry import Registry  # noqa: E402
+from TossiANAF_core.change.store import TxnStore  # noqa: E402
 
 from helm_fake import CATALOG, KIND, T, VALUES, FakeHost  # noqa: E402,F401
 
@@ -61,7 +61,7 @@ def test_the_charts_own_rules_and_the_nfs_own_validator_refuse_before_any_write(
     cur = ad.read(REF)
     bad = copy.deepcopy(cur.spec)
     bad["du"]["ru"]["mode"] = "sdr"                                       # the soft UE is still on: the chart says no
-    from TossiAN_core.change.model import Resource
+    from TossiANAF_core.change.model import Resource
     errs = ad.validate_system({REF.key(): Resource(REF, bad)}, {REF.key(): cur})
     assert "ue.enabled needs du.ru.mode=zmq" in errs[0]["message"]
     worse = copy.deepcopy(cur.spec)
@@ -78,7 +78,7 @@ def test_impact_names_what_restarts_and_what_goes(ad):
     new = copy.deepcopy(cur.spec)
     new["du"]["ru"] = {"mode": "sdr", "sdr": {"deviceArgs": "addr=10.0.0.2"}}
     new["ue"]["enabled"] = False
-    from TossiAN_core.change.model import Resource
+    from TossiANAF_core.change.model import Resource
     imp = ad.impact(Change(REF, Op.UPDATE), Resource(REF, new), cur)
     assert imp.restarts == ["ocudu-du"] and imp.excused == ["ocudu-ue"] and imp.disruption == "sessions-dropped"
     exps = ad.default_expectations(Change(REF, Op.UPDATE), Resource(REF, new))
@@ -89,7 +89,7 @@ def test_an_upgrade_carries_only_the_change_and_never_a_credential(ad, host):
     cur = ad.read(REF)
     new = copy.deepcopy(cur.spec)
     new["du"]["logLevel"] = "info"
-    from TossiAN_core.change.model import Resource
+    from TossiANAF_core.change.model import Resource
     res = ad.apply(Change(REF, Op.UPDATE, patch=[PatchOp("add", "/du/logLevel", "info")]), Resource(REF, new), "8",
                    "k", False)
     assert res.ok and res.new_version == "9"
@@ -105,13 +105,13 @@ def test_restore_is_a_rollback_to_the_exact_revision_and_never_over_someone_else
     cur = ad.read(REF)
     new = copy.deepcopy(cur.spec)
     new["du"]["logLevel"] = "debug"
-    from TossiAN_core.change.model import Resource
+    from TossiANAF_core.change.model import Resource
     res = ad.apply(Change(REF, Op.UPDATE), Resource(REF, new), "8", "k", False)
     rb = ad.restore(snap, res.new_version, "rb")
     assert rb.ok and "rollback to revision 8" in rb.detail and host.rel["values"] == VALUES
     res = ad.apply(Change(REF, Op.UPDATE), Resource(REF, new), ad.read(REF).version, "k2", False)
     host.rel["revision"] += 1                                              # someone upgrades after us
-    from TossiAN_core.change.model import VersionConflict
+    from TossiANAF_core.change.model import VersionConflict
     with pytest.raises(VersionConflict):
         ad.restore(snap, res.new_version, "rb2")
 
@@ -120,18 +120,18 @@ def test_changing_a_credential_is_refused(ad):
     cur = ad.read(REF)
     new = copy.deepcopy(cur.spec)
     new["ue"]["k"] = "NEW"
-    from TossiAN_core.change.model import Resource
+    from TossiANAF_core.change.model import Resource
     errs = ad.validate_refs({REF.key(): Resource(REF, new)}, {REF.key(): cur})
     assert "credentials" in errs[0]["message"]
 
 
 def test_the_adapter_passes_the_conformance_rules_that_apply_to_releases(ad, host):
-    # releases are not created or deleted by TossiAN yet: the update / conflict / dry-run / idempotency rules apply
+    # releases are not created or deleted by TossiANAF yet: the update / conflict / dry-run / idempotency rules apply
     cur = ad.read(REF)
     upd = Change(REF, Op.UPDATE, patch=[PatchOp("add", "/du/logLevel", "error")])
     new = copy.deepcopy(cur.spec)
     new["du"]["logLevel"] = "error"
-    from TossiAN_core.change.model import Resource, VersionConflict
+    from TossiANAF_core.change.model import Resource, VersionConflict
     with pytest.raises(VersionConflict):
         ad.apply(upd, Resource(REF, new), "7", "x", False)
     dry = ad.apply(upd, Resource(REF, new), "8", "d", True)
@@ -188,14 +188,14 @@ def test_the_engine_changes_a_release_end_to_end_and_rolls_back_on_harm(ad, host
 
 
 def test_a_helm_stage_asks_the_gateway_for_the_tier_its_writes_really_use(ad):
-    from TossiAN_core import toolgateway_service as gw
-    from TossiAN_core.change.model import Stage
+    from TossiANAF_core import toolgateway_service as gw
+    from TossiANAF_core.change.model import Stage
     reg = Registry()
     reg.register("deploy", lambda target: ad, role="infra-agent")
     gate = policy.ToolGatewayGate("infra-agent", reg)
     st = Stage(n=0, changes=[Change(REF, Op.UPDATE)], policy=policy.PolicyClass.RESTART)
     assert gate.tier(st) == "host-privileged"
-    from TossiAN_core.change.model import ChangePlan
+    from TossiANAF_core.change.model import ChangePlan
     plan = ChangePlan(id="CP-t", intent="x", operator="nitin", changes=st.changes, fingerprint="f")
     req = {"principal": "infra-agent", "tool": "change-stage", "resource": REF.key(),
            "attributes": policy.stage_attrs(plan, st, False, gate.tier(st)),

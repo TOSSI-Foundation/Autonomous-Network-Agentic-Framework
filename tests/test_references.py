@@ -18,7 +18,7 @@ _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
 
-from TossiAN_core import refs, knowledge  # noqa: E402
+from TossiANAF_core import refs, knowledge  # noqa: E402
 from master_agent import incidents  # noqa: E402
 
 
@@ -265,7 +265,7 @@ def test_a_remembered_code_reference_that_is_not_about_the_fault_is_dropped(monk
 def test_a_ran_check_gets_the_knowledge_bases_briefing_when_it_fits(monkeypatch):
     """Live 2026-10-21: 19 RAN incidents, 0 knowledge-base references. The KB's cited briefing ("[<urn>] <text>" lines)
     is used — only the lines that fit the incident (it also offered 38.211 sequence tables for OFH lateness)."""
-    from TossiAN_core import refs, knowledge
+    from TossiANAF_core import refs, knowledge
     md = "\n".join([
         "# Context for: F1 setup failure", "Every line cites its source.", "", "## Specification and quirk text",
         "[spec:3gpp/38.473/18.0.0/8.2.3] 3GPP 38.473 F1 Setup procedure: the gNB-CU answers F1 SETUP FAILURE when the "

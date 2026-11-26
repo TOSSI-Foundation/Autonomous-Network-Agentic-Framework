@@ -23,14 +23,14 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
-os.environ.setdefault("TOSSIAN_TOOLGATEWAY_DEV", "1")
+os.environ.setdefault("TOSSIANAF_TOOLGATEWAY_DEV", "1")
 
-from TossiAN_core import fronthaul  # noqa: E402
-from TossiAN_core.change import engine, policy  # noqa: E402
-from TossiAN_core.change.adapters import helm  # noqa: E402
-from TossiAN_core.change.adapters import host as hostad  # noqa: E402
-from TossiAN_core.change.lease import LocalLeases  # noqa: E402
-from TossiAN_core.change.model import (  # noqa: E402
+from TossiANAF_core import fronthaul  # noqa: E402
+from TossiANAF_core.change import engine, policy  # noqa: E402
+from TossiANAF_core.change.adapters import helm  # noqa: E402
+from TossiANAF_core.change.adapters import host as hostad  # noqa: E402
+from TossiANAF_core.change.lease import LocalLeases  # noqa: E402
+from TossiANAF_core.change.model import (  # noqa: E402
     ApplyFailed,
     Change,
     Expectation,
@@ -40,8 +40,8 @@ from TossiAN_core.change.model import (  # noqa: E402
     ResourceRef,
     TxnState,
 )
-from TossiAN_core.change.registry import Registry  # noqa: E402
-from TossiAN_core.change.store import TxnStore  # noqa: E402
+from TossiANAF_core.change.registry import Registry  # noqa: E402
+from TossiANAF_core.change.store import TxnStore  # noqa: E402
 
 from helm_fake import KIND, T, FakeHost  # noqa: E402
 
@@ -182,7 +182,7 @@ def test_the_setup_is_the_operators_recipe_and_is_kept_across_reboots():
         assert want in sc, want
     assert "modprobe -r iavf" not in sc                       # never the driver every other VF of the server uses
     unit = hostad._unit(_want())
-    assert f"tossi-an-spec {hostad.spec_digest(_want())}" in unit and "WantedBy=multi-user.target" in unit
+    assert f"tossi-anaf-spec {hostad.spec_digest(_want())}" in unit and "WantedBy=multi-user.target" in unit
 
 
 def test_never_a_port_with_the_hosts_networking_or_vfs_someone_else_made():
@@ -192,7 +192,7 @@ def test_never_a_port_with_the_hosts_networking_or_vfs_someone_else_made():
     bad = s.validate_system({"k": Resource(ResourceRef(T, "host", hostad.KIND, "enp24s0f0"), _want("enp24s0f0"))},
                             {})
     text = json.dumps(bad)
-    assert "carries the server's own networking" in text and "TossiAN did not create" in text
+    assert "carries the server's own networking" in text and "TossiANAF did not create" in text
     gone = s.validate_system({"k": Resource(ResourceRef(T, "host", hostad.KIND, "enp9s0"), _want("enp9s0"))}, {})
     assert "not an SR-IOV port" in json.dumps(gone)
 
@@ -296,7 +296,7 @@ def test_vfs_that_do_not_read_back_as_planned_roll_the_whole_change_back(monkeyp
 
 # ---- PTP read on the host ---------------------------------------------------------------------------------------- #
 def _ptp_fact(lines):
-    from TossiAN_core import hostspec
+    from TossiANAF_core import hostspec
     pv = {"where": "host", "ptp": lines, "netdev": {}, "pcidrv": {}, "vfio": [], "hugepages": {}, "governor": {},
           "sysctl": {}, "reach": {}, "flags": "", "isolated": "", "cpuset": ""}
     return hostspec.evaluate("ocudu-du", [{"id": "ptp", "ns": "", "pod": "", "max_ns": 100}], {}, pv, {})[0]
@@ -350,7 +350,7 @@ def test_vfs_that_exist_but_differ_from_the_recipe_are_set_first(monkeypatch, tm
 def test_a_real_time_recommendation_not_met_is_a_risk_not_an_incident():
     """Live 2026-10-21: after the 7.2 switch the DU agent's CPU-manager / isolation / governor checks failed and opened
     three 'Host network fault' incidents the operator had accepted as risks and nothing could fix."""
-    from TossiAN_core import hostspec
+    from TossiANAF_core import hostspec
     facts = [{"id": "host:cpu-manager:ocudu-du", "ok": False, "status": "fail", "evidence": "cpuManagerPolicy=none",
               "cause_measured": True},
              {"id": "host:vfio:ocudu-du", "ok": False, "status": "fail", "evidence": "0000:af:0a.0 not bound"}]

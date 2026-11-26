@@ -18,11 +18,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 
-from TossiAN_core import config, memory, remediation  # noqa: E402
-from TossiAN_core.model import ActionResult, Diagnosis, Domain, Runbook, Signals, Step  # noqa: E402
-from TossiAN_core.model import fact as _fact  # noqa: E402
+from TossiANAF_core import config, memory, remediation  # noqa: E402
+from TossiANAF_core.model import ActionResult, Diagnosis, Domain, Runbook, Signals, Step  # noqa: E402
+from TossiANAF_core.model import fact as _fact  # noqa: E402
 
 
 def fact(fid, ok, owner, ev, **kw):

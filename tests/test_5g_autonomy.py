@@ -2,11 +2,11 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-test_5g_autonomy.py — end-to-end AUTONOMY test suite for TossiAN on a live TossiCore 5G core.
+test_5g_autonomy.py — end-to-end AUTONOMY test suite for TossiANAF on a live TossiCore 5G core.
 
 The A2A-T framework has its own tests (workflow-engine parity, registry storage, orchestration parsing).
 This suite tests the thing that actually matters for US: is the
-TossiAN agent system TRULY AUTONOMOUS on our TossiCore? It asserts, against the running cluster, that the
+TossiANAF agent system TRULY AUTONOMOUS on our TossiCore? It asserts, against the running cluster, that the
 agents:
 
   1. READINESS   — agents + gateway + the 5G core are all up.
@@ -25,7 +25,7 @@ agents:
 Run on a host with kubectl access to the cluster (e.g. server three):
     python3 tests/test_5g_autonomy.py
 Overridable env (defaults match the aether-5gc deployment on three):
-    NS_TOSSIAN, NS_CORE, KUBECTL, ASSURANCE_URL, MONGO_DB, MTTD_BUDGET_S, SKIP_CHAOS
+    NS_TOSSIANAF, NS_CORE, KUBECTL, ASSURANCE_URL, MONGO_DB, MTTD_BUDGET_S, SKIP_CHAOS
 Exit code is 0 iff every assertion passes.
 """
 from __future__ import annotations
@@ -38,7 +38,7 @@ import sys
 import time
 import urllib.request
 
-NS_TOSSIAN = os.getenv("NS_TOSSIAN", "tossi-an")
+NS_TOSSIANAF = os.getenv("NS_TOSSIANAF", "tossi-anaf")
 NS_CORE = os.getenv("NS_CORE", "aether-5gc")
 KUBECTL = os.getenv("KUBECTL",
                     "sudo -n /var/lib/rancher/rke2/bin/kubectl --kubeconfig /etc/rancher/rke2/rke2.yaml")
@@ -98,7 +98,7 @@ def running(pods_output: str, name: str) -> bool:
     return False
 
 
-def pod_py(deploy: str, code: str, ns: str = NS_TOSSIAN, timeout: int = 150) -> str:
+def pod_py(deploy: str, code: str, ns: str = NS_TOSSIANAF, timeout: int = 150) -> str:
     """Run a python snippet INSIDE an agent pod (for in-cluster gateway/Task-T assertions). base64 to
     avoid shell-quoting hell; returns the pod's stdout (last JSON line is what the tests parse)."""
     b = base64.b64encode(code.encode()).decode()
@@ -138,7 +138,7 @@ def ctx_count() -> int:
 # ---- tests -------------------------------------------------------------------------------------- #
 def test_readiness() -> None:
     section("1. READINESS — agents, gateway, and the 5G core are all up")
-    pods = k(f"-n {NS_TOSSIAN} get pods")
+    pods = k(f"-n {NS_TOSSIANAF} get pods")
     for a in ("tossicore-cp-agent", "tossicore-upf-agent", "master-agent", "infra-agent", "toolgateway"):
         check(running(pods, a), f"{a} Running")
     core = k(f"-n {NS_CORE} get pods")
@@ -175,7 +175,7 @@ def test_gateway_guardrails() -> None:
     code = r'''
 import sys, json
 sys.path.insert(0, "/opt/app/src")
-from TossiAN_core import toolgateway as tg, toolbox
+from TossiANAF_core import toolgateway as tg, toolbox
 def d(tool, res, destructive=False, approved=False, explicit=False, conf=0.9, ev=True, principal="infra-agent"):
     v = tg.check(principal, tool, {}, res, toolbox.attrs(tool, destructive, False),
                  approved=approved, explicit=explicit, confidence=conf, has_evidence=ev)
@@ -213,7 +213,7 @@ def test_taskt_contract() -> None:
     code = r'''
 import sys, json
 sys.path.insert(0, "/opt/app/src")
-from TossiAN_core import taskt
+from TossiANAF_core import taskt
 p = taskt.build_scale_taskt("UPF", "out", 1)
 ok = taskt.validate_scale_taskt(p or "")
 bad = taskt.validate_scale_taskt("## Operation Type\n\nUPF horizontal scaling\n\n"
@@ -235,9 +235,9 @@ print(json.dumps({"built": bool(p), "ok": ok, "bad": bad}))
 def ensure_cp_autonomous() -> None:
     """Precondition for the chaos test: the CP agent must run its self-monitor closed loop against the
     real subscriber DB. Idempotent (set-env only rolls the deployment if a value actually changes)."""
-    k(f"-n {NS_TOSSIAN} set env deploy/tossicore-cp-agent "
+    k(f"-n {NS_TOSSIANAF} set env deploy/tossicore-cp-agent "
       f"TOSSICORE_MONGO_DB={MONGO_DB} AGENT_SELF_MONITOR=on SELF_MONITOR_INTERVAL_S=30", timeout=40)
-    k(f"-n {NS_TOSSIAN} rollout status deploy/tossicore-cp-agent --timeout=120s", timeout=130)
+    k(f"-n {NS_TOSSIANAF} rollout status deploy/tossicore-cp-agent --timeout=120s", timeout=130)
     time.sleep(5)
 
 
@@ -258,7 +258,7 @@ def test_chaos_layer_b_autonomy() -> None:
     detected, mttd = False, None
     while time.time() - injected_at < MTTD_BUDGET_S:
         since = int(time.time() - injected_at) + 20
-        logs = k(f"-n {NS_TOSSIAN} logs deploy/tossicore-cp-agent --since={since}s", timeout=40)
+        logs = k(f"-n {NS_TOSSIANAF} logs deploy/tossicore-cp-agent --since={since}s", timeout=40)
         if "mongo-context-bloat" in logs and ("DETECTED" in logs or "VERDICT" in logs):
             detected, mttd = True, int(time.time() - injected_at)
             break
@@ -272,7 +272,7 @@ def test_chaos_layer_b_autonomy() -> None:
     mongo(f'db.getSiblingDB("{MONGO_DB}")["{CTX_COLL}"].deleteMany({{_chaos:true}})')
     cleared, t0 = False, time.time()
     while time.time() - t0 < 100:
-        logs = k(f"-n {NS_TOSSIAN} logs deploy/tossicore-cp-agent --since=45s", timeout=40)
+        logs = k(f"-n {NS_TOSSIANAF} logs deploy/tossicore-cp-agent --since=45s", timeout=40)
         scored = [l for l in logs.splitlines() if "ontology scored" in l]
         if scored and "mongo-context-bloat" not in scored[-1]:
             cleared = True
@@ -283,8 +283,8 @@ def test_chaos_layer_b_autonomy() -> None:
 
 
 def main() -> int:
-    print("TossiAN — 5G AUTONOMY test suite (live TossiCore)")
-    print(f"  tossi-an ns={NS_TOSSIAN}  core ns={NS_CORE}  mongo db={MONGO_DB}  MTTD budget={MTTD_BUDGET_S}s")
+    print("TossiANAF — 5G AUTONOMY test suite (live TossiCore)")
+    print(f"  tossi-anaf ns={NS_TOSSIANAF}  core ns={NS_CORE}  mongo db={MONGO_DB}  MTTD budget={MTTD_BUDGET_S}s")
     for t in (test_readiness, test_intent_autonomy, test_gateway_guardrails,
               test_taskt_contract, test_chaos_layer_b_autonomy):
         try:

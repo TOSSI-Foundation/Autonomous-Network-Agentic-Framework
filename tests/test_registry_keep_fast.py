@@ -5,7 +5,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-from TossiAN_core import registry_keep  # noqa: E402
+from TossiANAF_core import registry_keep  # noqa: E402
 
 
 def test_missing_or_unreachable_is_checked_again_soon_then_slowly():

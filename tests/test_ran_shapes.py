@@ -10,7 +10,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-from TossiAN_core import ocudu  # noqa: E402
+from TossiANAF_core import ocudu  # noqa: E402
 
 # the live monolithic gNB on three (split72-gnb, TossiRAN chart): its config's sections, values cut down
 GNB = {"cell_cfg": {"pci": 1}, "cu_cp": {"amf": {"addr": "192.168.1.111"}}, "hal": {}, "ru_ofh": {"cells": []},

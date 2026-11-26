@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-The `clone` adapter (HelmClone-<chart>): a workload TossiAN cloned from a chart-managed one (ocudu-du-2, a clone of the
+The `clone` adapter (HelmClone-<chart>): a workload TossiANAF cloned from a chart-managed one (ocudu-du-2, a clone of the
 release's ocudu-du) is changed by rendering what the chart changes on the base for the same values and making that
 change on the clone — its own identities kept (PCI, its own ZeroMQ service), its soft-UE peer stopped (replicas 0,
 never deleted) when the chart drops the UE, the NF's own --dryrun on the clone's new config, the API's server
@@ -21,16 +21,16 @@ import yaml
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
-os.environ.setdefault("TOSSIAN_TOOLGATEWAY_DEV", "1")
+os.environ.setdefault("TOSSIANAF_TOOLGATEWAY_DEV", "1")
 
 from helm_fake import FakeHost, T  # noqa: E402
 
-from TossiAN_core.change import engine, planner, policy  # noqa: E402
-from TossiAN_core.change.adapters import clone, helm  # noqa: E402
-from TossiAN_core.change.lease import LocalLeases  # noqa: E402
-from TossiAN_core.change.model import Change, Op, PatchOp, ResourceRef, TxnState  # noqa: E402
-from TossiAN_core.change.registry import Registry  # noqa: E402
-from TossiAN_core.change.store import TxnStore  # noqa: E402
+from TossiANAF_core.change import engine, planner, policy  # noqa: E402
+from TossiANAF_core.change.adapters import clone, helm  # noqa: E402
+from TossiANAF_core.change.lease import LocalLeases  # noqa: E402
+from TossiANAF_core.change.model import Change, Op, PatchOp, ResourceRef, TxnState  # noqa: E402
+from TossiANAF_core.change.registry import Registry  # noqa: E402
+from TossiANAF_core.change.store import TxnStore  # noqa: E402
 
 ZMQ_BASE = "tx_port=tcp://*:2000,rx_port=tcp://ocudu-ue-zmq:2001"
 ZMQ_CLONE = "tx_port=tcp://*:2000,rx_port=tcp://ocudu-ue-2-zmq:2001"
@@ -51,13 +51,13 @@ class CloneHost(FakeHost):
             ("deployment", "ocudu-du"): {"kind": "Deployment", "metadata": _meta("ocudu-du", 10, {
                 "meta.helm.sh/release-name": "ocudu", "meta.helm.sh/release-namespace": "ocudu"}), "spec": {}},
             ("deployment", "ocudu-du-2"): {"kind": "Deployment", "apiVersion": "apps/v1", "metadata": _meta(
-                "ocudu-du-2", 20, {clone.CLONE_OF: "ocudu-du", clone.MANAGED: "tossi-an", clone.PEERS: "ocudu-ue-2"}),
+                "ocudu-du-2", 20, {clone.CLONE_OF: "ocudu-du", clone.MANAGED: "tossi-anaf", clone.PEERS: "ocudu-ue-2"}),
                 "spec": {"replicas": 1, "template": {"metadata": {"labels": {"app": "ocudu-du-2"}}, "spec": {
                     "containers": [{"name": "du", "image": "ocudu/ocudu:dev"}],
                     "volumes": [{"name": "config", "configMap": {"name": "ocudu-du-2-config"}}]}}},
                 "status": {"readyReplicas": 1}},
             ("deployment", "ocudu-ue-2"): {"kind": "Deployment", "apiVersion": "apps/v1", "metadata": _meta(
-                "ocudu-ue-2", 30, {clone.CLONE_OF: "ocudu-ue", clone.MANAGED: "tossi-an"}),
+                "ocudu-ue-2", 30, {clone.CLONE_OF: "ocudu-ue", clone.MANAGED: "tossi-anaf"}),
                 "spec": {"replicas": 1, "template": {"spec": {"containers": [{"name": "ue",
                                                                               "image": "srsue:23.11"}]}}}},
             ("configmap", "ocudu-du-2-config"): {"kind": "ConfigMap", "apiVersion": "v1", "metadata": _meta(
@@ -131,7 +131,7 @@ def host():
 @pytest.fixture
 def ad(host, monkeypatch, tmp_path):
     monkeypatch.setattr(helm, "_host_preconditions", lambda w, k, t, c, **kw: [])
-    monkeypatch.setenv("TOSSIAN_CHANGE_SNAPSHOTS", str(tmp_path / "snaps"))
+    monkeypatch.setenv("TOSSIANAF_CHANGE_SNAPSHOTS", str(tmp_path / "snaps"))
     return clone.CloneAdapter(T, host=host, charts={"ocudu-split": "/charts/ocudu-split"})
 
 
@@ -141,7 +141,7 @@ SDR = [PatchOp("replace", "/du/ru", {"mode": "sdr", "sdr": {"deviceArgs": "type=
 
 
 def _desired(ad):
-    from TossiAN_core.change import resolve
+    from TossiANAF_core.change import resolve
     spec = copy.deepcopy(ad.read(REF).spec)
     for op in SDR:
         resolve.apply_op(spec, op)
@@ -179,7 +179,7 @@ def test_names_in_what_the_chart_adds_are_the_clones():
 
 def test_validation_runs_the_nfs_dryrun_on_the_clones_config_and_the_api_dry_run(ad, host):
     cur, new = ad.read(REF), _desired(ad)
-    from TossiAN_core.change.model import Resource
+    from TossiANAF_core.change.model import Resource
     assert ad.validate_system({REF.key(): Resource(REF, new)}, {REF.key(): cur}) == []
     seen = [s for args, s in host.stdin_seen if "apply" in args]
     assert seen and "pci: 2" in seen[-1] and "type=n3xx,addr=192.0.2." in seen[-1]   # the CLONE's new du.yml was
@@ -284,7 +284,7 @@ def test_a_preset_is_applied_exactly_and_never_moves_the_identity(ad):
     preset = {"name": "n310-sdr", "replace": ["/du/ru"], "values": {
         "du": {"ru": {"mode": "sdr", "sdr": {"deviceArgs": "type=n3xx,addr=192.168.20.2"}},
                "cell": {"band": 78, "extra": {}}}, "ue": {"enabled": False}}}
-    from TossiAN_core.change import resolve
+    from TossiANAF_core.change import resolve
     want = copy.deepcopy(cur)
     for op in ad.preset_patches(REF, preset, cur):
         resolve.apply_op(want, op)
@@ -303,7 +303,7 @@ def test_a_restart_is_not_a_change_of_the_clone(ad, host):
 def test_the_sites_presets_are_listed_from_the_host(monkeypatch):
     """Live 2026-10-18 (1.43 dry run): listing them raised (a reference without a name) — the investigation would have
     silently shown no presets."""
-    monkeypatch.setenv("TOSSIAN_PRESETS", "ocudu-split=/sites/three/presets")
+    monkeypatch.setenv("TOSSIANAF_PRESETS", "ocudu-split=/sites/three/presets")
 
     class H(helm.Host):
         def run(self, args, timeout=60, stdin=None):
@@ -322,7 +322,7 @@ def test_a_section_the_release_does_not_have_is_added_whole(ad):
     extra = {"tdd_ul_dl_cfg": {"dl_ul_tx_period": 10, "nof_dl_slots": 7},
              "pucch": {"f2_max_nof_rbs": 2, "nof_cell_csi_res": 0}}
     preset = {"name": "x", "values": {"du": {"cell": {"extra": extra}}}}
-    from TossiAN_core.change import resolve
+    from TossiANAF_core.change import resolve
     want = copy.deepcopy(cur)
     for op in ad.preset_patches(REF, preset, cur):
         resolve.apply_op(want, op)
@@ -332,7 +332,7 @@ def test_a_section_the_release_does_not_have_is_added_whole(ad):
 
 def test_switching_back_starts_the_clones_soft_ue_again(ad, host):
     """Live 2026-10-18: N310 -> zmq committed but UE-2 stayed at replicas 0 ("the clone gets no counterpart")."""
-    from TossiAN_core.change import resolve
+    from TossiANAF_core.change import resolve
     to_sdr = _desired(ad)
     host.run(["kubectl", "replace", "-f", "-"], stdin=yaml.safe_dump_all(ad.render(REF, to_sdr)["objects"]))
     assert host.objs[("deployment", "ocudu-ue-2")]["spec"]["replicas"] == 0
@@ -352,8 +352,8 @@ def test_a_soft_ue_is_checked_by_the_fact_its_agent_publishes(ad, host):
     host.run(["kubectl", "replace", "-f", "-"], stdin=yaml.safe_dump_all(ad.render(REF, to_sdr)["objects"]))
     host.objs[("deployment", "ocudu-ue-2")]["metadata"]["labels"] = {          # on the Deployment, as live
         "app": "ocudu-ue-2", "app.kubernetes.io/component": "ue"}
-    from TossiAN_core.change import resolve
-    from TossiAN_core.change.model import Change, Op, Resource
+    from TossiANAF_core.change import resolve
+    from TossiANAF_core.change.model import Change, Op, Resource
     back = copy.deepcopy(ad.read(REF).spec)
     for op in [PatchOp("replace", "/du/ru", {"mode": "zmq"}), PatchOp("replace", "/ue/enabled", True)]:
         resolve.apply_op(back, op)

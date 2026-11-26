@@ -11,7 +11,7 @@ import urllib.error
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import nwdaf  # noqa: E402
+from TossiANAF_core import nwdaf  # noqa: E402
 from tossicore_cp_agent import domain  # noqa: E402
 
 NF_LOAD = {"start": "2026-10-29T07:09:26Z", "expiry": "2026-10-29T07:14:26Z", "nfLoadLevelInfos": [

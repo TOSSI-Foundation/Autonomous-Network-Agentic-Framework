@@ -15,13 +15,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 
-import TossiAN_core  # noqa: E402
+import TossiANAF_core  # noqa: E402
 
-sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = SimpleNamespace(
+sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = SimpleNamespace(
     call=lambda agent, skill, params, timeout_s=60: None)
-from TossiAN_core.model import fact  # noqa: E402
+from TossiANAF_core.model import fact  # noqa: E402
 from master_agent import cases, incidents, inventory, journal  # noqa: E402
 
 
@@ -108,7 +108,7 @@ def test_a_case_is_named_only_inside_the_cases_folder(monkeypatch):
 # --- #5 C: the reflection — one background model call per closed case ------------------------------------------------
 def _one_case(monkeypatch, root="host-neighbor-n6"):
     d = _reset(monkeypatch)
-    from TossiAN_core import config
+    from TossiANAF_core import config
     monkeypatch.setattr(config, "llm_enabled", lambda: True)
     monkeypatch.setattr(config, "llm_available", lambda *a: (True, ""))
     cases._REFLECT.update(busy=False, times=[], stamp=None, scan_at=0.0)

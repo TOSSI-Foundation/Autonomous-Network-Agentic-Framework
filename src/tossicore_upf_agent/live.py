@@ -21,11 +21,11 @@ import json
 import re
 import time
 
-from TossiAN_core import nflog, tools
-from TossiAN_core.livelog import Source, pod_with
-from TossiAN_core.model import fact
+from TossiANAF_core import nflog, tools
+from TossiANAF_core.livelog import Source, pod_with
+from TossiANAF_core.model import fact
 
-ROUTECTL_LOST_S = int(__import__("os").getenv("TOSSIAN_ROUTECTL_LOST_S", "120"))   # lost this long: not a transient
+ROUTECTL_LOST_S = int(__import__("os").getenv("TOSSIANAF_ROUTECTL_LOST_S", "120"))   # lost this long: not a transient
 
 _CONN = re.compile(r"created PFCPConn from: ([\d.]+):\d+ to: ([\d.]+):\d+")
 _GONE = re.compile(r"(?:removed connection to|shutdown complete for) ([\d.]+):\d+")

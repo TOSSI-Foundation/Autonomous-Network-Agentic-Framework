@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """Addition #3 — context curation: the facts an investigation shows the model are ranked by causal distance from its
-root and capped (TossiAN_core/curate.py); the chain and the checks are never touched; shadow mode (the default) uses the
+root and capped (TossiANAF_core/curate.py); the chain and the checks are never touched; shadow mode (the default) uses the
 old evidence and records what curation would have kept."""
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 
-from TossiAN_core import causality, curate  # noqa: E402
+from TossiANAF_core import causality, curate  # noqa: E402
 
 ROOT = {"id": "ue-service:001010100007488", "status": "fail", "owner": "cp"}
 

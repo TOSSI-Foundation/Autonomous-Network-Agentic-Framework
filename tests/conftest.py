@@ -14,9 +14,9 @@ import sys
 import pytest
 
 # repair-run records (psop_driver.drive) go to a scratch folder, never the agents' state folder
-os.environ.setdefault("TOSSIAN_RUN_RECORDS", __import__("tempfile").mkdtemp(prefix="tossi-an-runs-"))
+os.environ.setdefault("TOSSIANAF_RUN_RECORDS", __import__("tempfile").mkdtemp(prefix="tossi-anaf-runs-"))
 
-_PKGS = ("TossiAN_core", "tossicore_cp_agent", "tossicore_upf_agent", "infra_agent", "master_agent",
+_PKGS = ("TossiANAF_core", "tossicore_cp_agent", "tossicore_upf_agent", "infra_agent", "master_agent",
          "cu_agent", "du_agent", "common", "workflow_engine")
 
 

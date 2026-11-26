@@ -29,35 +29,35 @@ import os
 import re
 import time
 
-from TossiAN_core import deploymode, hostspec, kubeapi, ocudu, ranscale, restarts, tools
-from TossiAN_core.model import Domain, FaultSignature, Kpi, Match, Runbook, Signals, Step, fact
-from TossiAN_core.names import LABEL
+from TossiANAF_core import deploymode, hostspec, kubeapi, ocudu, ranscale, restarts, tools
+from TossiANAF_core.model import Domain, FaultSignature, Kpi, Match, Runbook, Signals, Step, fact
+from TossiANAF_core.names import LABEL
 
 NAME, OWNER = "du-agent", "du"
 # the DU this agent watched before it supervised many: the fallback instance while no DU carries the component label
-PRIMARY = os.getenv("TOSSIAN_OCUDU_DU_DEPLOY", "ocudu-du")
-INSTANCES = os.getenv("TOSSIAN_OCUDU_DU_INSTANCES", "app.kubernetes.io/component=du")    # every DU Deployment
+PRIMARY = os.getenv("TOSSIANAF_OCUDU_DU_DEPLOY", "ocudu-du")
+INSTANCES = os.getenv("TOSSIANAF_OCUDU_DU_INSTANCES", "app.kubernetes.io/component=du")    # every DU Deployment
 PEERS_ANNOTATION = LABEL + "radio-peers"
 # the PRIMARY's radio peers when its Deployment does not declare them (the annotation does, per DU)
-RADIO_PEERS = [x.strip() for x in os.getenv("TOSSIAN_OCUDU_DU_RADIO_PEERS", "").split(",") if x.strip()]
-CU_DEPLOY = os.getenv("TOSSIAN_OCUDU_CU_DEPLOY", "ocudu-cu")     # the peer: an F1 loss while the CU is down is not ours
-PRIMARY_CONFIGMAPS = [x.strip() for x in os.getenv("TOSSIAN_OCUDU_DU_CONFIGMAPS", "ocudu-du-config").split(",") if x.strip()]
-CONFIG_FILES = [x.strip() for x in os.getenv("TOSSIAN_OCUDU_DU_CONFIG_FILES", "").split(",") if x.strip()]
-RUNTIME = [x.strip() for x in os.getenv("TOSSIAN_OCUDU_DU_RUNTIME_CONFIG", "/tmp/du.yml").split(",")]
-HARQ_NOK_MAX = float(os.getenv("TOSSIAN_OCUDU_HARQ_NOK_MAX", "0.10"))
-BLER_MAX = float(os.getenv("TOSSIAN_OCUDU_BLER_MAX", "0.10"))
-OFH_LATE_MAX = float(os.getenv("TOSSIAN_OCUDU_OFH_LATE_MAX", "0.001"))      # late+early share of UL packets
+RADIO_PEERS = [x.strip() for x in os.getenv("TOSSIANAF_OCUDU_DU_RADIO_PEERS", "").split(",") if x.strip()]
+CU_DEPLOY = os.getenv("TOSSIANAF_OCUDU_CU_DEPLOY", "ocudu-cu")     # the peer: an F1 loss while the CU is down is not ours
+PRIMARY_CONFIGMAPS = [x.strip() for x in os.getenv("TOSSIANAF_OCUDU_DU_CONFIGMAPS", "ocudu-du-config").split(",") if x.strip()]
+CONFIG_FILES = [x.strip() for x in os.getenv("TOSSIANAF_OCUDU_DU_CONFIG_FILES", "").split(",") if x.strip()]
+RUNTIME = [x.strip() for x in os.getenv("TOSSIANAF_OCUDU_DU_RUNTIME_CONFIG", "/tmp/du.yml").split(",")]
+HARQ_NOK_MAX = float(os.getenv("TOSSIANAF_OCUDU_HARQ_NOK_MAX", "0.10"))
+BLER_MAX = float(os.getenv("TOSSIANAF_OCUDU_BLER_MAX", "0.10"))
+OFH_LATE_MAX = float(os.getenv("TOSSIANAF_OCUDU_OFH_LATE_MAX", "0.001"))      # late+early share of UL packets
 # graded (operator 2026-10-21): above OFH_LATE_MAX "some uplink packets late"; "fronthaul timing broken" only when it is
 # heavy (above OFH_BROKEN) or symbols / PRACH occasions / downlink messages are missed — 0.18 % late read "broken"
-OFH_BROKEN = float(os.getenv("TOSSIAN_OCUDU_OFH_BROKEN", "0.05"))
-CELL_GRACE_S = int(os.getenv("TOSSIAN_OCUDU_CELL_GRACE_S", "120"))          # a just-started DU may not be on air yet
-MSG3_NOK_MIN = int(os.getenv("TOSSIAN_OCUDU_MSG3_NOK_MIN", "10"))           # failed Msg3s in the window before judging
-MSG3_OK_SHARE_MIN = float(os.getenv("TOSSIAN_OCUDU_MSG3_OK_SHARE_MIN", "0.25"))   # decoded share below this: failing
+OFH_BROKEN = float(os.getenv("TOSSIANAF_OCUDU_OFH_BROKEN", "0.05"))
+CELL_GRACE_S = int(os.getenv("TOSSIANAF_OCUDU_CELL_GRACE_S", "120"))          # a just-started DU may not be on air yet
+MSG3_NOK_MIN = int(os.getenv("TOSSIANAF_OCUDU_MSG3_NOK_MIN", "10"))           # failed Msg3s in the window before judging
+MSG3_OK_SHARE_MIN = float(os.getenv("TOSSIANAF_OCUDU_MSG3_OK_SHARE_MIN", "0.25"))   # decoded share below this: failing
 # what decides how loud a phone sends its Msg3, beside OCUDU's own defaults (OCUDU-RAN
 # apps/units/flexible_o_du/o_du_high/du_high/du_high_config.h): (cell_cfg section, key, OCUDU default)
 UL_POWER = (("prach", "preamble_rx_target_pw", -100), ("pusch", "msg3_delta_preamble", 6),
             ("pusch", "p0_nominal_with_grant", -76))
-COMMANDS = {x.strip() for x in os.getenv("TOSSIAN_OCUDU_DU_COMMANDS", "log,tx_gain,rx_gain").split(",") if x.strip()}
+COMMANDS = {x.strip() for x in os.getenv("TOSSIANAF_OCUDU_DU_COMMANDS", "log,tx_gain,rx_gain").split(",") if x.strip()}
 _FOCUS = (r"F1 ?Setup|F1AP|SCTP|assoc|Reached maximum|Cell|PRACH|RACH|Late:|Underflow|Overflow|UHD|uhd|OFH|ofh|eCPRI|"
           r"PTP|error|fatal|assert|panic|Exiting|Waiting for reading samples")
 
@@ -251,8 +251,8 @@ _F1_GIVEUP = re.compile(r"Reached maximum number of F1 Setup connection retries.
 _F1_FAIL = re.compile(r"F1 Setup procedure failed.*", re.I)
 # the radio driver waiting for samples it never gets (OCUDU's ZMQ/SDR receive path): repeated = a stalled stream
 _RADIO_STALL = re.compile(r"Waiting for reading samples\. Completed (\d+) of (\d+) samples")
-STALL_WINDOW_S = int(os.getenv("TOSSIAN_OCUDU_RADIO_STALL_WINDOW_S", "60"))
-STALL_MIN = int(os.getenv("TOSSIAN_OCUDU_RADIO_STALL_MIN", "20"))   # a stalled stream logs ~1/s; a hiccup only a few
+STALL_WINDOW_S = int(os.getenv("TOSSIANAF_OCUDU_RADIO_STALL_WINDOW_S", "60"))
+STALL_MIN = int(os.getenv("TOSSIANAF_OCUDU_RADIO_STALL_MIN", "20"))   # a stalled stream logs ~1/s; a hiccup only a few
 _RADIO_ERR = re.compile(r"No (UHD )?[Dd]evices? found|UHD Error|uhd::[a-z_]*error|RuntimeError|EnvironmentError|"
                         r"LookupError|Failed to (open|create|initialise|initialize) (the )?(radio|device|USRP)", re.I)
 _FATAL = re.compile(r"\bfatal\b|\bpanic\b|Assertion|assert(ion)? fail|segmentation fault|core dumped|Exiting", re.I)
@@ -267,11 +267,11 @@ _UE_DESYNC = re.compile(r"(?m)^(\S+Z) .*(PBCH-MIB: NR SFN \(\d+\) does not match
                         r"SYNC: detected out-of-sync|Radio-Link Failure|RLF)")
 # the soft UE's DATA path, measured: a ping through its tunnel (a site knob — empty = not probed): a session that is up
 # but carries nothing (an F1-U / N3 / UPF fault) shows only here
-UE_PROBE_TARGET = os.getenv("TOSSIAN_OCUDU_UE_PROBE_TARGET", "").strip()
-UE_PROBE_IFACE = os.getenv("TOSSIAN_OCUDU_UE_PROBE_IFACE", "tun_srsue").strip()
-UE_ATTACH_GRACE_S = int(os.getenv("TOSSIAN_OCUDU_UE_ATTACH_GRACE_S", "240"))   # a ZeroMQ soft UE attaches in < ~2.5 min
-UE_STUCK_WINDOW_S = int(os.getenv("TOSSIAN_OCUDU_UE_STUCK_WINDOW_S", "120"))
-UE_STUCK_MIN = int(os.getenv("TOSSIAN_OCUDU_UE_STUCK_MIN", "5"))             # srsUE logs each undeliverable SDU
+UE_PROBE_TARGET = os.getenv("TOSSIANAF_OCUDU_UE_PROBE_TARGET", "").strip()
+UE_PROBE_IFACE = os.getenv("TOSSIANAF_OCUDU_UE_PROBE_IFACE", "tun_srsue").strip()
+UE_ATTACH_GRACE_S = int(os.getenv("TOSSIANAF_OCUDU_UE_ATTACH_GRACE_S", "240"))   # a ZeroMQ soft UE attaches in < ~2.5 min
+UE_STUCK_WINDOW_S = int(os.getenv("TOSSIANAF_OCUDU_UE_STUCK_WINDOW_S", "120"))
+UE_STUCK_MIN = int(os.getenv("TOSSIANAF_OCUDU_UE_STUCK_MIN", "5"))             # srsUE logs each undeliverable SDU
 _SOFT: dict[str, tuple[str, float]] = {}     # radio peer -> (its SIM's IMSI, '' = not a soft UE; when read)
 
 
@@ -305,7 +305,7 @@ def _ue_view(peer: str) -> dict | None:
     pod = ocudu.nf_pod([peer])
     if not pod:
         return {"name": peer, "pod": None}
-    from TossiAN_core.restarts import _epoch
+    from TossiANAF_core.restarts import _epoch
     started = _epoch(((ocudu.pod_json(pod).get("status") or {}).get("startTime")) or "")
     log = tools._kubectl(["logs", pod, "--timestamps", "--since=86400s", "--tail=60000"], timeout=30)
     now = time.time()
@@ -369,7 +369,7 @@ def _measure(du: DU, cu_states: dict) -> dict:
     split = ocudu.du_split(cfg)
     container = ((pj.get("spec") or {}).get("containers") or [{}])[0] if pj else None
     reqs = hostspec.du_requirements(split, cfg, container)
-    node = hostspec.target_node(pj, "TOSSIAN_OCUDU_DU_NODE")
+    node = hostspec.target_node(pj, "TOSSIANAF_OCUDU_DU_NODE")
     pcis = next((r["pcis"] for r in reqs if r["id"] == "vfio"), [])
     reach = [f"{r['addr']}:{r['port']}" for r in reqs if r["id"] == "radio-reach"]
     eps = ocudu.endpoints_du(cfg)
@@ -418,7 +418,7 @@ def _f(kind: str, c: dict, ok, evidence: str, **kw) -> dict:
 
 
 def _pod_age(c: dict) -> float | None:
-    from TossiAN_core.restarts import _epoch
+    from TossiANAF_core.restarts import _epoch
     t = _epoch(((c["pj"].get("status") or {}).get("startTime")) or "")
     return time.time() - t if t else None
 
@@ -777,7 +777,7 @@ def _admin_down_facts(c: dict) -> list[dict]:
     who = d["by"] + (f", reason: {d['reason']}" if d["reason"] else "") + (f", since {d['since']}" if d["since"] else "")
     hf = [{**f, "du": c["name"], "nf_owner": OWNER} for f in hostspec.evaluate(c["name"], c["reqs"], c["nv"], None, c["pj"])]
     return [_f("du-admin-state", c, None, f"DU {c['name']} is stopped on purpose (Deployment {c['name']} replicas 0; "
-               f"{who})" + ("" if d["declared"] else " — it was scaled down by hand; ask TossiAN to start the radio to "
+               f"{who})" + ("" if d["declared"] else " — it was scaled down by hand; ask TossiANAF to start the radio to "
                             "bring it back"), source="k8s Deployment", scope=f"Deployment {c['name']}", admin="down",
                na="stopped on purpose: not a fault, nothing is healed"),
             _split_fact(c, declared=True),
@@ -791,7 +791,7 @@ def _core_sessions() -> list[str] | None:
     """The UE addresses the core's SMF holds an active PDU session for (the CP agent's published view, fresh only);
     None = not known."""
     try:
-        from TossiAN_core import datapath
+        from TossiANAF_core import datapath
         view = datapath._cp_view()
     except Exception:  # noqa: BLE001
         return None
@@ -976,7 +976,7 @@ def _config_change(c: dict, fs: list[dict]) -> list[dict]:
     # sources are '<configmap>/<file>' (live 2026-10-21: the whole string was looked up and never matched)
     release = next((r for r in (tools.helm_release_of_configmap(str(cm).split("/", 1)[0])
                                 for cm in c.get("declared_from") or []) if r), None)
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     sv = service_truth.serving_now() or {}
     if sv.get("serving"):
         # the network delivers its service on this config: it is good, whatever proxy check fails (a config that
@@ -1005,7 +1005,7 @@ def _resolve_for(a: dict):
     return du.resolve() if du else (None, 0, f"name the DU (du: one of {[d.name for d in instances()]})")
 
 
-RELEASED_WAIT_S = int(os.getenv("TOSSIAN_OCUDU_RELEASED_WAIT_S", "120"))   # a real UE re-registers within seconds
+RELEASED_WAIT_S = int(os.getenv("TOSSIANAF_OCUDU_RELEASED_WAIT_S", "120"))   # a real UE re-registers within seconds
 _RELEASED: dict[str, float] = {}     # DU -> when its soft UE was last seen on a session the network released
 
 
@@ -1043,7 +1043,7 @@ RUNBOOKS = {
 
 def _restart_radio(a, authz, dry):
     if a.get("released") in (True, "true", 1) and not a.get("du"):
-        from TossiAN_core.model import ActionResult
+        from TossiANAF_core.model import ActionResult
         now = time.time()
         dus = [d for d in instances() if now - _RELEASED.get(d.name, 0) <= 300]
         if not dus:
@@ -1052,7 +1052,7 @@ def _restart_radio(a, authz, dry):
         return ActionResult(all(r.ok for r in res), " | ".join(r.detail for r in res), dry)
     du = instance(a.get("du"))
     if du is None:
-        from TossiAN_core.model import ActionResult
+        from TossiANAF_core.model import ActionResult
         return ActionResult(False, f"restart-radio needs du: one of {[d.name for d in instances()]}", dry)
     return ocudu.restart_radio_primitive(du.name, du.peers)(a, authz, dry)
 
@@ -1060,16 +1060,16 @@ def _restart_radio(a, authz, dry):
 def _admin_state(a, authz, dry):
     du = instance(a.get("du") or a.get("deploy") or a.get("nf"))
     if du is None:
-        from TossiAN_core.model import ActionResult
+        from TossiANAF_core.model import ActionResult
         return ActionResult(False, f"set-admin-state needs du: one of {[d.name for d in instances()]}", dry)
     return ocudu.admin_state_primitive(du.name)({**a, "deploy": du.name}, authz, dry)
 
 
 # --- scaling the RAN by DUs (the operator's request only: an intent, or the answer to its question) ------------- #
 INFRA = os.getenv("INFRA_AGENT_NAME", "infra-agent")
-QUESTION_TTL_S = int(os.getenv("TOSSIAN_APPROVAL_TTL_S", "900"))
-SCALE_VERIFY_S = int(os.getenv("TOSSIAN_OCUDU_SCALE_VERIFY_S", "240"))   # a ZeroMQ soft UE attaches in ~2.5 min
-PROVISION_TIMEOUT_S = int(os.getenv("TOSSIAN_OCUDU_PROVISION_TIMEOUT_S", "420"))
+QUESTION_TTL_S = int(os.getenv("TOSSIANAF_APPROVAL_TTL_S", "900"))
+SCALE_VERIFY_S = int(os.getenv("TOSSIANAF_OCUDU_SCALE_VERIFY_S", "240"))   # a ZeroMQ soft UE attaches in ~2.5 min
+PROVISION_TIMEOUT_S = int(os.getenv("TOSSIANAF_OCUDU_PROVISION_TIMEOUT_S", "420"))
 _PENDING: dict[str, dict] = {}       # new DU -> the scale-out waiting for the operator's subscriber for its soft UE
 _PDU_OK = re.compile(r"PDU Session Establishment successful\. IP: ([0-9.]+)")
 
@@ -1157,7 +1157,7 @@ def _provision(sub: dict) -> tuple[bool, str, bool]:
     request carries. -> (ok, detail, it already existed)."""
     import asyncio
     import concurrent.futures
-    from TossiAN_core import config, psop_driver
+    from TossiANAF_core import config, psop_driver
     appr, corr = config.current_approval(), config.current_corr()
 
     def _go():
@@ -1248,8 +1248,8 @@ def _scale_du(a, authz, dry):
     """Typed action `scale-du {count, reason, base}`: N DUs serve. Scale-in removes the DUs this agent added (newest
     first) with their soft UEs; scale-out asks the operator for each new DU's subscriber (its soft UE), then
     add-du creates and verifies it. Only on the operator's request; a hardware-radio DU is never cloned."""
-    from TossiAN_core import config
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core import config
+    from TossiANAF_core.model import ActionResult
     try:
         count = int(a.get("count"))
     except (TypeError, ValueError):
@@ -1315,8 +1315,8 @@ def _add_du(a, authz, dry):
     """Typed action `add-du {du, base, imsi, key, opc}` — the operator's ANSWER to a scale-out question (never offered
     to the LLM: it needs a subscriber only the operator has): provision the subscriber (infra-agent), create the DU
     and its soft UE, verify."""
-    from TossiAN_core import config
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core import config
+    from TossiANAF_core.model import ActionResult
     sub = {"imsi": str(a.get("imsi") or "").strip(), "key": str(a.get("key") or "").strip().lower(),
            "opc": str(a.get("opc") or "").strip().lower()}
     bad = ranscale.valid_subscriber(sub)

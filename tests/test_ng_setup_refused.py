@@ -4,7 +4,7 @@
 Live 2026-10-21, twice (09:51 and 10:58): five's AMF restarted; the CU re-connected at once and its NG Setup reached the
 AMF 3 s before the AMF loaded its config — "NG-Setup failure: Cannot find Served TAI". OCUDU does not retry NG Setup on
 the same association: the CU served no PLMN, refused every DU's F1 Setup ("PLMN not served"), the cell stayed off air
-for hours. TossiAN saw N2 'ok' (the association was up), restarted the DU 4 times (a learned fix for a consequence),
+for hours. TossiANAF saw N2 'ok' (the association was up), restarted the DU 4 times (a learned fix for a consequence),
 credited "restart-radio fixed it", and the dashboard showed UE registration / PDU / internet green.
 """
 from __future__ import annotations
@@ -16,7 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import causality, model  # noqa: E402
+from TossiANAF_core import causality, model  # noqa: E402
 
 UP = "N2: Connection to AMF on 192.168.1.115:38412 completed"
 FAIL = ('2026-10-21T10:58:54.484610 [NGAP    ] [W] "NG Setup Procedure" failed. AMF NGAP cause: '
@@ -56,7 +56,7 @@ def test_the_cus_refused_n2_is_the_root_of_the_f1_refusals_not_the_du():
 
 
 def test_a_consequence_gets_no_repair_from_any_lane_memory_included(monkeypatch):
-    from TossiAN_core import remediation
+    from TossiANAF_core import remediation
     inc = {"incidents": [{"root": "du-f1c:ocudu-du", "status": "diagnosing", "consequence_of": ["cu-n2:ocudu-cu"]}]}
     monkeypatch.setattr(remediation.urllib.request, "urlopen", lambda url, timeout=5: io.BytesIO(json.dumps(inc).encode()))
     remediation._FOLLOWS.update(t=0.0, by={})
@@ -73,7 +73,7 @@ def test_a_consequence_gets_no_repair_from_any_lane_memory_included(monkeypatch)
 
 def test_ue_services_are_down_while_the_radio_path_is_down():
     from master_agent import judge
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     service_truth._DATA_SEEN.clear()
     now = 1_000_000.0
     store = {"tossicore-cp-agent": {"ts": now, "facts": [
@@ -100,10 +100,10 @@ def test_failed_fixes_then_a_clear_is_cleared_not_fixed(monkeypatch):
 
 def test_an_unreadable_amf_ue_context_is_purged_and_the_amf_restarted_behind_its_gate(monkeypatch):
     """Live 2026-10-21: "AMFUe Unmarshal failed : is not a valid N1N2MessageTransferCause" at 09:51 (TossiCore stores
-    n1n2Msg.Status ""), then the AMF crashed in HandleServiceRequest at 10:58. Operator: let TossiAN fix it at once."""
+    n1n2Msg.Status ""), then the AMF crashed in HandleServiceRequest at 10:58. Operator: let TossiANAF fix it at once."""
     import time
-    from TossiAN_core import actgate
-    from TossiAN_core.livelog import Source
+    from TossiANAF_core import actgate
+    from TossiANAF_core.livelog import Source
     from tossicore_cp_agent import live
     from infra_agent import domain as infra
     src = Source("amf", lambda: None, None, live._amf, sbi=False)
@@ -119,7 +119,7 @@ def test_an_unreadable_amf_ue_context_is_purged_and_the_amf_restarted_behind_its
     rb = infra.RUNBOOKS["amf-ue-context-unreadable"]
     assert rb.source == "operator-proven" and [s.action for s in rb.steps] == ["restart-amf-fresh"]
     d = model.Diagnosis("amf-ue-context-unreadable", "rc", 0.95, m.evidence, [], "operator-rule", {}, "", {})
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     monkeypatch.setattr(service_truth, "serving_now", lambda ttl=20: {"serving": False})
     assert actgate.check(d, [f]) == ""
     infra._LAST_PURGE["t"] = time.time()                       # just purged + restarted: never in a loop

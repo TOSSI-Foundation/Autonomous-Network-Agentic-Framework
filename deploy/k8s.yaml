@@ -1,14 +1,14 @@
 # TossiCore autonomous agents — K8s deployment.
-# Agents live in ns `tossi-an`; the RBAC Role is granted in ns `aether-5gc` (TossiCore) so each
+# Agents live in ns `tossi-anaf`; the RBAC Role is granted in ns `aether-5gc` (TossiCore) so each
 # agent can perceive + actuate with least privilege. Adjust namespaces/hosts as needed.
 ---
 apiVersion: v1
 kind: Namespace
-metadata: {name: tossi-an}
+metadata: {name: tossi-anaf}
 ---
 apiVersion: v1
 kind: ServiceAccount
-metadata: {name: tossicore-agent, namespace: tossi-an}
+metadata: {name: tossicore-agent, namespace: tossi-anaf}
 ---
 # Least-privilege actuation scope on the TossiCore namespace (the guardian's hard boundary)
 apiVersion: rbac.authorization.k8s.io/v1
@@ -39,11 +39,11 @@ kind: RoleBinding
 metadata: {name: tossicore-agent, namespace: aether-5gc}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: tossicore-agent}
 subjects:
-  - {kind: ServiceAccount, name: tossicore-agent, namespace: tossi-an}
+  - {kind: ServiceAccount, name: tossicore-agent, namespace: tossi-anaf}
 ---
 apiVersion: v1
 kind: ConfigMap
-metadata: {name: tossi-an-config, namespace: tossi-an}
+metadata: {name: tossi-anaf-config, namespace: tossi-anaf}
 data:
   TOSSICORE_NS: "aether-5gc"
   TOSSICORE_MONGO_DB: "aether"          # this deployment's subscriber DB (omec default is 'sdcore')
@@ -57,52 +57,52 @@ data:
   # optional deep telecom RCA specialist (TelecomGPT-R1); diagnosis.py can target it:
   DIAG_LLM_BASE_URL: "http://100.95.194.6:8082/v1"                       # TelecomGPT-R1 4-bit (bf16 :8081 down)
   DIAG_LLM_MODEL: "/Users/vr_team/AI_Stuff/models/TelecomGPT-R1-MLX-4bit"
-  REGISTRY_CENTER_HOST: "registry-center.tossi-an"
+  REGISTRY_CENTER_HOST: "registry-center.tossi-anaf"
   REGISTRY_CENTER_PORT: "5000"
-  ORCH_URL: "http://orchestration-center.tossi-an:5001"
+  ORCH_URL: "http://orchestration-center.tossi-anaf:5001"
   AGENT_AUTONOMY: "L4"
   AGENT_MIN_CONFIDENCE: "0.7"
   AGENT_MEMORY_BACKEND: "sqlite"
-  AGENT_MEMORY_PATH: "/var/lib/tossi-an/skillhub.db"
-  AGENT_AUDIT_LOG: "/var/log/tossi-an/audit.jsonl"
+  AGENT_MEMORY_PATH: "/var/lib/tossi-anaf/skillhub.db"
+  AGENT_AUDIT_LOG: "/var/log/tossi-anaf/audit.jsonl"
   # RAG / semantic memory (bge-large-en-v1.5 via TEI + Milvus, all on our server, CPU-only)
   AGENT_SEMANTIC_MEMORY: "on"
-  EMBED_URL: "http://tei-embed.tossi-an:80"
-  MILVUS_URI: "http://milvus.tossi-an:19530"
-  TOSSIAN_EMBED_DIM: "1024"
+  EMBED_URL: "http://tei-embed.tossi-anaf:80"
+  MILVUS_URI: "http://milvus.tossi-anaf:19530"
+  TOSSIANAF_EMBED_DIM: "1024"
   # the tool gateway is the one door to every tool (was set by hand on the live cluster — now declared)
-  TOSSIAN_TOOLGATEWAY_URL: "http://toolgateway.tossi-an:8181"
-  TOSSIAN_TOOLGATEWAY_MANDATORY: "1"
-  TOSSIAN_LLM_TYPED_ONLY: "on"          # LLM repairs are typed actions only; generic tools read
+  TOSSIANAF_TOOLGATEWAY_URL: "http://toolgateway.tossi-anaf:8181"
+  TOSSIANAF_TOOLGATEWAY_MANDATORY: "1"
+  TOSSIANAF_LLM_TYPED_ONLY: "on"          # LLM repairs are typed actions only; generic tools read
 ---
 # Tokens (operator 2026-09-26: token auth now). NOT committed — create once per cluster:
-#   kubectl -n tossi-an create secret generic tossi-an-tokens \
-#     --from-literal=TOSSIAN_AGENT_TOKEN=$(openssl rand -hex 32) --from-literal=TOSSIAN_OPERATOR_TOKEN=$(openssl rand -hex 32)
+#   kubectl -n tossi-anaf create secret generic tossi-anaf-tokens \
+#     --from-literal=TOSSIANAF_AGENT_TOKEN=$(openssl rand -hex 32) --from-literal=TOSSIANAF_OPERATOR_TOKEN=$(openssl rand -hex 32)
 # Domain agents get ONLY the agent token; the operator token is held by the status API (master), the tool
-# gateway and the portal proxy (~/.tossi-an/operator-token), so no agent can claim an approval it did not get.
+# gateway and the portal proxy (~/.tossi-anaf/operator-token), so no agent can claim an approval it did not get.
 ---
 # shared skill-hub + audit volume (co-scheduled agents learn into one store)
 apiVersion: v1
 kind: PersistentVolume
-metadata: {name: tossi-an-store}
+metadata: {name: tossi-anaf-store}
 spec:
   capacity: {storage: 1Gi}
   accessModes: [ReadWriteMany]
-  hostPath: {path: /var/lib/tossi-an}
+  hostPath: {path: /var/lib/tossi-anaf}
   persistentVolumeReclaimPolicy: Retain
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
-metadata: {name: tossi-an-store, namespace: tossi-an}
+metadata: {name: tossi-anaf-store, namespace: tossi-anaf}
 spec:
   accessModes: [ReadWriteMany]
   resources: {requests: {storage: 1Gi}}
-  volumeName: tossi-an-store
+  volumeName: tossi-anaf-store
 ---
 # --- the domain agents (cp/upf serve A2A-T); the master is in k8s-master.yaml ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: tossicore-cp-agent, namespace: tossi-an, labels: {app: tossicore-cp-agent}}
+metadata: {name: tossicore-cp-agent, namespace: tossi-anaf, labels: {app: tossicore-cp-agent}}
 spec:
   replicas: 1
   selector: {matchLabels: {app: tossicore-cp-agent}}
@@ -112,38 +112,38 @@ spec:
       serviceAccountName: tossicore-agent
       containers:
         - name: agent
-          image: tossi-an-agents:0.1
+          image: tossi-anaf-agents:0.1
           imagePullPolicy: IfNotPresent
           env: [{name: AGENT_MODULE, value: tossicore_cp_agent},
                 {name: AGENT_NAME, value: tossicore-cp-agent},
-                {name: AGENT_ADVERTISE_URL, value: "http://tossicore-cp-agent.tossi-an:8000"},
+                {name: AGENT_ADVERTISE_URL, value: "http://tossicore-cp-agent.tossi-anaf:8000"},
                 # as deployed: the owners perceive + diagnose and hand PROVEN causes to the executor (infra-agent)
                 # over A2A-T; they do not change the network themselves (freeze) — the gateway is the one authority
-                {name: TOSSIAN_FREEZE_ACTIONS, value: "on"},
-                {name: TOSSIAN_GOVERNANCE_MODE, value: "off"},
+                {name: TOSSIANAF_FREEZE_ACTIONS, value: "on"},
+                {name: TOSSIANAF_GOVERNANCE_MODE, value: "off"},
                 {name: AGENT_MAX_STATE_CHANGES, value: "0"},
                 {name: AGENT_SELF_MONITOR, value: "on"},
                 {name: SELF_MONITOR_INTERVAL_S, value: "60"},
-                {name: TOSSIAN_INTENT_SMF_UPF_ADAPTER, value: "true"},   # the SMF's intended enableUPFAdapter
-                {name: TOSSIAN_AGENT_TOKEN, valueFrom: {secretKeyRef: {name: tossi-an-tokens, key: TOSSIAN_AGENT_TOKEN}}}]
-          envFrom: [{configMapRef: {name: tossi-an-config}}]
+                {name: TOSSIANAF_INTENT_SMF_UPF_ADAPTER, value: "true"},   # the SMF's intended enableUPFAdapter
+                {name: TOSSIANAF_AGENT_TOKEN, valueFrom: {secretKeyRef: {name: tossi-anaf-tokens, key: TOSSIANAF_AGENT_TOKEN}}}]
+          envFrom: [{configMapRef: {name: tossi-anaf-config}}]
           ports: [{containerPort: 8000}]
-          volumeMounts: [{name: store, mountPath: /var/lib/tossi-an},
-                         {name: audit, mountPath: /var/log/tossi-an}]
+          volumeMounts: [{name: store, mountPath: /var/lib/tossi-anaf},
+                         {name: audit, mountPath: /var/log/tossi-anaf}]
       volumes:
-        - {name: store, persistentVolumeClaim: {claimName: tossi-an-store}}
+        - {name: store, persistentVolumeClaim: {claimName: tossi-anaf-store}}
         - {name: audit, emptyDir: {}}
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: tossicore-cp-agent, namespace: tossi-an}
+metadata: {name: tossicore-cp-agent, namespace: tossi-anaf}
 spec:
   selector: {app: tossicore-cp-agent}
   ports: [{port: 8000, targetPort: 8000}]
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: tossicore-upf-agent, namespace: tossi-an, labels: {app: tossicore-upf-agent}}
+metadata: {name: tossicore-upf-agent, namespace: tossi-anaf, labels: {app: tossicore-upf-agent}}
 spec:
   replicas: 1
   selector: {matchLabels: {app: tossicore-upf-agent}}
@@ -153,30 +153,30 @@ spec:
       serviceAccountName: tossicore-agent
       containers:
         - name: agent
-          image: tossi-an-agents:0.1
+          image: tossi-anaf-agents:0.1
           imagePullPolicy: IfNotPresent
           env: [{name: AGENT_MODULE, value: tossicore_upf_agent},
                 {name: AGENT_NAME, value: tossicore-upf-agent},
-                {name: AGENT_ADVERTISE_URL, value: "http://tossicore-upf-agent.tossi-an:8000"},
+                {name: AGENT_ADVERTISE_URL, value: "http://tossicore-upf-agent.tossi-anaf:8000"},
                 # host_exec target for datapath ops (node); mount a key secret in prod
                 {name: AGENT_HOST_SSH, value: ""},
                 # as deployed: the owners perceive + diagnose and hand PROVEN causes to the executor (infra-agent)
                 # over A2A-T; they do not change the network themselves (freeze) — the gateway is the one authority
-                {name: TOSSIAN_FREEZE_ACTIONS, value: "on"},
-                {name: TOSSIAN_GOVERNANCE_MODE, value: "off"},
+                {name: TOSSIANAF_FREEZE_ACTIONS, value: "on"},
+                {name: TOSSIANAF_GOVERNANCE_MODE, value: "off"},
                 {name: AGENT_MAX_STATE_CHANGES, value: "0"},
                 {name: AGENT_SELF_MONITOR, value: "on"},
                 {name: SELF_MONITOR_INTERVAL_S, value: "60"},
-                {name: TOSSIAN_AGENT_TOKEN, valueFrom: {secretKeyRef: {name: tossi-an-tokens, key: TOSSIAN_AGENT_TOKEN}}}]
-          envFrom: [{configMapRef: {name: tossi-an-config}}]
+                {name: TOSSIANAF_AGENT_TOKEN, valueFrom: {secretKeyRef: {name: tossi-anaf-tokens, key: TOSSIANAF_AGENT_TOKEN}}}]
+          envFrom: [{configMapRef: {name: tossi-anaf-config}}]
           ports: [{containerPort: 8000}]
-          volumeMounts: [{name: store, mountPath: /var/lib/tossi-an}]
+          volumeMounts: [{name: store, mountPath: /var/lib/tossi-anaf}]
       volumes:
-        - {name: store, persistentVolumeClaim: {claimName: tossi-an-store}}
+        - {name: store, persistentVolumeClaim: {claimName: tossi-anaf-store}}
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: tossicore-upf-agent, namespace: tossi-an}
+metadata: {name: tossicore-upf-agent, namespace: tossi-anaf}
 spec:
   selector: {app: tossicore-upf-agent}
   ports: [{port: 8000, targetPort: 8000}]

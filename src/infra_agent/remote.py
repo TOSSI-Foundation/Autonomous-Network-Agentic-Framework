@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """
 remote.py — the infra agent reaching the servers the operator registered (master: /api/v1/agents/servers), over SSH from
-its node (TossiAN_core.servers). A background watch, every WATCH_S:
+its node (TossiANAF_core.servers). A background watch, every WATCH_S:
   * reachable over SSH (and how fast), every NIC's carrier, loss/RTT to every other registered server — a pulled cable
     or a dead link is seen within seconds and logged + reported at once (it then flows through the normal loop as a
     measured fact: repaired by a typed action, or put to the operator);
@@ -21,16 +21,16 @@ import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-from TossiAN_core import config, fleet, node_tools, senses, servers
-from TossiAN_core.model import fact
-from TossiAN_core.names import NS
+from TossiANAF_core import config, fleet, node_tools, senses, servers
+from TossiANAF_core.model import fact
+from TossiANAF_core.names import NS
 
-WATCH_S = int(os.getenv("TOSSIAN_SERVER_WATCH_S", "5"))
-DISCOVER_S = int(os.getenv("TOSSIAN_SERVER_DISCOVER_S", "300"))
-REGISTRY_S = int(os.getenv("TOSSIAN_SERVER_REGISTRY_S", "5"))
-SCAN_S = int(os.getenv("TOSSIAN_SERVER_SCAN_S", "600"))      # the TossiAN host's networks: which servers it can reach
-RENEW_S = int(os.getenv("TOSSIAN_ACCESS_RENEW_S", str(fleet.TOKEN_S // 2)))   # tokens re-minted at half their life
-RETRY_S = int(os.getenv("TOSSIAN_ACCESS_RETRY_S", "60"))
+WATCH_S = int(os.getenv("TOSSIANAF_SERVER_WATCH_S", "5"))
+DISCOVER_S = int(os.getenv("TOSSIANAF_SERVER_DISCOVER_S", "300"))
+REGISTRY_S = int(os.getenv("TOSSIANAF_SERVER_REGISTRY_S", "5"))
+SCAN_S = int(os.getenv("TOSSIANAF_SERVER_SCAN_S", "600"))      # the TossiANAF host's networks: which servers it can reach
+RENEW_S = int(os.getenv("TOSSIANAF_ACCESS_RENEW_S", str(fleet.TOKEN_S // 2)))   # tokens re-minted at half their life
+RETRY_S = int(os.getenv("TOSSIANAF_ACCESS_RETRY_S", "60"))
 ADDRESS_RETRY_S = 30                 # an access setup that found no address for the server tries again this soon
 BLIND_CHECK_S = 15                   # how often the agents' own "I am blind" facts are read
 BLIND_RENEW_S = 600                  # a server's access is renewed for a blind agent at most this often
@@ -39,13 +39,13 @@ _ST: dict = {"servers": [], "reg_at": 0.0, "pubkey": "", "disc": {}, "watch": {}
              "up": set(), "access": {}, "access_busy": set(), "self_rec": None, "down": {},
              "blind_at": 0.0, "renewed": {}}
 # a server that answered and then stops is first WAITED for: a restart takes minutes (operator 2026-10-21: "after my
-# restart TossiAN should bring back my stack" — live, the unreachable server was escalated "needs you" after 80 s)
-REBOOT_GRACE_S = int(os.getenv("TOSSIAN_SERVER_REBOOT_GRACE_S", "600"))
+# restart TossiANAF should bring back my stack" — live, the unreachable server was escalated "needs you" after 80 s)
+REBOOT_GRACE_S = int(os.getenv("TOSSIANAF_SERVER_REBOOT_GRACE_S", "600"))
 _LOCK = threading.Lock()
 
 
 def _master(path: str, body: dict | None = None) -> dict | None:
-    from TossiAN_core import datapath
+    from TossiANAF_core import datapath
     try:
         req = urllib.request.Request(f"{datapath.STATUS_API_URL}{path}",
                                      json.dumps(body).encode() if body is not None else None,
@@ -94,7 +94,7 @@ def _transitions(name: str, new: dict, old: dict | None) -> None:
     if new.get("reachable") and name not in _ST["up"]:
         _ST["up"].add(name)
         if old is not None:
-            _say(name, "first", f"server {name} answered SSH — TossiAN is watching it now and discovering its workloads")
+            _say(name, "first", f"server {name} answered SSH — TossiANAF is watching it now and discovering its workloads")
     if old is not None and old.get("reachable") is not False and new.get("reachable") is False:
         _say(name, "reach", f"server {name} became UNREACHABLE over SSH: {new.get('error', '')[:160]}")
         if old.get("reachable"):
@@ -111,20 +111,20 @@ def _transitions(name: str, new: dict, old: dict | None) -> None:
 
 
 def _scan() -> None:
-    """Which servers the TossiAN host can reach on its own networks (LAN sweep, WireGuard + Tailscale peers), one per
-    SSH host key — for the portal's Servers tab, where the operator picks the ones TossiAN manages."""
+    """Which servers the TossiANAF host can reach on its own networks (LAN sweep, WireGuard + Tailscale peers), one per
+    SSH host key — for the portal's Servers tab, where the operator picks the ones TossiANAF manages."""
     t0 = time.time()
     _master("/api/v1/agents/servers/report", {"scan_started_at": t0})
     out = node_tools.node_exec(servers.scan_command(), timeout=120)
     res = servers.parse_scan(out) if "@@SELF" in out else {"error": out.strip()[-300:] or "no answer"}
     res["scanned_at"], res["took_s"] = time.time(), round(time.time() - t0, 1)
     _master("/api/v1/agents/servers/report", {"scan": res})
-    config.log("SERVER", f"network scan: {len(res.get('servers') or [])} SSH server(s) reachable from the TossiAN host"
+    config.log("SERVER", f"network scan: {len(res.get('servers') or [])} SSH server(s) reachable from the TossiANAF host"
                          + (f" — {res['error'][:120]}" if res.get("error") else ""))
 
 
 def _self(now: float) -> None:
-    """The server TossiAN runs on, described like every managed one (run locally — no SSH): its discovery every
+    """The server TossiANAF runs on, described like every managed one (run locally — no SSH): its discovery every
     DISCOVER_S, its NICs every cycle. It is a server in the operator's list, not a hub outside it."""
     if now - _ST["self_at"] >= DISCOVER_S:
         out = node_tools.node_exec("bash -c " + __import__("shlex").quote(servers.DISCOVER_SCRIPT), timeout=90)
@@ -134,7 +134,7 @@ def _self(now: float) -> None:
     w = node_tools.node_exec("echo @@UP; " + servers.watch_script([]), timeout=15)
     if "@@UP" in w:
         nw = {"reachable": True, **servers.parse_watch(w), "at": now}
-        name = (_ST["self"].get("host") or {}).get("hostname") or "tossi-an-host"
+        name = (_ST["self"].get("host") or {}).get("hostname") or "tossi-anaf-host"
         _transitions(name, nw, _ST["self_watch"] or None)
         _ST["self_prev"] = (_ST["self_watch"] or {}).get("nics")
         _ST["self_watch"] = nw
@@ -142,7 +142,7 @@ def _self(now: float) -> None:
 
 
 def _install(srv: dict, password: str, line: str) -> None:
-    """Install TossiAN's key on a server with the password the operator typed, once; report ok or why not. The password
+    """Install TossiANAF's key on a server with the password the operator typed, once; report ok or why not. The password
     goes to the host command on stdin and is dropped with this call — never logged, never stored."""
     name = srv["name"]
     out = node_tools.node_exec(servers.install_key_command(srv, line), timeout=40, stdin=password + "\n")
@@ -156,7 +156,7 @@ def _install(srv: dict, password: str, line: str) -> None:
 
 
 def _watched(srv: dict) -> dict[str, list[str]] | None:
-    """{stack: its namespaces there} for the stacks the operator watches on this server that TossiAN has agents for;
+    """{stack: its namespaces there} for the stacks the operator watches on this server that TossiANAF has agents for;
     None while that cannot be known yet (no discovery) — never a reason to take access away."""
     chosen = [s for s in srv.get("watch_stacks") or [] if fleet.stack_spec(s)]
     if not chosen:
@@ -169,7 +169,7 @@ def _watched(srv: dict) -> dict[str, list[str]] | None:
 
 
 def _on(srv: dict, script: str) -> str:
-    """The TossiAN-host command that runs `script` on the server: over SSH, or right here for the TossiAN host itself."""
+    """The TossiANAF-host command that runs `script` on the server: over SSH, or right here for the TossiANAF host itself."""
     return script if srv.get("self") else servers.ssh_command(srv, script)
 
 
@@ -178,7 +178,7 @@ def _reachable(srv: dict) -> bool:
 
 
 def _access(srv: dict, stacks: dict[str, list[str]]) -> None:
-    """Set up (or renew) TossiAN's access to this server's cluster for the watched stacks: over SSH with the server's own
+    """Set up (or renew) TossiANAF's access to this server's cluster for the watched stacks: over SSH with the server's own
     admin kubectl, a ServiceAccount per role with the catalog's rules, a fresh token each; the kubeconfigs go to the
     master, which keeps them in Secrets for the bound agents. The tokens are never logged."""
     name = srv["name"]
@@ -252,7 +252,7 @@ def _renew_blind(now: float) -> list[str]:
 
 def _access_cycle(srvs: list[dict], now: float) -> None:
     _renew_blind(now)
-    srvs = srvs + ([_ST["self_rec"]] if (_ST["self_rec"] or {}).get("name") else [])   # the TossiAN host's own stacks
+    srvs = srvs + ([_ST["self_rec"]] if (_ST["self_rec"] or {}).get("name") else [])   # the TossiANAF host's own stacks
     by = {s["name"]: s for s in srvs}
     for name, a in list(_ST["access"].items()):          # removed from the registry, or nothing watched any more
         srv = by.get(name)
@@ -288,7 +288,7 @@ def _cycle() -> None:
             _ST["self_rec"] = reg.get("self")
             for n in reg.get("rediscover") or []:
                 _ST["disc"].pop(n, None)
-                if n == "@self":                         # the operator asked to look at TossiAN's own host again
+                if n == "@self":                         # the operator asked to look at TossiANAF's own host again
                     _ST["self_at"] = 0.0
             by = {x["name"]: x for x in _ST["servers"]}
             for job in reg.get("install") or []:
@@ -306,7 +306,7 @@ def _cycle() -> None:
             _master("/api/v1/agents/servers/report", {"pubkey": _ST["pubkey"]})
     srvs = list(_ST["servers"])
     if not srvs:
-        _access_cycle([], now)                  # the last server removed: what TossiAN set up there still goes
+        _access_cycle([], now)                  # the last server removed: what TossiANAF set up there still goes
         return
     if not _ST["pubkey"]:
         key = node_tools.node_exec(servers.ensure_key_command(), timeout=20)
@@ -360,9 +360,9 @@ def facts() -> list[dict]:
     out: list[dict] = []
     with _LOCK:
         me = _ST["self"]
-        if me and _ST["self_watch"]:            # the TossiAN server's own NICs: a cable here is a fault like anywhere
-            name = (me.get("host") or {}).get("hostname") or "tossi-an-host"
-            out += servers.nic_watch_facts(name, "tossi-an", me.get("nics") or {}, _ST["self_watch"].get("nics") or {},
+        if me and _ST["self_watch"]:            # the TossiANAF server's own NICs: a cable here is a fault like anywhere
+            name = (me.get("host") or {}).get("hostname") or "tossi-anaf-host"
+            out += servers.nic_watch_facts(name, "tossi-anaf", me.get("nics") or {}, _ST["self_watch"].get("nics") or {},
                                            _ST["self_prev"], fact)
         srvs = {s["name"]: s for s in _ST["servers"]}
         peers = {s["address"]: s["name"] for s in _ST["servers"] if _connected(s)}

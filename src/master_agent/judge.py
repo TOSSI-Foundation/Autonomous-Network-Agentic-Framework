@@ -12,19 +12,19 @@ from __future__ import annotations
 
 import os
 import time
-from TossiAN_core.names import CP_AGENT, UPF_AGENT
+from TossiANAF_core.names import CP_AGENT, UPF_AGENT
 
 STALE_S = 180
 # the agents whose silence makes the verdict 'unknown' (lost view) — this site's agents, not a fixed list
 EXPECTED_AGENTS = tuple(a.strip() for a in os.getenv(
-    "TOSSIAN_EXPECTED_AGENTS", f"{CP_AGENT},{UPF_AGENT},infra-agent").split(",") if a.strip())
+    "TOSSIANAF_EXPECTED_AGENTS", f"{CP_AGENT},{UPF_AGENT},infra-agent").split(",") if a.strip())
 AGENT_OF = {"infra": "infra-agent", "upf": UPF_AGENT, "cp": CP_AGENT,
             "cu": "cu-agent", "du": "du-agent",
             "ran": "operator (RAN side)", "ue": "operator (UE side: its own settings)",
             "external": "operator (outside the core)"}
 
-from TossiAN_core.layers import LAYERS, layer as _layer  # noqa: E402  (shared with diagnosis)
-from TossiAN_core.model import prefer  # noqa: E402
+from TossiANAF_core.layers import LAYERS, layer as _layer  # noqa: E402  (shared with diagnosis)
+from TossiANAF_core.model import prefer  # noqa: E402
 
 # what each service depends on (fact-id prefixes)
 # the radio path a UE needs to reach the core: a cut here means no UE is served, whatever the core still holds
@@ -81,7 +81,7 @@ def _route_to_gnb(m: dict[str, dict]) -> list[dict]:
     """Downlink GTP-U leaves BESS through accessRoutes: every gNB N3 address the SMF programs (CP agent)
     must be covered by an access route in BESS (UPF agent), else downlink hits accessbad_route."""
     import ipaddress
-    from TossiAN_core.model import fact
+    from TossiANAF_core.model import fact
     n3, ar, gnb = m.get("gnb-n3"), m.get("bess-access-routes"), m.get("gnb-n2")
     src, scope = "CP gnb-n3 + UPF bess-access-routes", "BESS accessRoutes vs gNB N3 addresses"
     if not gnb:                     # not reported (yet): e.g. right after the master restarted — unknown, not "none"
@@ -132,7 +132,7 @@ def _route_to_gnb(m: dict[str, dict]) -> list[dict]:
 def _cross_domain(m: dict[str, dict]) -> list[dict]:
     """Facts no single agent can see: the SMF's sessions (CP agent) must have rules in BESS (UPF agent), and
     BESS must be able to route downlink back to the gNB the SMF points it at."""
-    from TossiAN_core.model import fact
+    from TossiANAF_core.model import fact
     out = _route_to_gnb(m)
     sm, br, gnb = m.get("smf-sessions"), m.get("bess-pdr-rules"), m.get("gnb-n2")
     if not sm or sm["status"] != "ok":
@@ -210,7 +210,7 @@ def judge(store: dict[str, dict], now: float | None = None, extra: list[dict] | 
             services["ran-cu-du"] = {**s, "health": "degraded",
                                      "user_truth": f"F1, N2 and the cell work; radio quality checks fail: "
                                                    f"{(s.get('failing') or [])[:4]}"}
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     served, ev = service_truth.serving(facts)
     if not served:
         # no UE can reach the core while the radio path is down — whatever the core still holds (live 2026-10-21: the

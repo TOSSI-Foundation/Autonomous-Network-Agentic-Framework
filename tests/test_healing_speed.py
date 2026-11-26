@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-Healing speed and blast radius (operator 2026-10-16, after TossiAN's repair of upf2 made the primary UPF delete both UEs'
+Healing speed and blast radius (operator 2026-10-16, after TossiANAF's repair of upf2 made the primary UPF delete both UEs'
 sessions — 26 and 33 min without data):
   * every UE whose session was deleted in the SAME event is re-registered together, not one per hand-off
   * an action that drops PFCP while UEs are served fine and nothing fails waits for the operator; during an outage it runs
@@ -19,10 +19,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 
-from TossiAN_core import actgate, remediation  # noqa: E402
-from TossiAN_core.model import fact as _fact  # noqa: E402
+from TossiANAF_core import actgate, remediation  # noqa: E402
+from TossiANAF_core.model import fact as _fact  # noqa: E402
 
 
 def fact(fid, ok, owner, ev, **kw):
@@ -83,7 +83,7 @@ def test_an_action_that_drops_pfcp_waits_while_ues_are_served_fine():
 
 
 def test_a_young_transient_gets_no_model_time():
-    from TossiAN_core import investigate
+    from TossiANAF_core import investigate
     if not investigate.NOISE_GATE:
         return
     now = time.time()
@@ -114,7 +114,7 @@ def test_ues_whose_sessions_only_the_smf_still_holds_are_re_registered_together(
 
 
 def test_a_new_upf_inherits_the_primary_s_pfcp_read_timeout():
-    from TossiAN_core import scaleops
+    from TossiANAF_core import scaleops
     real = scaleops._sh
     try:
         scaleops._sh = lambda cmd: '{\n  // PFCP\n  "read_timeout": 300,\n  "cpiface": {"hostname": "upf"}\n}'
@@ -128,7 +128,7 @@ def test_a_new_upf_inherits_the_primary_s_pfcp_read_timeout():
 def test_a_session_only_the_smf_holds_is_its_own_root_not_a_consequence_of_the_drops():
     """Live 2026-10-16 06:08: the master refused the lease — 'consequence of bess-drops' — while the drops ARE the missing
     sessions' packets; both UEs stayed down until the attribution was fixed."""
-    from TossiAN_core import causality
+    from TossiANAF_core import causality
     lost = fact("bess-session:192.168.100.10", False, "upf", "the session exists in the SMF only", cause_measured=True,
                 smf_only=True, supi="imsi-001010000000002", ue_ip="192.168.100.10")
     drops = fact("bess-drops", False, "upf", "pdrLookupFail 400")

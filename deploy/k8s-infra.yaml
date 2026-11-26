@@ -1,15 +1,15 @@
-# TossiAN Infrastructure Agent — the resource/node-layer agent (TM Forum AN 'NMS' agent).
+# TossiANAF Infrastructure Agent — the resource/node-layer agent (TM Forum AN 'NMS' agent).
 # Privileged + hostPID so it can reach the node (nsenter -> crictl / kubelet). Scoped by its own
-# logic to TossiAN's namespaces, and governed STRICTLY (L3 autonomy, higher confidence, tiny blast
+# logic to TossiANAF's namespaces, and governed STRICTLY (L3 autonomy, higher confidence, tiny blast
 # radius, node-wide actions require operator approval). Domain agents (cp/upf) delegate node-layer
-# faults to it over A2A-T at infra-agent.tossi-an:8000.
+# faults to it over A2A-T at infra-agent.tossi-anaf:8000.
 ---
 apiVersion: v1
 kind: ServiceAccount
-metadata: {name: infra-agent, namespace: tossi-an}
+metadata: {name: infra-agent, namespace: tossi-anaf}
 ---
 # cluster read on nodes (node health is cluster-scoped) + pod get/delete for wedged-pod recovery.
-# The agent's own logic further restricts writes to TOSSIAN_NAMESPACES + protected-resource rules.
+# The agent's own logic further restricts writes to TOSSIANAF_NAMESPACES + protected-resource rules.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata: {name: infra-agent}
@@ -32,11 +32,11 @@ kind: ClusterRoleBinding
 metadata: {name: infra-agent}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: infra-agent}
 subjects:
-  - {kind: ServiceAccount, name: infra-agent, namespace: tossi-an}
+  - {kind: ServiceAccount, name: infra-agent, namespace: tossi-anaf}
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: infra-agent, namespace: tossi-an, labels: {app: infra-agent}}
+metadata: {name: infra-agent, namespace: tossi-anaf, labels: {app: infra-agent}}
 spec:
   replicas: 1
   selector: {matchLabels: {app: infra-agent}}
@@ -47,48 +47,48 @@ spec:
       hostPID: true                     # so nsenter can enter host PID 1 for crictl / systemctl
       containers:
         - name: agent
-          image: tossi-an-agents:0.1
+          image: tossi-anaf-agents:0.1
           imagePullPolicy: IfNotPresent
           securityContext: {privileged: true}   # node access (nsenter into the host)
           env:
             - {name: AGENT_MODULE, value: infra_agent}
             - {name: AGENT_NAME, value: infra-agent}
-            - {name: AGENT_ADVERTISE_URL, value: "http://infra-agent.tossi-an:8000"}
+            - {name: AGENT_ADVERTISE_URL, value: "http://infra-agent.tossi-anaf:8000"}
             - {name: INFRA_AGENT_NAME, value: infra-agent}
             # --- governance: L4 (operator policy); node-wide actions + data writes need approval AT THE GATEWAY ---
             - {name: AGENT_AUTONOMY, value: "L4"}
             - {name: AGENT_MIN_CONFIDENCE, value: "0.8"}   # higher competence bar
             - {name: AGENT_MAX_STATE_CHANGES, value: "0"}  # the blast-radius cap is the gateway's (6 per 10 min)
             - {name: AGENT_BLAST_WINDOW_S, value: "600"}
-            - {name: TOSSIAN_GOVERNANCE_MODE, value: "off"}  # the tool gateway is the one authority
-            - {name: TOSSIAN_TOOLGATEWAY_URL, value: "http://toolgateway.tossi-an:8181"}
-            - {name: TOSSIAN_TOOLGATEWAY_MANDATORY, value: "1"}
-            - {name: TOSSIAN_LLM_TYPED_ONLY, value: "on"}   # the LLM changes things only through typed actions
-            - {name: TOSSIAN_EXECUTORS, value: infra-agent}  # it executes proven repairs handed over A2A-T
+            - {name: TOSSIANAF_GOVERNANCE_MODE, value: "off"}  # the tool gateway is the one authority
+            - {name: TOSSIANAF_TOOLGATEWAY_URL, value: "http://toolgateway.tossi-anaf:8181"}
+            - {name: TOSSIANAF_TOOLGATEWAY_MANDATORY, value: "1"}
+            - {name: TOSSIANAF_LLM_TYPED_ONLY, value: "on"}   # the LLM changes things only through typed actions
+            - {name: TOSSIANAF_EXECUTORS, value: infra-agent}  # it executes proven repairs handed over A2A-T
             # Change Engine `deploy` adapter: the charts this SITE deploys from, "<chart>=<chart dir on the host>,..."
-            # (each chart describes itself in its tossi-an.yaml). Set per site, e.g. kubectl set env deploy/infra-agent
-            # TOSSIAN_CHARTS=ocudu-split=/path/to/deploy/ocudu/ocudu-split
+            # (each chart describes itself in its tossi-anaf.yaml). Set per site, e.g. kubectl set env deploy/infra-agent
+            # TOSSIANAF_CHARTS=ocudu-split=/path/to/deploy/ocudu/ocudu-split
             # its own closed loop (perceive -> diagnose -> repair) on a timer
             - {name: AGENT_SELF_MONITOR, value: "on"}
             - {name: SELF_MONITOR_INTERVAL_S, value: "45"}
             - {name: SELF_MONITOR_COOLDOWN_S, value: "240"}
             - {name: AGENT_PROTECTED, value: "mongodb,mongo,nrf,etcd,kafka,milvus,registry-center,orchestration-center"}
-            - {name: TOSSIAN_NAMESPACES, value: "aether-5gc,tossi-an,monitoring"}
+            - {name: TOSSIANAF_NAMESPACES, value: "aether-5gc,tossi-anaf,monitoring"}
             # node reach + kubelet unit (rke2-server on this single-node server)
             - {name: NODE_KUBELET_UNITS, value: "rke2-server rke2-agent k3s kubelet"}
             # report every executed action to the portal's activity feed
-            - {name: ACTION_REPORT_URL, value: "http://master-agent.tossi-an:8090/api/v1/agents/activity"}
-            - {name: TOSSIAN_AGENT_TOKEN, valueFrom: {secretKeyRef: {name: tossi-an-tokens, key: TOSSIAN_AGENT_TOKEN}}}
-          envFrom: [{configMapRef: {name: tossi-an-config}}]   # LLM + registry + RAG config
+            - {name: ACTION_REPORT_URL, value: "http://master-agent.tossi-anaf:8090/api/v1/agents/activity"}
+            - {name: TOSSIANAF_AGENT_TOKEN, valueFrom: {secretKeyRef: {name: tossi-anaf-tokens, key: TOSSIANAF_AGENT_TOKEN}}}
+          envFrom: [{configMapRef: {name: tossi-anaf-config}}]   # LLM + registry + RAG config
           ports: [{containerPort: 8000}]
           # memory, guard state, backups, run records, JSON logs: survive a restart (shared with the other agents)
-          volumeMounts: [{name: agent-state, mountPath: /var/lib/tossi-an}]
+          volumeMounts: [{name: agent-state, mountPath: /var/lib/tossi-anaf}]
       volumes:
-        - {name: agent-state, hostPath: {path: /var/lib/tossi-an, type: DirectoryOrCreate}}
+        - {name: agent-state, hostPath: {path: /var/lib/tossi-anaf, type: DirectoryOrCreate}}
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: infra-agent, namespace: tossi-an}
+metadata: {name: infra-agent, namespace: tossi-anaf}
 spec:
   selector: {app: infra-agent}
   ports: [{port: 8000, targetPort: 8000}]

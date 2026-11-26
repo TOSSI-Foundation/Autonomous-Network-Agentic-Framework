@@ -4,7 +4,7 @@
 watched read-only by their server's infra agent (their own ops agent repairs them)."""
 import json
 
-from TossiAN_core import fleet, servers
+from TossiANAF_core import fleet, servers
 
 
 def test_smo_and_ric_workloads_are_found_by_their_namespaces():

@@ -7,7 +7,7 @@ kb_api.py — TossiKB for TOSSI Agents, set from the NMS (its TossiKB page) or b
                                                      kept, how the agents' calls went (never the key)
   POST /api/v1/agents/kb {op: test, mode, url, key}  that TossiKB asked from here, over the agents' own network: does
                                                      it answer, does it take the key
-  POST /api/v1/agents/kb {op: save, mode, url, key}  tested, then kept in the Secret tossi-an-kb (the agents read it
+  POST /api/v1/agents/kb {op: save, mode, url, key}  tested, then kept in the Secret tossi-anaf-kb (the agents read it
                                                      after their config); the agents that read it restart, never in
                                                      the middle of a repair
 
@@ -26,9 +26,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from TossiAN_core import config, knowledge
+from TossiANAF_core import config, knowledge
 
-SECRET = "tossi-an-kb"
+SECRET = "tossi-anaf-kb"
 RESTART_WAIT_S = 600                 # how long a restart waits for a repair in progress to finish
 _ADDRESS = re.compile(r"^https?://[A-Za-z0-9._:-]+(/[A-Za-z0-9._/-]*)?$")
 
@@ -108,11 +108,11 @@ def save(body: dict, who: str) -> dict:
     t = test({"mode": mode, "url": url, "key": key})
     if not t["ok"]:
         return {"ok": False, "error": f"not saved: {t['why']}", "test": t}
-    data = {"TOSSIAN_KB_MODE": mode, "TOSSIAN_KB_URL": url if _ADDRESS.match(url or "") else "", "TOSSIAN_KB_TOKEN": key}
-    if (mode, data["TOSSIAN_KB_URL"], key) == (knowledge.MODE, knowledge.URL, knowledge.TOKEN):
+    data = {"TOSSIANAF_KB_MODE": mode, "TOSSIANAF_KB_URL": url if _ADDRESS.match(url or "") else "", "TOSSIANAF_KB_TOKEN": key}
+    if (mode, data["TOSSIANAF_KB_URL"], key) == (knowledge.MODE, knowledge.URL, knowledge.TOKEN):
         return {"ok": True, "test": t, "note": "nothing changed: the agents already use this"}
     secret = {"apiVersion": "v1", "kind": "Secret", "type": "Opaque",
-              "metadata": {"name": SECRET, "labels": {"app.kubernetes.io/part-of": "tossi-an"},
+              "metadata": {"name": SECRET, "labels": {"app.kubernetes.io/part-of": "tossi-anaf"},
                            "annotations": {"tossi.org/set-by": who, "tossi.org/set-at": str(int(time.time()))}},
               "stringData": data}
     rc, out = _kubectl(["apply", "-f", "-"], stdin=json.dumps(secret))
@@ -157,7 +157,7 @@ def _restart_readers() -> None:
     until = time.time() + RESTART_WAIT_S
     while _repairing() and time.time() < until:
         time.sleep(10)
-    me = os.getenv("TOSSIAN_MASTER_DEPLOY", "master-agent")
+    me = os.getenv("TOSSIANAF_MASTER_DEPLOY", "master-agent")
     for n in sorted(_readers(), key=lambda n: n == me):
         _kubectl(["rollout", "restart", f"deploy/{n}"])
     config.log("KB", "TossiKB setting changed: the agents that read it restarted")

@@ -17,8 +17,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import pytest  # noqa: E402
 
-from TossiAN_core import actgate, remediation, service_truth as st  # noqa: E402
-from TossiAN_core.model import fact  # noqa: E402
+from TossiANAF_core import actgate, remediation, service_truth as st  # noqa: E402
+from TossiANAF_core.model import fact  # noqa: E402
 from tossicore_upf_agent import bess  # noqa: E402
 
 PHONE, OLD, NEW = "001010100007489", "192.168.64.3", "192.168.64.9"
@@ -263,7 +263,7 @@ def test_an_explicit_attach_answer_wins_over_text():
 def test_the_smf_store_s_phones_are_asked_about_and_starts_match_phone_and_address(monkeypatch):
     """Live 2026-10-25: the list comes from the SMF's store; a phone only in the store was never asked about, and two
     phones on one address got the same start (matched by address alone)."""
-    from TossiAN_core.model import Signals
+    from TossiANAF_core.model import Signals
     from tossicore_cp_agent import domain, live
     live._AMF_ASKED.clear()
     monkeypatch.setattr(live, "_amf_context", lambda i: "detached" if i == OTHER else "attached")
@@ -288,7 +288,7 @@ def test_the_smf_store_s_phones_are_asked_about_and_starts_match_phone_and_addre
 def test_a_reply_reaching_the_server_is_not_service_when_the_upf_drops_the_downlink():
     """Live 2026-11-14: hop:downlink-return (the internet's reply back on the SERVER) vouched 'data both ways' while the
     UPF dropped every downlink packet to a gNB on another server; the served-phone gate held back the repair."""
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     f = lambda i, st: {"id": i, "status": st}                                    # noqa: E731
     base = [f("ue:001010100007488", "ok"), f("pdu:001010100007488", "ok"), f("hop:uplink-on-wire", "ok"),
             f("hop:downlink-return", "ok")]

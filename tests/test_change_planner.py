@@ -19,17 +19,17 @@ import yaml
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
-_TMP = tempfile.mkdtemp(prefix="tossi-an-planner-")
-os.environ.update({"TOSSIAN_TOOLGATEWAY_DEV": "1", "AGENT_MEMORY_PATH": os.path.join(_TMP, "skillhub.db")})
+_TMP = tempfile.mkdtemp(prefix="tossi-anaf-planner-")
+os.environ.update({"TOSSIANAF_TOOLGATEWAY_DEV": "1", "AGENT_MEMORY_PATH": os.path.join(_TMP, "skillhub.db")})
 
 from helm_fake import KIND, FakeHost  # noqa: E402
 
 from master_agent import profiles  # noqa: E402
-from TossiAN_core.change import engine, planner, policy  # noqa: E402
-from TossiAN_core.change.adapters import helm  # noqa: E402
-from TossiAN_core.change.lease import LocalLeases  # noqa: E402
-from TossiAN_core.change.registry import Registry  # noqa: E402
-from TossiAN_core.change.store import TxnStore  # noqa: E402
+from TossiANAF_core.change import engine, planner, policy  # noqa: E402
+from TossiANAF_core.change.adapters import helm  # noqa: E402
+from TossiANAF_core.change.lease import LocalLeases  # noqa: E402
+from TossiANAF_core.change.registry import Registry  # noqa: E402
+from TossiANAF_core.change.store import TxnStore  # noqa: E402
 
 KEY = f"local/ocudu|deploy:{KIND}:ocudu:ocudu"
 LAB = """# a working DU config from the lab (only the radio sections are kept)
@@ -193,7 +193,7 @@ def test_targets_no_adapter_holds_are_named_not_silently_dropped_or_improvised(e
     assert p is not None and not why
     notes = [r["text"] for r in p.references if r.get("kind") == "note"]
     assert any("not included: ocudu-du-2" in n for n in notes)
-    from TossiAN_core.change import service
+    from TossiANAF_core.change import service
     assert "not included: ocudu-du-2" in service.plan_text(p)
 
 
@@ -202,7 +202,7 @@ def test_a_reference_file_never_sets_the_cells_identity(eng):
                                     "cell_cfg: {band: 3, dl_arfcn: 368500, plmn: '31501', tac: 7, pci: 9}", "nitin")
     assert out["ok"]
     ad = eng.registry.adapter("deploy", "local/ocudu")
-    from TossiAN_core.change.model import ResourceRef
+    from TossiANAF_core.change.model import ResourceRef
     pats, _ = ad.profile_patches(ResourceRef.parse(KEY), profiles.get("ref-radio"))
     cell = next(p.value for p in pats if p.path == "/du/cell/extra")
     assert cell == {"band": 3, "dl_arfcn": 368500}                         # plmn / tac / pci stay this site's
@@ -211,7 +211,7 @@ def test_a_reference_file_never_sets_the_cells_identity(eng):
 def test_the_site_answers_how_a_workload_reaches_the_radio():
     """Three's real layout (2026-10-18): the profile's radio data address is on enp175s0f0, which carries the
     fronthaul network ran/ocudu-l1-fronthaul-net; the management address is on eno1."""
-    from TossiAN_core.change import site
+    from TossiANAF_core.change import site
     ip_json = json.dumps([
         {"ifname": "eno1", "mtu": 1500, "flags": ["UP"], "addr_info": [{"family": "inet", "local": "192.168.1.113",
                                                                         "prefixlen": 24, "scope": "global"}]},
@@ -266,7 +266,7 @@ def test_the_planner_keeps_trying_with_every_refusal_it_has_seen(eng):
 
 def test_the_charts_words_on_stderr_reach_the_planner(monkeypatch):
     """Live 2026-10-18: helm writes its refusal to stderr; it was dropped and the planner saw an empty reason."""
-    from TossiAN_core import node_tools
+    from TossiANAF_core import node_tools
     seen = []
     monkeypatch.setattr(node_tools, "node_exec", lambda cmd, timeout=60, stdin=None: seen.append(cmd) or
                         "Error: execution error at (ue.yaml:4:28): ue.enabled needs du.ru.mode=zmq\n@@RC=1")
@@ -304,7 +304,7 @@ def test_the_model_cannot_override_the_profile_or_the_identity(eng):
 
 def test_a_plan_that_does_not_set_the_confirmed_new_value_is_never_accepted():
     """Live 2026-10-28: 'point the CU at 192.168.1.111' was planned as replace /amf/address = '192.168.1.115'."""
-    from TossiAN_core.change import planner
+    from TossiANAF_core.change import planner
     reading = {"changes": [{"what": "cu_cp.amf.addrs", "from": "192.168.1.115", "to": "192.168.1.111"}]}
     assert planner._new_values_missing(reading, [{"op": "replace", "path": "/amf/address", "value": "192.168.1.115"}]) \
         == [("cu_cp.amf.addrs", "192.168.1.111")]

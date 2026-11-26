@@ -15,7 +15,7 @@ import os
 import threading
 import time
 
-KEEP_S = int(os.getenv("TOSSIAN_CHANGE_RECORDS_KEEP_S", str(30 * 86400)))
+KEEP_S = int(os.getenv("TOSSIANAF_CHANGE_RECORDS_KEEP_S", str(30 * 86400)))
 MAX_PLANS = 300
 TERMINAL = {"committed", "rolled-back", "refused", "failed", "cancelled"}
 
@@ -25,7 +25,7 @@ _LOADED = {"done": False}
 
 
 def _path() -> str:
-    from TossiAN_core import config
+    from TossiANAF_core import config
     return os.path.join(os.path.dirname(config.MEMORY_PATH) or ".", "change_records.json")
 
 
@@ -153,7 +153,7 @@ def act(cid: str, op: str, body: dict) -> dict:
     newer = (rec.get("plan") or {}).get("superseded_by")
     if newer:                                    # answered already: the operator acts on the plan that replaced it
         return {"ok": False, "error": f"this plan was replaced by {newer}", "plan_id": newer}
-    from TossiAN_core import psop_driver
+    from TossiANAF_core import psop_driver
     exe, plan, t = rec["executor"], rec["plan"], rec.get("txn") or {}
     by = str(body.get("_by") or "operator")
     if op == "approve":

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""What TossiAN knows, for an agent service that is not a TossiAN agent: the TOSSI RAN layer agents (the RAN team's
+"""What TossiANAF knows, for an agent service that is not a TossiANAF agent: the TOSSI RAN layer agents (the RAN team's
 ran-agents) ask POST /api/v1/agents/knowledge/search {q} with the agent token (operator 2026-11-14: "they can use our
 RAG system and knowledge base"). One answer, three sources, each said when it has nothing:
   past_incidents  the agents' own memory: similar incidents and the fix that worked (semantic.recall_similar)
@@ -22,21 +22,21 @@ def search(body: dict) -> tuple[int, dict]:
     k = max(1, min(int(body.get("k") or 3), 6))
     out: dict = {"question": q, "past_incidents": [], "skills": [], "knowledge": "", "knowledge_base": "off"}
     try:
-        from TossiAN_core import semantic
+        from TossiANAF_core import semantic
         out["past_incidents"] = [{x: p.get(x) for x in ("fault_id", "resolution", "worked", "similarity", "last_seen",
                                                          "agent")} | {"text": str(p.get("text") or "")[:500]}
                                  for p in semantic.recall_similar(q, k=k)]
     except Exception:  # noqa: BLE001 — a source that is down gives nothing, never an error for the others
         pass
     try:
-        from TossiAN_core import skillrag
+        from TossiANAF_core import skillrag
         out["skills"] = [{"text": str(s.get("text") or "")[:700], "spec": s.get("spec"), "skill": s.get("skill_name"),
                           "source": s.get("source_path"), "similarity": s.get("similarity")}
                          for s in skillrag.retrieve(q, k=k)]
     except Exception:  # noqa: BLE001
         pass
     try:
-        from TossiAN_core import knowledge
+        from TossiANAF_core import knowledge
         if knowledge.enabled():
             out["knowledge_base"] = "on"
             out["knowledge"] = knowledge.context(q, budget_tokens=1500)[:6000]

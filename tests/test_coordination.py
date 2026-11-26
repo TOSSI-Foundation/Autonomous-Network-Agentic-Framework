@@ -18,15 +18,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 _DIR = tempfile.mkdtemp()
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(_DIR, "skillhub.db")
 os.environ["AGENT_STATE_DIR"] = _DIR
-os.environ["TOSSIAN_TOOLGATEWAY_DEV"] = "1"
+os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"
 
-import TossiAN_core  # noqa: E402
+import TossiANAF_core  # noqa: E402
 
 CALLS: list = []
 REPLY: dict = {}
-sys.modules["TossiAN_core.psop_driver"] = TossiAN_core.psop_driver = SimpleNamespace(
+sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = SimpleNamespace(
     call=lambda agent, skill, params, timeout_s=60: CALLS.append((agent, skill, params)) or REPLY.get(skill))
-from TossiAN_core import actgate, config, investigate, model, toolbox  # noqa: E402
+from TossiANAF_core import actgate, config, investigate, model, toolbox  # noqa: E402
 from master_agent import a2a_skills, incidents, inventory, journal, status_api  # noqa: E402
 
 config.report_action = lambda *a, **k: None
@@ -139,7 +139,7 @@ def test_the_upf_agent_watches_every_upf_it_owns():
     with attribute upf; an unobservable one says why; the primary keeps its own (unsuffixed) facts."""
     import json as _json
     import time as _time
-    from TossiAN_core import tools
+    from TossiANAF_core import tools
     from tossicore_upf_agent import domain as upf
     real = (tools.pods_in, tools.exec_in, tools.kubectl_in, tools.pods_with_container, tools.pod_with_container,
             upf._assigned_upfs)

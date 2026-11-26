@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""Inject TossiAN's structured Task-T scenarios into the installed a2a_t prompt-resource tree.
+"""Inject TossiANAF's structured Task-T scenarios into the installed a2a_t prompt-resource tree.
 
 This makes our actionable operations FIRST-CLASS A2A-T Task-T (a slot schema + template + catalog
 entry), so they are structured + validated + negotiable — instead of free-form text passed as

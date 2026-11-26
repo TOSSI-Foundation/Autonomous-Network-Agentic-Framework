@@ -20,9 +20,9 @@ import os
 import re
 import time
 
-from TossiAN_core import gnb_state, nflog, pfcp, target, tools
-from TossiAN_core.livelog import Group, Source, pods_of
-from TossiAN_core.model import fact
+from TossiANAF_core import gnb_state, nflog, pfcp, target, tools
+from TossiANAF_core.livelog import Group, Source, pods_of
+from TossiANAF_core.model import fact
 
 _ADDR = re.compile(r"PDUAddress: \[&\{([\d.]+) ")
 _SUCI = re.compile(r"suci-0-(\d{3})-(\d{2,3})-\d+-\d+-\d+-(\d+)")
@@ -61,7 +61,7 @@ _DB_OF = {"auth keys": ("subscriptionData.authenticationData.authenticationSubsc
 def _records_now(imsi: str, kinds: list[str]) -> dict[str, bool]:
     """Whether the UDR's database holds a usable record of each kind for this IMSI right now ({} when unreadable)."""
     try:
-        from TossiAN_core import checks
+        from TossiANAF_core import checks
         out = {}
         for k in kinds:
             coll, need = _DB_OF.get(k, (None, ()))
@@ -91,7 +91,7 @@ def _sm_data_refused(imsi: str, at: float, udr) -> str:
         return ""
     bad = []
     try:
-        from TossiAN_core import checks
+        from TossiANAF_core import checks
         with checks._mongo("data") as c:
             for d in c.list_database_names():
                 coll = "subscriptionData.provisionedData.smData"
@@ -120,7 +120,7 @@ def _udr_sm_probe(imsi: str, udm_query: str) -> str:
     sst, sd = q.get("single-nssai[sst]", ""), q.get("single-nssai[sd]", "")
     if not (mcc and mnc and sst):
         return ""
-    from TossiAN_core import remediation
+    from TossiANAF_core import remediation
     base = f"/nudr-dr/v2/subscription-data/imsi-{imsi}/{mcc}{mnc}/provisioned-data/sm-data"
     sl = f"single-nssai[sst]={sst}" + (f"&single-nssai[sd]={sd}" if sd else "")
 
@@ -132,7 +132,7 @@ def _udr_sm_probe(imsi: str, udm_query: str) -> str:
         return ""
     keys = ""
     try:
-        from TossiAN_core import checks
+        from TossiANAF_core import checks
         with checks._mongo("data") as c:
             for d in c.list_database_names():
                 coll = "subscriptionData.provisionedData.smData"
@@ -150,7 +150,7 @@ def _udr_sm_probe(imsi: str, udm_query: str) -> str:
 def _auth_record_shape(imsi: str) -> dict | None:
     """The FIELD NAMES of a SIM's authentication record where the UDR reads it, and the SQN's type — never a value."""
     try:
-        from TossiAN_core import checks
+        from TossiANAF_core import checks
         coll = _DB_OF["auth keys"][0]
         with checks._mongo("auth") as c:
             for d in c.list_database_names():
@@ -330,7 +330,7 @@ def _amf(src: Source, t: float, line: str) -> None:
         ues[imsi] = {"state": "registered", "since": ts, "t": t}
     elif ("T3550 Expires" in msg and "Registration Accept" in msg) or msg.startswith("Registration accept unanswered"):
         # the Accept never reached the UE (live 2026-10-22: the SMF took 30 s to answer the AMF's session update, the
-        # Accept went out after the CU had released the phone; TossiAN kept saying 'registered' while it had no network)
+        # Accept went out after the CU had released the phone; TossiANAF kept saying 'registered' while it had no network)
         why = ((src.state.get("last_warn") or {}).pop(str(ng), None) or [""])[-1] if ng else ""
         ues[imsi] = {"state": "registration-lost", "since": ts, "t": t, "detail": why[:200],
                      "cause": why[:160] if why else "not logged"}
@@ -344,7 +344,7 @@ def _amf(src: Source, t: float, line: str) -> None:
         ues[imsi] = {"state": "deregistered", "since": ts, "t": t}
     elif "send Service Reject" in msg or msg.startswith("Service request rejected"):
         # the AMF refused the UE's Service Request (live 2026-10-22: "no security context" after a radio link failure —
-        # the phone gave up and stayed silent 13 min while TossiAN kept saying 'registered')
+        # the phone gave up and stayed silent 13 min while TossiANAF kept saying 'registered')
         why = ((src.state.get("last_warn") or {}).pop(str(ng), None) or [""])[-1] if ng else ""
         said = str(c.get("cause") or "")
         ues[imsi] = {"state": "service-rejected", "since": ts, "t": t, "detail": why[:200],
@@ -519,7 +519,7 @@ def _smf_block(pools: dict) -> dict:
     import ipaddress as _ip
     if not _SMF_BLOCK:
         try:
-            from TossiAN_core.state import PersistentDict
+            from TossiANAF_core.state import PersistentDict
             _SMF_BLOCK["store"] = PersistentDict("smf-ip-step")
         except Exception:  # noqa: BLE001 — no state dir: kept in memory only
             _SMF_BLOCK["store"] = {}
@@ -622,7 +622,7 @@ def _device_group_imsis() -> set[str] | None:
     device group collection). None when it cannot be read — live 2026-10-29: TossiCore has no simapp and no webui
     log, so a never-provisioned SIM was taken for a provisioned one whose record was lost."""
     try:
-        from TossiAN_core import checks
+        from TossiANAF_core import checks
         with checks._mongo("data") as c:
             for d in c.list_database_names():
                 if d not in ("admin", "config", "local") and _GROUPS_COLL in c[d].list_collection_names():
@@ -639,7 +639,7 @@ def _unknown_sim(imsi: str, known: set[str] | None) -> bool:
     return known is not None and str(imsi) not in known
 
 
-WEBUI_API = os.getenv("TOSSIAN_WEBUI_API", f"http://webui.{tools.NS}:5000")
+WEBUI_API = os.getenv("TOSSIANAF_WEBUI_API", f"http://webui.{tools.NS}:5000")
 _WEBUI_CFG: dict = {"t": 0.0, "cfg": None}
 
 
@@ -800,7 +800,7 @@ def _deployed_dnns() -> set[str] | None:
     no record says (a core deployed another way, or the record cannot be read now): then every NMS pool counts. A pool
     in the NMS alone is not a service (live 2026-10-31: an 'ims' pool was in the NMS, the deploy that routes it never
     ran; a phone asking only for ims had no data and was investigated 421 times in a day as a lost session)."""
-    from TossiAN_core import datapath
+    from TossiANAF_core import datapath
     rec = datapath.deploy_record()
     if not rec or "dnns" not in rec:
         # a record from before 2026-10-31 names only the FIRST data network ('dnn'): its silence about the others is not
@@ -838,9 +838,9 @@ def _dnn_of(imsi: str, pduid, ip: str | None, pools: dict[str, list[str]]) -> st
 
 
 _AMF_ASKED: dict[str, tuple[float, str]] = {}     # imsi -> (when, 'attached' | 'detached' | 'unknown')
-AMF_ASK_TTL_S = int(os.getenv("TOSSIAN_AMF_ASK_TTL_S", "60"))
+AMF_ASK_TTL_S = int(os.getenv("TOSSIANAF_AMF_ASK_TTL_S", "60"))
 AMF_ASK_MAX = 4
-AMF_SBI_PORT = int(os.getenv("TOSSIAN_AMF_SBI_PORT", "29518"))      # the AMF's SBI server (its OAM API is on it too)
+AMF_SBI_PORT = int(os.getenv("TOSSIANAF_AMF_SBI_PORT", "29518"))      # the AMF's SBI server (its OAM API is on it too)
 
 
 def _amf_oam(path: str):
@@ -924,7 +924,7 @@ def _amf_asked(imsis: list[str], have: set[str], no_ran: str) -> list[dict]:
             asked += 1
             st = _amf_context(imsi)
             if st != _AMF_ASKED.get(imsi, (0.0, ""))[1]:        # said when the answer changes, not every minute
-                from TossiAN_core import config as _cfg
+                from TossiANAF_core import config as _cfg
                 _cfg.log("AMF-ASK", f"imsi-{imsi} (the SMF holds a session, the AMF log has no event): the AMF says {st}")
             _AMF_ASKED[imsi] = (now, st)
         scope = f"UE imsi-{imsi} (AMF registered-ue-context)"

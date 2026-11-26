@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-Distributed TossiAN (design §16, operator 2026-10-18: "TossiAN on server one manages the RAN on three and the core on
+Distributed TossiANAF (design §16, operator 2026-10-18: "TossiANAF on server one manages the RAN on three and the core on
 five"), offline: the access an agent gets on a watched server's cluster, the fleet supervisor binding agent roles to the
 stacks the operator watches (one per role; a second core WAITS), the instances it renders, how a bound agent reaches its
 target (kubeconfig, SSH host commands, port-forwards), and the master asking the right server's executor.
@@ -25,7 +25,7 @@ os.environ.setdefault("AGENT_NAME", "master-agent")
 
 import yaml  # noqa: E402
 
-from TossiAN_core import fleet, servers, target  # noqa: E402
+from TossiANAF_core import fleet, servers, target  # noqa: E402
 
 FIX = os.path.join(os.path.dirname(__file__), "fixtures", "discovery-three.txt")
 DISC = servers.parse_discovery(open(FIX).read())
@@ -39,17 +39,17 @@ def _items(stacks):
 def test_access_gives_each_role_its_catalog_rules_on_the_stacks_namespaces_only():
     items = _items({"ocudu": ["ocudu"], "sdcore": ["aether-5gc"]})
     sas = {i["metadata"]["name"] for i in items if i["kind"] == "ServiceAccount"}
-    assert sas == {"tossi-an-cu-agent", "tossi-an-du-agent", "tossi-an-tossicore-cp-agent", "tossi-an-tossicore-upf-agent",
-                   "tossi-an-infra-agent"}
+    assert sas == {"tossi-anaf-cu-agent", "tossi-anaf-du-agent", "tossi-anaf-tossicore-cp-agent", "tossi-anaf-tossicore-upf-agent",
+                   "tossi-anaf-infra-agent"}
     roles = {(i["metadata"]["namespace"], i["metadata"]["name"]) for i in items if i["kind"] == "Role"}
-    assert ("ocudu", "tossi-an-du-agent") in roles and ("aether-5gc", "tossi-an-du-agent") not in roles
-    assert ("aether-5gc", "tossi-an-tossicore-upf-agent") in roles and ("ocudu", "tossi-an-tossicore-upf-agent") not in roles
+    assert ("ocudu", "tossi-anaf-du-agent") in roles and ("aether-5gc", "tossi-anaf-du-agent") not in roles
+    assert ("aether-5gc", "tossi-anaf-tossicore-upf-agent") in roles and ("ocudu", "tossi-anaf-tossicore-upf-agent") not in roles
     # the server's executor works on every watched namespace
-    assert {("ocudu", "tossi-an-infra-agent"), ("aether-5gc", "tossi-an-infra-agent")} <= roles
+    assert {("ocudu", "tossi-anaf-infra-agent"), ("aether-5gc", "tossi-anaf-infra-agent")} <= roles
     # every binding is to the access namespace's own ServiceAccount
     for b in (i for i in items if i["kind"] in ("RoleBinding", "ClusterRoleBinding")):
         assert b["subjects"] == [{"kind": "ServiceAccount", "name": b["metadata"]["name"].replace(
-            f"{fleet.ACCESS_NS}-", "tossi-an-") if b["kind"] == "ClusterRoleBinding" else b["metadata"]["name"],
+            f"{fleet.ACCESS_NS}-", "tossi-anaf-") if b["kind"] == "ClusterRoleBinding" else b["metadata"]["name"],
             "namespace": fleet.ACCESS_NS}]
 
 
@@ -59,17 +59,17 @@ def test_an_agent_outside_the_cluster_may_port_forward_and_the_cp_agent_may_not_
              in ("ocudu", "aether-5gc")}
     def can(role, res, verb):
         return any(res in r["resources"] and verb in r["verbs"] for r in rules[role])
-    for role in ("tossi-an-cu-agent", "tossi-an-du-agent", "tossi-an-tossicore-cp-agent", "tossi-an-tossicore-upf-agent",
-                 "tossi-an-infra-agent"):
+    for role in ("tossi-anaf-cu-agent", "tossi-anaf-du-agent", "tossi-anaf-tossicore-cp-agent", "tossi-anaf-tossicore-upf-agent",
+                 "tossi-anaf-infra-agent"):
         assert can(role, "pods/portforward", "create"), role
-    assert not can("tossi-an-tossicore-cp-agent", "pods/exec", "create")       # as it ran before: read-only
-    assert can("tossi-an-tossicore-upf-agent", "pods/exec", "create")          # bessctl
-    assert not can("tossi-an-tossicore-cp-agent", "secrets", "get")
+    assert not can("tossi-anaf-tossicore-cp-agent", "pods/exec", "create")       # as it ran before: read-only
+    assert can("tossi-anaf-tossicore-upf-agent", "pods/exec", "create")          # bessctl
+    assert not can("tossi-anaf-tossicore-cp-agent", "secrets", "get")
 
 
 def test_bootstrap_mints_one_token_per_role_and_a_failure_never_echoes_a_token():
     s = fleet.bootstrap_script(["cu-agent", "infra-agent"])
-    assert "create token tossi-an-cu-agent" in s and "create token tossi-an-infra-agent" in s
+    assert "create token tossi-anaf-cu-agent" in s and "create token tossi-anaf-infra-agent" in s
     assert f"--duration={fleet.TOKEN_S}s" in s and "apply -f -" in s
     out = "@@CA Q0E=\n@@API https://127.0.0.1:6443\n@@TOKEN cu-agent eyJabc.def\n@@TOKEN infra-agent eyJxyz.uvw\n"
     r = fleet.parse_bootstrap(out)
@@ -107,41 +107,41 @@ def test_host_commands_of_another_servers_executor_go_over_ssh_as_root(monkeypat
     monkeypatch.setattr(target, "HOST_SERVER", "")
     assert target.host_command("ip -j route") == "ip -j route"
     monkeypatch.setattr(target, "HOST_SERVER", "three")
-    monkeypatch.setenv("TOSSIAN_HOST_ADDRESS", "192.168.1.113")
-    monkeypatch.setenv("TOSSIAN_HOST_USER", "three")
+    monkeypatch.setenv("TOSSIANAF_HOST_ADDRESS", "192.168.1.113")
+    monkeypatch.setenv("TOSSIANAF_HOST_USER", "three")
     cmd = target.host_command("ip -j route")
     assert cmd.startswith("ssh ") and "three@192.168.1.113" in cmd and "sudo -n bash -lc" in cmd
     assert "BatchMode=yes" in cmd and "ControlMaster=auto" in cmd
-    monkeypatch.setenv("TOSSIAN_HOST_USER", "")
+    monkeypatch.setenv("TOSSIANAF_HOST_USER", "")
     assert "[target-error]" in target.host_command("true")
 
 
 def test_node_exec_runs_on_the_bound_server_but_the_server_watch_stays_local(monkeypatch):
-    from TossiAN_core import node_tools
+    from TossiANAF_core import node_tools
     ran = []
 
     class R:
         returncode, stdout, stderr = 0, "ok", ""
     monkeypatch.setattr(node_tools.subprocess, "run", lambda argv, **kw: ran.append(argv[-1]) or R())
     monkeypatch.setattr(target, "HOST_SERVER", "three")
-    monkeypatch.setenv("TOSSIAN_HOST_ADDRESS", "192.168.1.113")
-    monkeypatch.setenv("TOSSIAN_HOST_USER", "three")
+    monkeypatch.setenv("TOSSIANAF_HOST_ADDRESS", "192.168.1.113")
+    monkeypatch.setenv("TOSSIANAF_HOST_USER", "three")
     node_tools.node_exec("helm list -A")
-    node_tools.node_exec("cat /var/lib/tossi-an/ssh/id_ed25519.pub", local=True)
+    node_tools.node_exec("cat /var/lib/tossi-anaf/ssh/id_ed25519.pub", local=True)
     assert ran[0].startswith("ssh ") and "helm list -A" in ran[0]
-    assert ran[1] == "cat /var/lib/tossi-an/ssh/id_ed25519.pub"
+    assert ran[1] == "cat /var/lib/tossi-anaf/ssh/id_ed25519.pub"
 
 
-def test_service_urls_of_a_remote_target_go_through_a_forward_and_TossiANs_own_never(monkeypatch):
+def test_service_urls_of_a_remote_target_go_through_a_forward_and_TossiANAFs_own_never(monkeypatch):
     monkeypatch.setattr(target, "TARGET", "")
     assert target.http_url("http://webui.aether-5gc:5000/api") == "http://webui.aether-5gc:5000/api"
     monkeypatch.setattr(target, "TARGET", "five/tossicore")
-    monkeypatch.setenv("KUBECONFIG", "/var/run/tossi-an-target/kubeconfig")
+    monkeypatch.setenv("KUBECONFIG", "/var/run/tossi-anaf-target/kubeconfig")
     asked = []
     monkeypatch.setattr(target, "_forward", lambda ns, ref, port: asked.append((ns, ref, port)) or (41001, ""))
     assert target.http_url("http://webui.aether-5gc:5000/api/x?y=1") == "http://127.0.0.1:41001/api/x?y=1"
     assert target.http_url("http://prometheus-operated.monitoring.svc.cluster.local:9090") == "http://127.0.0.1:41001"
-    assert target.http_url("http://master-agent.tossi-an:8090/api") == "http://master-agent.tossi-an:8090/api"
+    assert target.http_url("http://master-agent.tossi-anaf:8090/api") == "http://master-agent.tossi-anaf:8090/api"
     assert target.http_url("http://10.43.0.5:5000/") == "http://10.43.0.5:5000/"
     assert asked == [("aether-5gc", "svc/webui", 5000), ("monitoring", "svc/prometheus-operated", 9090)]
     assert target.endpoint("ocudu", "ocudu-cu-0", "10.42.0.9", 8001) == ("127.0.0.1", 41001, "")
@@ -190,15 +190,15 @@ def test_watching_the_ran_on_three_and_the_core_on_five_binds_each_role_and_one_
                          "infra-agent-five"}
     du, cp = inst["du-agent"], inst["tossicore-cp-agent"]
     assert (du["server"], du["stack"], du["deploy"]) == ("three", "ocudu", "du-agent")
-    assert du["env"]["TOSSIAN_TARGET"] == "three/ocudu" and du["env"]["INFRA_AGENT_NAME"] == "infra-agent-three"
-    assert du["env"]["TOSSIAN_EXECUTORS"] == "infra-agent-three,cu-agent,du-agent"
-    assert du["env"]["TOSSICORE_NS"] == "ocudu" and du["secret"] == "tossi-an-access-three-du-agent"
-    assert cp["env"]["TOSSIAN_EXECUTORS"] == "infra-agent-five" and cp["env"]["TOSSICORE_NS"] == "aether-5gc"
+    assert du["env"]["TOSSIANAF_TARGET"] == "three/ocudu" and du["env"]["INFRA_AGENT_NAME"] == "infra-agent-three"
+    assert du["env"]["TOSSIANAF_EXECUTORS"] == "infra-agent-three,cu-agent,du-agent"
+    assert du["env"]["TOSSICORE_NS"] == "ocudu" and du["secret"] == "tossi-anaf-access-three-du-agent"
+    assert cp["env"]["TOSSIANAF_EXECUTORS"] == "infra-agent-five" and cp["env"]["TOSSICORE_NS"] == "aether-5gc"
     i5 = inst["infra-agent-five"]
-    assert i5["deploy"] == "infra-agent-five" and i5["env"]["TOSSIAN_HOST_SERVER"] == "five"
-    assert i5["env"]["TOSSIAN_HOST_ADDRESS"] == "192.168.1.115" and i5["env"]["TOSSIAN_HOST_USER"] == "five"
-    assert i5["env"]["TOSSIAN_INFRA_SCOPE"] == "sdcore" and inst["infra-agent-three"]["env"]["TOSSIAN_INFRA_SCOPE"] == "ocudu"
-    assert i5["env"]["AGENT_ADVERTISE_URL"] == "http://infra-agent-five.tossi-an:8000"
+    assert i5["deploy"] == "infra-agent-five" and i5["env"]["TOSSIANAF_HOST_SERVER"] == "five"
+    assert i5["env"]["TOSSIANAF_HOST_ADDRESS"] == "192.168.1.115" and i5["env"]["TOSSIANAF_HOST_USER"] == "five"
+    assert i5["env"]["TOSSIANAF_INFRA_SCOPE"] == "sdcore" and inst["infra-agent-three"]["env"]["TOSSIANAF_INFRA_SCOPE"] == "ocudu"
+    assert i5["env"]["AGENT_ADVERTISE_URL"] == "http://infra-agent-five.tossi-anaf:8000"
     assert status["three/ocudu"]["state"] == "bound" and status["five/sdcore"]["state"] == "bound"
     assert sv.infra_for("sdcore") is None                 # nothing reconciled yet: the snapshot is the last cycle's
 
@@ -230,42 +230,42 @@ def test_a_stack_without_agents_or_not_on_kubernetes_is_said_never_half_watched(
 
 def _dep(name, env=(), labels=None):
     return {"apiVersion": "apps/v1", "kind": "Deployment",
-            "metadata": {"name": name, "namespace": "tossi-an", "resourceVersion": "7", "uid": "u",
+            "metadata": {"name": name, "namespace": "tossi-anaf", "resourceVersion": "7", "uid": "u",
                          "labels": labels or {"app": name}, "annotations": {}},
             "spec": {"replicas": 0, "selector": {"matchLabels": {"app": name}},
                      "template": {"metadata": {"labels": {"app": name}}, "spec": {
-                         "containers": [{"name": "agent", "image": "tossi-an-agents:1.59",
+                         "containers": [{"name": "agent", "image": "tossi-anaf-agents:1.59",
                                          "env": [{"name": k, "value": v} for k, v in env],
-                                         "envFrom": [{"configMapRef": {"name": "tossi-an-config"}}],
-                                         "volumeMounts": [{"name": "store", "mountPath": "/var/lib/tossi-an"}]}],
-                         "volumes": [{"name": "store", "persistentVolumeClaim": {"claimName": "tossi-an-store"}}]}}},
+                                         "envFrom": [{"configMapRef": {"name": "tossi-anaf-config"}}],
+                                         "volumeMounts": [{"name": "store", "mountPath": "/var/lib/tossi-anaf"}]}],
+                         "volumes": [{"name": "store", "persistentVolumeClaim": {"claimName": "tossi-anaf-store"}}]}}},
             "status": {"replicas": 0}}
 
 
 def test_a_bound_deployment_gets_its_target_its_access_and_the_site_values_win(monkeypatch):
     sv = _fleet(monkeypatch, {"three": {**THREE, "watch_stacks": ["ocudu"]}}, {"three": DISC})
     inst, _ = sv.plan()
-    base = _dep("du-agent", [("AGENT_NAME", "du-agent"), ("TOSSIAN_CHARTS", "x=/home/three/c"),
-                             ("TOSSIAN_EXECUTORS", "infra-agent")])
-    d = sv._bound(base, inst["du-agent"], 1, {"TOSSIAN_CHARTS"})
+    base = _dep("du-agent", [("AGENT_NAME", "du-agent"), ("TOSSIANAF_CHARTS", "x=/home/three/c"),
+                             ("TOSSIANAF_EXECUTORS", "infra-agent")])
+    d = sv._bound(base, inst["du-agent"], 1, {"TOSSIANAF_CHARTS"})
     c = d["spec"]["template"]["spec"]["containers"][0]
     env = {e["name"]: e["value"] for e in c["env"]}
-    assert env["AGENT_NAME"] == "du-agent" and "TOSSIAN_CHARTS" not in env          # the operator's site file sets it
-    assert env["TOSSIAN_EXECUTORS"] == "infra-agent-three,cu-agent,du-agent"
-    assert env["KUBECONFIG"] == "/var/run/tossi-an-target/kubeconfig"
-    assert [e["name"] for e in c["env"]].count("TOSSIAN_EXECUTORS") == 1
-    assert c["envFrom"][-1] == {"configMapRef": {"name": "tossi-an-site-three", "optional": True}}
-    assert {"name": "target-access", "secret": {"secretName": "tossi-an-access-three-du-agent", "defaultMode": 0o444}} \
+    assert env["AGENT_NAME"] == "du-agent" and "TOSSIANAF_CHARTS" not in env          # the operator's site file sets it
+    assert env["TOSSIANAF_EXECUTORS"] == "infra-agent-three,cu-agent,du-agent"
+    assert env["KUBECONFIG"] == "/var/run/tossi-anaf-target/kubeconfig"
+    assert [e["name"] for e in c["env"]].count("TOSSIANAF_EXECUTORS") == 1
+    assert c["envFrom"][-1] == {"configMapRef": {"name": "tossi-anaf-site-three", "optional": True}}
+    assert {"name": "target-access", "secret": {"secretName": "tossi-anaf-access-three-du-agent", "defaultMode": 0o444}} \
         in d["spec"]["template"]["spec"]["volumes"]
     assert d["spec"]["replicas"] == 1 and "status" not in d and "uid" not in d["metadata"]
     assert d["metadata"]["annotations"]["agents.tossi.org/target"] == "three/ocudu"
-    again = sv._bound(d, inst["du-agent"], 1, {"TOSSIAN_CHARTS"})                    # idempotent: same hash
+    again = sv._bound(d, inst["du-agent"], 1, {"TOSSIANAF_CHARTS"})                    # idempotent: same hash
     assert again["metadata"]["annotations"]["agents.tossi.org/fleet-hash"] == d["metadata"]["annotations"]["agents.tossi.org/fleet-hash"]
     assert again["spec"] == d["spec"]
 
 
 class _Kube:
-    """A fake kubectl for the tossi-an namespace: deployments, services, secrets, configmaps."""
+    """A fake kubectl for the tossi-anaf namespace: deployments, services, secrets, configmaps."""
 
     def __init__(self, deps, secrets=(), site=None):
         self.objs = {("deployment", d["metadata"]["name"]): d for d in deps}
@@ -329,21 +329,21 @@ def test_reconcile_starts_an_instance_only_with_its_access_then_changes_nothing(
     assert kube.objs[("deployment", "du-agent")]["spec"]["replicas"] == 1
     i3 = kube.objs[("deployment", "infra-agent-three")]
     env = {e["name"]: e["value"] for e in i3["spec"]["template"]["spec"]["containers"][0]["env"]}
-    assert env["AGENT_NAME"] == "infra-agent-three" and env["TOSSIAN_HOST_SERVER"] == "three"
+    assert env["AGENT_NAME"] == "infra-agent-three" and env["TOSSIANAF_HOST_SERVER"] == "three"
     assert i3["spec"]["selector"] == {"matchLabels": {"app": "infra-agent-three"}}
     assert ("service", "infra-agent-three") in kube.objs
-    assert kube.objs[("deployment", "infra-agent")]["spec"]["replicas"] == 0          # the TossiAN host's own: untouched
+    assert kube.objs[("deployment", "infra-agent")]["spec"]["replicas"] == 0          # the TossiANAF host's own: untouched
     assert sv.snapshot()["status"]["three/ocudu"]["state"] == "bound"
     assert sv.executors() == {"infra-agent-three"} and sv.infra_for("ocudu") == "infra-agent-three"
     n = len(kube.calls)
     sv.reconcile()
     assert not any(c.startswith(("create", "replace", "scale", "patch", "delete")) for c in kube.calls[n:])
-    # a new image on the TossiAN host's infra Deployment reaches every server's executor (2026-10-19: they stayed on
+    # a new image on the TossiANAF host's infra Deployment reaches every server's executor (2026-10-19: they stayed on
     # 1.59 — an executor was rebuilt from itself, never from the base)
-    kube.objs[("deployment", "infra-agent")]["spec"]["template"]["spec"]["containers"][0]["image"] = "tossi-an-agents:9.99"
+    kube.objs[("deployment", "infra-agent")]["spec"]["template"]["spec"]["containers"][0]["image"] = "tossi-anaf-agents:9.99"
     sv.reconcile()
     assert kube.objs[("deployment", "infra-agent-three")]["spec"]["template"]["spec"]["containers"][0]["image"] == \
-        "tossi-an-agents:9.99"
+        "tossi-anaf-agents:9.99"
     from master_agent import servers_api
     servers_api._reg()["three"] = {**THREE, "watch_stacks": []}                       # unwatched
     sv.reconcile()
@@ -357,7 +357,7 @@ def test_access_is_kept_in_a_secret_per_role_and_only_known_roles(monkeypatch):
     monkeypatch.setattr(sv, "_kubectl", kube)
     r = sv.store_access({"server": "five", "kubeconfigs": {"tossicore-cp-agent": "apiVersion: v1\n", "evil": "x"}})
     assert r["stored"] == ["tossicore-cp-agent"] and "evil" in r["failed"]
-    s = kube.objs[("secret", "tossi-an-access-five-tossicore-cp-agent")]
+    s = kube.objs[("secret", "tossi-anaf-access-five-tossicore-cp-agent")]
     assert base64.b64decode(s["data"]["kubeconfig"]).decode() == "apiVersion: v1\n"
     assert s["metadata"]["labels"]["agents.tossi.org/role"] == "tossicore-cp-agent"
     assert sv.store_access({"server": "../x", "kubeconfigs": {"cu-agent": "x"}})["ok"] is False
@@ -373,9 +373,9 @@ def test_the_executor_on_the_server_of_the_agents_the_intent_is_about_is_asked_f
         "infra-agent-five": {"server": "five", "role": "infra-agent", "stack": "sdcore"}})
     assert understand.executors(["tossicore-cp-agent"]) == ["infra-agent-five", "infra-agent-three"]
     assert understand.executors(["du-agent"]) == ["infra-agent-three", "infra-agent-five"]
-    assert "infra-agent" not in understand.executors()          # the TossiAN host's own knows neither server
+    assert "infra-agent" not in understand.executors()          # the TossiANAF host's own knows neither server
     monkeypatch.setattr(supervisor, "instances", lambda: {})
-    from TossiAN_core import config
+    from TossiANAF_core import config
     assert understand.executors(["du-agent"]) == sorted(config.EXECUTORS)    # one cluster: as before
 
 
@@ -399,7 +399,7 @@ def test_the_judge_needs_the_infra_agent_on_the_cores_server_for_ue_internet():
     assert v["services"]["ue-internet"]["first_failure"]["agent"] == "infra-agent-five"
 
 
-def test_the_tossi_an_host_registered_as_a_server_is_never_reached_over_ssh_from_itself():
+def test_the_tossi_anaf_host_registered_as_a_server_is_never_reached_over_ssh_from_itself():
     from master_agent import servers_api
     r = servers_api._reg()
     for k in list(r):
@@ -437,7 +437,7 @@ def test_access_is_set_up_once_renewed_at_half_life_and_revoked_when_unwatched(m
     monkeypatch.setattr(remote.threading, "Thread", Now)
     t0 = time.time()
     remote._access_cycle([srv], t0)
-    assert len(ran) == 1 and ran[0][2] is True and "ssh " in ran[0][0]            # from the TossiAN host, over SSH
+    assert len(ran) == 1 and ran[0][2] is True and "ssh " in ran[0][0]            # from the TossiANAF host, over SSH
     assert json.loads(ran[0][1])["kind"] == "List"                                  # the RBAC goes on stdin
     path, body = next(x for x in sent if x[0] == "/api/v1/agents/fleet/access")   # the access upload, whatever else was read first
     assert path == "/api/v1/agents/fleet/access" and set(body["kubeconfigs"]) == {"cu-agent", "du-agent", "infra-agent"}
@@ -457,7 +457,7 @@ def test_access_is_set_up_once_renewed_at_half_life_and_revoked_when_unwatched(m
 
 def test_an_infra_instance_scoped_to_the_ran_never_traces_the_core():
     import importlib
-    os.environ["TOSSIAN_INFRA_SCOPE"] = "ocudu"
+    os.environ["TOSSIANAF_INFRA_SCOPE"] = "ocudu"
     try:
         import infra_agent.domain as d
         d = importlib.reload(d)
@@ -465,14 +465,14 @@ def test_an_infra_instance_scoped_to_the_ran_never_traces_the_core():
         assert d.DOMAIN.kpis == [d.node_ready]
         assert d._sentinel() == []
     finally:
-        os.environ.pop("TOSSIAN_INFRA_SCOPE", None)
+        os.environ.pop("TOSSIANAF_INFRA_SCOPE", None)
         importlib.reload(d)
 
 
-# --- review 2026-10-19: what a remote instance reaches, what it remembers, the TossiAN host's own stacks ------------- #
+# --- review 2026-10-19: what a remote instance reaches, what it remembers, the TossiANAF host's own stacks ------------- #
 def test_the_cores_mongodb_on_a_remote_target_goes_through_a_direct_forward(monkeypatch):
     monkeypatch.setattr(target, "TARGET", "five/tossicore")
-    monkeypatch.setenv("KUBECONFIG", "/var/run/tossi-an-target/kubeconfig")
+    monkeypatch.setenv("KUBECONFIG", "/var/run/tossi-anaf-target/kubeconfig")
     asked = []
     monkeypatch.setattr(target, "_forward", lambda ns, ref, port: asked.append((ns, ref, port)) or (40123, ""))
     assert target.mongo_uri("mongodb://mongodb-headless.aether-5gc:27017/?replicaSet=rs0") == \
@@ -485,13 +485,13 @@ def test_the_cores_mongodb_on_a_remote_target_goes_through_a_direct_forward(monk
 
 
 def test_a_fix_learned_on_another_server_is_a_hint_until_verified_here(monkeypatch):
-    from TossiAN_core import memory
+    from TossiANAF_core import memory
     steps = [{"action": "set-upf-route", "args": {"dst": "192.168.252.0/24"}}]
     fid = "host-ue-pool-route-missing-review"
     monkeypatch.setenv("AGENT_NAME", "infra-agent")
     monkeypatch.setattr(target, "HOST_SERVER", "")
     monkeypatch.setattr(target, "SERVER", "")
-    monkeypatch.delenv("TOSSIAN_SERVER_NAME", raising=False)
+    monkeypatch.delenv("TOSSIANAF_SERVER_NAME", raising=False)
     assert memory.save_learned_runbook(fid, steps, True, "route back, pings ok", {"result": "ok"})   # on three, before
     monkeypatch.setenv("AGENT_NAME", "infra-agent-five")
     monkeypatch.setattr(target, "HOST_SERVER", "five")
@@ -511,11 +511,11 @@ def test_only_the_cores_own_infra_agent_carries_the_core_baseline():
     import importlib
     import infra_agent.domain as d
     for scope, base in (("ocudu", "host"), ("", "host"), ("tossicore,ocudu", "core")):
-        os.environ["TOSSIAN_INFRA_SCOPE"] = scope
+        os.environ["TOSSIANAF_INFRA_SCOPE"] = scope
         try:
             assert importlib.reload(d).DOMAIN.baseline == base, scope
         finally:
-            os.environ.pop("TOSSIAN_INFRA_SCOPE", None)
+            os.environ.pop("TOSSIANAF_INFRA_SCOPE", None)
     assert importlib.reload(d).DOMAIN.baseline == "core"            # one cluster: as before
 
 
@@ -525,7 +525,7 @@ def _self_host(sapi, chosen):
     return sapi.operator({"op": "stacks", "self": True, "stacks": chosen})
 
 
-def test_the_operator_chooses_stacks_on_the_tossi_an_host_too(monkeypatch):
+def test_the_operator_chooses_stacks_on_the_tossi_anaf_host_too(monkeypatch):
     from master_agent import servers_api as sapi
     sv = _fleet(monkeypatch, {"five": {**FIVE, "watch_stacks": ["sdcore"]}}, {"five": DISC})
     assert _self_host(sapi, ["ocudu"])["ok"]
@@ -533,14 +533,14 @@ def test_the_operator_chooses_stacks_on_the_tossi_an_host_too(monkeypatch):
     assert me == "192-168-1-111" and sapi.registry()["self"] == {"name": me, "address": "192.168.1.111",
                                                                  "watch_stacks": ["ocudu"], "self": True}
     inst, status = sv.plan()
-    assert f"infra-agent-{me}" not in inst                       # no second infra agent on the TossiAN host
+    assert f"infra-agent-{me}" not in inst                       # no second infra agent on the TossiANAF host
     i = inst["infra-agent"]                                      # its own infra agent executes the host's stacks
-    assert i["deploy"] == "infra-agent" and i["env"]["TOSSIAN_INFRA_SCOPE"] == "ocudu"
-    assert i["env"]["TOSSIAN_HOST_SERVER"] == "" and i["env"]["TOSSIAN_HOST_ADDRESS"] == ""   # local: never SSH to itself
-    assert "tossi-an" in i["env"]["TOSSIAN_NAMESPACES"].split(",")   # it still looks after TossiAN's own pods
+    assert i["deploy"] == "infra-agent" and i["env"]["TOSSIANAF_INFRA_SCOPE"] == "ocudu"
+    assert i["env"]["TOSSIANAF_HOST_SERVER"] == "" and i["env"]["TOSSIANAF_HOST_ADDRESS"] == ""   # local: never SSH to itself
+    assert "tossi-anaf" in i["env"]["TOSSIANAF_NAMESPACES"].split(",")   # it still looks after TossiANAF's own pods
     assert inst["du-agent"]["env"]["INFRA_AGENT_NAME"] == "infra-agent"
     assert inst["du-agent"]["server"] == me and status[f"{me}/ocudu"]["state"] == "bound"
-    assert sapi.listing()["tossi_an_server"]["watch_stacks"] == ["ocudu"]
+    assert sapi.listing()["tossi_anaf_server"]["watch_stacks"] == ["ocudu"]
     assert _self_host(sapi, ["sdcore"])["ok"]                          # five's core is watched: the host's waits
     inst, status = sv.plan()
     assert status[f"{me}/sdcore"]["state"] == "waits" and inst["tossicore-cp-agent"]["server"] == "five"
@@ -548,7 +548,7 @@ def test_the_operator_chooses_stacks_on_the_tossi_an_host_too(monkeypatch):
     sapi._self_rec()["watch"] = {"watch_stacks": []}
 
 
-def test_the_tossi_an_hosts_access_is_set_up_locally_never_over_ssh(monkeypatch):
+def test_the_tossi_anaf_hosts_access_is_set_up_locally_never_over_ssh(monkeypatch):
     from infra_agent import remote
     me = {"name": "192-168-1-111", "address": "192.168.1.111", "watch_stacks": ["ocudu"], "self": True}
     remote._ST.update(self=DISC, disc={}, watch={}, access={}, access_busy=set(), self_rec=me)
@@ -579,7 +579,7 @@ def test_the_tossi_an_hosts_access_is_set_up_locally_never_over_ssh(monkeypatch)
     remote._ST["self_rec"] = None
 
 
-def test_the_tossi_an_hosts_infra_agent_is_patched_in_place_and_never_stopped(monkeypatch):
+def test_the_tossi_anaf_hosts_infra_agent_is_patched_in_place_and_never_stopped(monkeypatch):
     from master_agent import servers_api as sapi
     sv = _fleet(monkeypatch, {}, {})
     assert _self_host(sapi, ["ocudu"])["ok"]
@@ -591,7 +591,7 @@ def test_the_tossi_an_hosts_infra_agent_is_patched_in_place_and_never_stopped(mo
     sv.reconcile()
     loc = kube.objs[("deployment", "infra-agent")]
     env = {e["name"]: e["value"] for e in loc["spec"]["template"]["spec"]["containers"][0]["env"]}
-    assert env["AGENT_NAME"] == "infra-agent" and env["TOSSIAN_INFRA_SCOPE"] == "ocudu" and loc["spec"]["replicas"] == 1
+    assert env["AGENT_NAME"] == "infra-agent" and env["TOSSIANAF_INFRA_SCOPE"] == "ocudu" and loc["spec"]["replicas"] == 1
     assert not any(k[1].startswith("infra-agent-") for k in kube.objs)                  # nothing created beside it
     n = len(kube.calls)
     sv.reconcile()
@@ -600,15 +600,15 @@ def test_the_tossi_an_hosts_infra_agent_is_patched_in_place_and_never_stopped(mo
     sv.reconcile()
     loc = kube.objs[("deployment", "infra-agent")]
     env = {e["name"]: e["value"] for e in loc["spec"]["template"]["spec"]["containers"][0]["env"]}
-    assert loc["spec"]["replicas"] == 1 and env["TOSSIAN_INFRA_SCOPE"] == "" and "KUBECONFIG" not in env
+    assert loc["spec"]["replicas"] == 1 and env["TOSSIANAF_INFRA_SCOPE"] == "" and "KUBECONFIG" not in env
     assert "agents.tossi.org/target" not in (loc["metadata"].get("annotations") or {})
     sapi._self_rec()["watch"] = {"watch_stacks": []}
 
 
 def test_a_service_peer_resolves_through_the_target_cluster_not_local_dns(monkeypatch):
-    """2026-10-19: the DU's F1-C peer 'ocudu-cu.ocudu.svc' did not resolve on the TossiAN host (server one), so the
+    """2026-10-19: the DU's F1-C peer 'ocudu-cu.ocudu.svc' did not resolve on the TossiANAF host (server one), so the
     ESTABLISHED association to the CU pod read as 'NO F1-C association'. The target cluster's API resolves it."""
-    from TossiAN_core import ocudu, tools
+    from TossiANAF_core import ocudu, tools
     calls = []
 
     def fake(ns, args, timeout=30):
@@ -631,7 +631,7 @@ def test_a_remote_mongo_write_goes_to_the_primary_pod(monkeypatch):
     """Live 2026-10-21: the Service forward landed on the secondary; the operator's AMF purge failed NotPrimaryError."""
     import sys
     import types
-    from TossiAN_core import target
+    from TossiANAF_core import target
     monkeypatch.setattr(target, "remote", lambda: True)
     fwd = []
     monkeypatch.setattr(target, "_forward", lambda ns, ref, port: (fwd.append(ref) or (40000 + len(fwd)), ""))
@@ -655,7 +655,7 @@ def test_a_stop_the_cluster_refuses_is_never_said_as_done(monkeypatch):
     """Live 2026-11-13: after a destroy the master logged "tossicore-cp-agent stopped" every 20 s while the cluster
     refused it, and the core agents kept running blind. A refused stop is kept as the reason, never said as done."""
     from master_agent import servers_api
-    monkeypatch.setitem(servers_api._SEEN, "self_discovery", {})          # three is not the TossiAN host here
+    monkeypatch.setitem(servers_api._SEEN, "self_discovery", {})          # three is not the TossiANAF host here
     sv = _fleet(monkeypatch, {"three": {**THREE, "watch_stacks": ["ocudu"]}}, {"three": DISC})
     kube = _Kube([_dep("cu-agent"), _dep("du-agent"), _dep("infra-agent", [("AGENT_NAME", "infra-agent")])])
     monkeypatch.setattr(sv, "_kubectl", kube)
@@ -690,7 +690,7 @@ def test_a_stop_the_cluster_refuses_is_never_said_as_done(monkeypatch):
 
 
 def test_a_watched_stack_that_is_gone_stops_its_agents_after_a_grace(monkeypatch):
-    """Live 2026-11-13: OCUDU was uninstalled on three while TossiAN watched it; its CU and DU agents stayed bound and
+    """Live 2026-11-13: OCUDU was uninstalled on three while TossiANAF watched it; its CU and DU agents stayed bound and
     watched nothing. Gone for GONE_S: they stop; a shorter gap (one empty discovery) never stops them; back: bound again."""
     sv = _fleet(monkeypatch, {"three": {**THREE, "watch_stacks": ["ocudu"]}}, {"three": DISC})
     sv._MISSING.clear()

@@ -118,7 +118,7 @@ def test_settled_stops_a_later_install_replacing_the_nms(monkeypatch):
 def test_the_nms_choice_is_kept_before_the_platform_goes(monkeypatch):
     _fresh(monkeypatch)
     data = {k: base64.b64encode(v.encode()).decode() for k, v in
-            {"TOSSIAN_KB_MODE": "local", "TOSSIAN_KB_URL": "http://x:1", "TOSSIAN_KB_TOKEN": KEY}.items()}
+            {"TOSSIANAF_KB_MODE": "local", "TOSSIANAF_KB_URL": "http://x:1", "TOSSIANAF_KB_TOKEN": KEY}.items()}
     monkeypatch.setattr(kb, "_kubectl", lambda kube, *a: subprocess.CompletedProcess(a, 0, json.dumps({"data": data}), ""))
     assert kb.keep_from_cluster(["kubectl"]) is True
     assert json.load(open(kb.ANSWER)) == {"mode": "local", "url": "http://x:1", "key": KEY, "replaces": False}

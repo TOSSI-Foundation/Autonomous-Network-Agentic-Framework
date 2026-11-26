@@ -1,5 +1,5 @@
-# Build from the tossi-an/ folder (the agents repo root):
-#   docker build -f deploy/Dockerfile -t tossi-an-agents:0.1 .
+# Build from the tossi-anaf/ folder (the agents repo root):
+#   docker build -f deploy/Dockerfile -t tossi-anaf-agents:0.1 .
 FROM python:3.12-slim
 
 # base A2A SDK + A2A-T SDK (both on PyPI) + agent runtime deps
@@ -22,7 +22,7 @@ RUN pip install --no-cache-dir "pymongo>=4.6,<5" "drain3>=0.9.11"
 # the OCUDU agents read the CU/DU's JSON metrics and send remote commands over OCUDU's Remote-Control WebSocket
 RUN pip install --no-cache-dir "websocket-client>=1.7,<2"
 
-# inject TossiAN's structured Task-T scenarios (slot schema + template + catalog) into the a2a_t SDK,
+# inject TossiANAF's structured Task-T scenarios (slot schema + template + catalog) into the a2a_t SDK,
 # so our actionable ops (e.g. upf-scale) are first-class, slot-validated A2A-T Task-T
 COPY deploy/inject_taskt.py /tmp/inject_taskt.py
 RUN python /tmp/inject_taskt.py

@@ -6,7 +6,7 @@ A server's time, checked as it runs (live 2026-10-22, after a power cut): the gr
 the grandmaster then found GPS and the PTP clock moved to 2026 — but phc2sys steps only when it starts, so it slewed at
 its maximum rate (offset -1792649637385035328 ns, freq -100000000 ppb) while reporting s2. rke2 exited 800 times with
 "server time isn't set properly: 1970-01-01"; the DU and CU could not be read; a second ptp4l and phc2sys had been
-started by hand. TossiAN saw none of it: no PTP check without Kubernetes, a wall-clock timer that read "activating for
+started by hand. TossiANAF saw none of it: no PTP check without Kubernetes, a wall-clock timer that read "activating for
 1s", "unknown" readings with no reason, and "no config found" where the API refused the connection.
 
 The fake hosts answer with what three answered that day; the code under test never sees a site value except through them.
@@ -21,7 +21,7 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
 
-from TossiAN_core import causality, known_good_restore as kgr, stackdeps  # noqa: E402
+from TossiANAF_core import causality, known_good_restore as kgr, stackdeps  # noqa: E402
 from test_stackdeps import Cluster, Host, _fresh, _proc, three, three_cluster  # noqa: E402
 
 NOW = time.time()
@@ -68,13 +68,13 @@ STUCK = [f"phc2sys[4462.{i}]: CLOCK_REALTIME phc offset {OFF_1970 - i * 6000000}
 
 
 def _units(h):
-    return {"tossi-an-ptp4l-enp175s0f1.service", "tossi-an-phc2sys-enp175s0f1.service"}
+    return {"tossi-anaf-ptp4l-enp175s0f1.service", "tossi-anaf-phc2sys-enp175s0f1.service"}
 
 
 def three_after_power_cut(**kw):
     """The boot units' daemons, plus a ptp4l and a phc2sys started by hand 7 min ago (no service)."""
-    procs = [dict(_proc("ptp4l", "enp175s0f1", "tossi-an-ptp4l-enp175s0f1.service", pid=1966), age=4401),
-             dict(_proc("phc2sys", "enp175s0f1", "tossi-an-phc2sys-enp175s0f1.service", pid=2568), age=4397),
+    procs = [dict(_proc("ptp4l", "enp175s0f1", "tossi-anaf-ptp4l-enp175s0f1.service", pid=1966), age=4401),
+             dict(_proc("phc2sys", "enp175s0f1", "tossi-anaf-phc2sys-enp175s0f1.service", pid=2568), age=4397),
              dict(_proc("phc2sys", "enp175s0f1", "", pid=91570), age=432),
              dict(_proc("ptp4l", "enp175s0f1", "", pid=91994), age=407)]
     return Three(journal={"phc2sys": STUCK}, procs=procs, **kw)
@@ -136,7 +136,7 @@ def test_a_stuck_phc2sys_says_how_far_off_how_long_slewing_takes_and_that_it_ste
            "offset is LARGER than its first_step_threshold (not set — the daemon default)" in p2["evidence"]
     assert "this run started 1 h 13 min ago" in p2["evidence"]          # when it last could step
     # what a new run does, in the same terms (live 2026-11-03: the model read "never steps" as a broken config)
-    assert "a new run of tossi-an-phc2sys-enp175s0f1.service takes that one step again at its first update" \
+    assert "a new run of tossi-anaf-phc2sys-enp175s0f1.service takes that one step again at its first update" \
         in p2["evidence"]
     assert it[("timing", "ptp4l-enp175s0f1")]["ok"] is True
 
@@ -157,7 +157,7 @@ def test_a_ptp4l_left_behind_by_its_grandmaster_is_not_locked_and_the_grandmaste
     assert p4["ok"] is False and p4["fixable"] is False and not p4.get("outside")
     assert "NOT locked (SLAVE, offset -1792657629065672491 ns = 56 years" in p4["evidence"]
     assert "-900000000 ppb" in p4["evidence"] and "steps the clock only once" in p4["evidence"]
-    assert "its grandmaster's time" in p4["evidence"] and "matches TossiAN's clock" in p4["evidence"]
+    assert "its grandmaster's time" in p4["evidence"] and "matches TossiANAF's clock" in p4["evidence"]
     p2 = it[("timing", "phc2sys-enp175s0f1")]
     assert "the clock it copies is wrong" in p2["evidence"]
     # the value its config file sets is what the evidence says (live three: first_step_threshold 0.00002)
@@ -179,7 +179,7 @@ def test_a_grandmaster_serving_the_wrong_time_is_named_and_left_to_the_operator(
     p4, p2 = it[("timing", "ptp4l-enp175s0f1")], it[("timing", "phc2sys-enp175s0f1")]
     assert p4["ok"] is False and p4["fixable"] is False and p4["outside"] is True     # the operator is told
     assert f"the grandmaster {GM} (MAC 00:05:80:08:37:65)" in p4["evidence"] and "1970-01-01" in p4["evidence"]
-    assert "ARB" in p4["evidence"] and "outside TossiAN's reach" in p4["evidence"]
+    assert "ARB" in p4["evidence"] and "outside TossiANAF's reach" in p4["evidence"]
     assert p2["ok"] is False and p2["fixable"] is False and not p2.get("outside")
 
 
@@ -215,11 +215,11 @@ CRASHING = ("@@CL rke2-server enabled activating StateChangeTimestampMonotonic=4
             "msg=\"server time isn't set properly: 1970-01-01 01:57:43.383008523 +0000 UTC m=+0.047772234\"")
 
 
-def test_a_server_clock_56_years_behind_TossiANs_is_a_failure_with_its_rtc_and_its_setter():
+def test_a_server_clock_56_years_behind_TossiANAFs_is_a_failure_with_its_rtc_and_its_setter():
     live = kgr._live(_live(7026.0, rtc=time.time()))
     ck = kgr._clock_item(live)
     assert ck["ok"] is False and ck["fixable"] is False and ck["skew_s"] < -1.7e9
-    assert ck["evidence"].startswith("the system clock reads 1970-01-01 01:57:06 UTC — 56 years behind TossiAN's clock")
+    assert ck["evidence"].startswith("the system clock reads 1970-01-01 01:57:06 UTC — 56 years behind TossiANAF's clock")
     assert "hardware clock (RTC) has the right time" in ck["evidence"]
     assert "set by phc2sys on enp175s0f1" in ck["evidence"]
     assert kgr._clock_item(kgr._live(_live(time.time())))["ok"] is True
@@ -265,7 +265,7 @@ def test_the_stuck_daemon_is_the_root_of_the_clock_kubernetes_and_the_ran_it_hid
 
 
 def test_the_merged_view_keeps_a_servers_failing_host_fact_over_another_servers_healthy_one():
-    from TossiAN_core.model import prefer
+    from TossiANAF_core.model import prefer
     three_down = _f("known-good:cluster:rke2-server", collected_at=1.0)
     five_ok = {**_f("known-good:cluster:rke2-server", server="192-168-1-115", collected_at=2.0), "status": "ok"}
     assert prefer(three_down, five_ok) and not prefer(five_ok, three_down)
@@ -287,7 +287,7 @@ def test_kubernetes_unreachable_explains_only_the_facts_of_the_agent_that_could_
 
 # --- the RAN agents say why they cannot read ---------------------------------------------------------------------- #
 def test_the_kube_api_fact_carries_the_apis_own_answer(monkeypatch):
-    from TossiAN_core import kubeapi, target, tools
+    from TossiANAF_core import kubeapi, target, tools
     kubeapi._C.clear()
     monkeypatch.setattr(target, "here", lambda: "192-168-1-113")
     monkeypatch.setattr(tools, "_kubectl", lambda args, timeout=30: (
@@ -302,7 +302,7 @@ def test_the_kube_api_fact_carries_the_apis_own_answer(monkeypatch):
 
 
 def test_a_kubectl_error_is_never_taken_for_a_pod_name(monkeypatch):
-    from TossiAN_core import tools
+    from TossiANAF_core import tools
     monkeypatch.setattr(tools.shutil, "which", lambda x: "/usr/bin/kubectl")
     monkeypatch.setattr(tools, "_kubectl", lambda args, timeout=30: (
         "\n[stderr] The connection to the server 192.168.1.113:6443 was refused"))
@@ -310,14 +310,14 @@ def test_a_kubectl_error_is_never_taken_for_a_pod_name(monkeypatch):
 
 
 def test_the_host_primitive_of_an_executor_bound_to_another_server_runs_on_that_server(monkeypatch):
-    """Diagnosis acts with the general 'host' primitive; three's executor ran it inside its own pod on the TossiAN host."""
-    from TossiAN_core import config, node_tools, target, tools
+    """Diagnosis acts with the general 'host' primitive; three's executor ran it inside its own pod on the TossiANAF host."""
+    from TossiANAF_core import config, node_tools, target, tools
     seen = []
     monkeypatch.setattr(target, "HOST_SERVER", "192-168-1-113")
     monkeypatch.setattr(config, "HOST_SSH", "")
     monkeypatch.setattr(node_tools, "node_exec", lambda cmd, timeout=30: seen.append(cmd) or "active")
-    assert tools.host_exec("systemctl is-active tossi-an-ptp4l-enp175s0f1.service") == "active"
-    assert seen == ["systemctl is-active tossi-an-ptp4l-enp175s0f1.service"]
+    assert tools.host_exec("systemctl is-active tossi-anaf-ptp4l-enp175s0f1.service") == "active"
+    assert seen == ["systemctl is-active tossi-anaf-ptp4l-enp175s0f1.service"]
 
 
 
@@ -346,11 +346,11 @@ def test_restart_host_service_acts_only_on_a_service_a_failing_check_names_and_v
     'ptp4l 56 years behind, steps only at start' four times and had no typed action that could act on a host daemon."""
     import time as _time
     from infra_agent import domain as infra
-    from TossiAN_core import config, toolgateway
+    from TossiANAF_core import config, toolgateway
 
     class GW:
         allowed, decision, reason = True, "allow", "ok"
-    pid = {"tossi-an-ptp4l-enp175s0f1.service": "1966"}
+    pid = {"tossi-anaf-ptp4l-enp175s0f1.service": "1966"}
     ran = []
 
     def node_exec(cmd, timeout=40):
@@ -368,9 +368,9 @@ def test_restart_host_service_acts_only_on_a_service_a_failing_check_names_and_v
         return ""
     monkeypatch.setattr(infra.node_tools, "node_exec", node_exec)
     monkeypatch.setattr(infra, "_deps_survey", lambda: {"items": [
-        {"kind": "timing", "key": "ptp4l-enp175s0f1", "ok": False, "unit": "tossi-an-ptp4l-enp175s0f1.service"}],
+        {"kind": "timing", "key": "ptp4l-enp175s0f1", "ok": False, "unit": "tossi-anaf-ptp4l-enp175s0f1.service"}],
         "facts": [{"id": "ptp-lock:phc2sys-enp175s0f1", "status": "fail",
-                   "evidence": "phc2sys NOT locked; run by tossi-an-phc2sys-enp175s0f1.service"}]})
+                   "evidence": "phc2sys NOT locked; run by tossi-anaf-phc2sys-enp175s0f1.service"}]})
     monkeypatch.setattr(toolgateway, "check", lambda **k: GW())
     monkeypatch.setattr(toolgateway, "report_outcome", lambda *a, **k: None)
     monkeypatch.setattr(config, "report_action", lambda *a, **k: None)
@@ -381,28 +381,28 @@ def test_restart_host_service_acts_only_on_a_service_a_failing_check_names_and_v
     assert not r.ok
     r = infra._restart_host_service({"unit": "cron.service"}, True, False)
     assert not r.ok and "no failing check of this server names cron.service" in r.detail
-    r = infra._restart_host_service({"unit": "tossi-an-ptp4l-enp175s0f1"}, False, False)
+    r = infra._restart_host_service({"unit": "tossi-anaf-ptp4l-enp175s0f1"}, False, False)
     assert not r.ok and "authz" in r.detail
-    r = infra._restart_host_service({"unit": "tossi-an-ptp4l-enp175s0f1"}, True, False)
+    r = infra._restart_host_service({"unit": "tossi-anaf-ptp4l-enp175s0f1"}, True, False)
     assert r.ok and "main pid 1966 -> 2493" in r.detail and "named by timing:ptp4l-enp175s0f1" in r.detail
-    assert "systemctl restart --no-block tossi-an-ptp4l-enp175s0f1.service" in ran
+    assert "systemctl restart --no-block tossi-anaf-ptp4l-enp175s0f1.service" in ran
     # a unit only a failing reading names ("run by ...") is allowed too; one that does not exist on the host is not
-    r = infra._restart_host_service({"unit": "tossi-an-phc2sys-enp175s0f1.service"}, True, False)
+    r = infra._restart_host_service({"unit": "tossi-anaf-phc2sys-enp175s0f1.service"}, True, False)
     assert not r.ok and "does not exist" in r.detail
 
 
 def _units(active="inactive", enabled="enabled"):
     lp = "/home/three/linuxptp"
-    return [{"unit": "tossi-an-ptp4l-enp175s0f1.service", "enabled": enabled, "active": active, "cwd": lp,
+    return [{"unit": "tossi-anaf-ptp4l-enp175s0f1.service", "enabled": enabled, "active": active, "cwd": lp,
              "cmd": [f"{lp}/ptp4l", "-i", "enp175s0f1", "-m", "-H", "-2", "-s", "-f", "configs/mod_c1_e810.cfg"]},
-            {"unit": "tossi-an-phc2sys-enp175s0f1.service", "enabled": enabled, "active": active, "cwd": lp,
+            {"unit": "tossi-anaf-phc2sys-enp175s0f1.service", "enabled": enabled, "active": active, "cwd": lp,
              "cmd": [f"{lp}/phc2sys", "-w", "-m", "-s", "enp175s0f1", "-R", "8", "-f", "configs/mod_c1_e810.cfg"]},
             {"unit": "ptp4l.service", "enabled": "enabled", "active": "inactive", "cwd": "-",      # another NIC's
              "cmd": ["/usr/sbin/ptp4l", "-i", "enp24s0f1", "-m", "-H", "-2"]}]
 
 
 def test_ptp_stopped_under_a_7_2_du_is_perceived_from_its_services_without_any_record(monkeypatch):
-    """Live 2026-10-23: the operator stopped ptp4l and phc2sys under the running 7.2 DU; TossiAN reported 17 facts, none
+    """Live 2026-10-23: the operator stopped ptp4l and phc2sys under the running 7.2 DU; TossiANAF reported 17 facts, none
     failing — the timing dependency came only from RUNNING daemons and the DU had never served long enough for a record."""
     _fresh(monkeypatch)
     h = three(procs=[])
@@ -413,7 +413,7 @@ def test_ptp_stopped_under_a_7_2_du_is_perceived_from_its_services_without_any_r
     assert set(lock) == {"ptp-lock:ptp4l-enp175s0f1", "ptp-lock:phc2sys-enp175s0f1"}     # not the other NIC's unit
     p4 = lock["ptp-lock:ptp4l-enp175s0f1"]
     assert p4["status"] == "fail" and p4["cause_measured"]
-    assert "ptp4l on enp175s0f1 is not running — its service tossi-an-ptp4l-enp175s0f1.service is enabled but " \
+    assert "ptp4l on enp175s0f1 is not running — its service tossi-anaf-ptp4l-enp175s0f1.service is enabled but " \
            "inactive" in p4["evidence"]
     du_ofh = {"id": "du-ofh:1", "status": "fail", "owner": "du", "evidence": "UL packets 84% early"}
     assert causality._explains(p4, du_ofh)                                 # the fronthaul fails BECAUSE of it
@@ -432,8 +432,8 @@ def test_a_disabled_ptp_service_and_no_daemon_names_no_dependency(monkeypatch):
 def test_the_gate_acts_on_stopped_ptp_that_breaks_the_du_fronthaul_seen_by_the_du_agent():
     """Live 2026-10-23: ptp-lock failing on three, du-ofh:1 failing in the DU agent's facts — refused: 'no live service
     is failing'. A RAN function another agent sees broken, explained by this root, is a reason to act."""
-    from TossiAN_core import actgate
-    from TossiAN_core.model import Diagnosis
+    from TossiANAF_core import actgate
+    from TossiANAF_core.model import Diagnosis
     p4 = {"id": "ptp-lock:ptp4l-enp175s0f1", "status": "fail", "ok": False, "owner": "infra", "server": "192-168-1-113",
           "cause_measured": True, "evidence": "ptp4l on enp175s0f1 is not running — its service ... is enabled but inactive"}
     ofh = {"id": "du-ofh:1", "status": "fail", "ok": False, "owner": "du", "evidence": "UL packets 84% early"}
@@ -453,8 +453,8 @@ def test_a_phc2sys_run_older_than_its_ptp4l_says_its_one_step_came_before_ptp4l_
     restarted ptp4l 3 h ago and it locked; phc2sys stayed 56 years behind and the model asked the operator to set the
     clock by hand before a restart."""
     _fresh(monkeypatch)
-    procs = [dict(_proc("ptp4l", "enp175s0f1", "tossi-an-ptp4l-enp175s0f1.service", pid=3384582), age=10800),
-             dict(_proc("phc2sys", "enp175s0f1", "tossi-an-phc2sys-enp175s0f1.service", pid=2852), age=47000)]
+    procs = [dict(_proc("ptp4l", "enp175s0f1", "tossi-anaf-ptp4l-enp175s0f1.service", pid=3384582), age=10800),
+             dict(_proc("phc2sys", "enp175s0f1", "tossi-anaf-phc2sys-enp175s0f1.service", pid=2852), age=47000)]
     h = Three(journal={"phc2sys": STUCK}, procs=procs)
     cl = three_cluster()
     cl.down = True
@@ -462,4 +462,4 @@ def test_a_phc2sys_run_older_than_its_ptp4l_says_its_one_step_came_before_ptp4l_
     ev = it[("timing", "phc2sys-enp175s0f1")]["evidence"]
     assert "this run began before ptp4l's current run on enp175s0f1 (ptp4l up 3 h 0 min, this run up 13 h 3 min)" in ev
     assert "its one step came before ptp4l set the clock it copies" in ev
-    assert "a new run of tossi-an-phc2sys-enp175s0f1.service takes that one step again at its first update" in ev
+    assert "a new run of tossi-anaf-phc2sys-enp175s0f1.service takes that one step again at its first update" in ev

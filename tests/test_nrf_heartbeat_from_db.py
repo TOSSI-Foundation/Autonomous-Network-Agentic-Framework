@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 def _setup(monkeypatch, expire_in, expiry=True):
     from tossicore_cp_agent import domain
-    from TossiAN_core.model import fact
+    from TossiANAF_core.model import fact
     monkeypatch.setattr(domain, "_nrf_config", lambda: {"nfProfileExpiryEnable": expiry, "nfKeepAliveTime": 60})
     now = time.time()
     s = SimpleNamespace(probes={"nrf_profiles": [

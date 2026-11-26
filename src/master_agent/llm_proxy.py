@@ -1,11 +1,11 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""The model chosen on the NMS AI model page, for an agent service that is not a TossiAN agent: the TOSSI RAN layer
+"""The model chosen on the NMS AI model page, for an agent service that is not a TossiANAF agent: the TOSSI RAN layer
 agents (the RAN team's ran-agents) call POST /api/v1/agents/llm/v1/chat/completions with the agent token, as an
 OpenAI-compatible server (operator 2026-11-14: "they can use the same models we select through the AI model section").
 
 The master puts in the model and its key (never known to the caller), takes a slot of the master's model-call pool
-(so their calls queue with every TossiAN agent's instead of crowding the model server), and passes the answer back.
+(so their calls queue with every TossiANAF agent's instead of crowding the model server), and passes the answer back.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import json
 import urllib.error
 import urllib.request
 
-from TossiAN_core import config
+from TossiANAF_core import config
 
 TIMEOUT_S = 180
 

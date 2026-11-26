@@ -30,29 +30,29 @@ import os
 import re
 import time
 
-from TossiAN_core import deploymode, hostspec, kubeapi, ocudu, ranscale, restarts, target, tools
-from TossiAN_core.model import Domain, FaultSignature, Kpi, Match, Runbook, Step, fact
-from TossiAN_core.names import CP_AGENT
+from TossiANAF_core import deploymode, hostspec, kubeapi, ocudu, ranscale, restarts, target, tools
+from TossiANAF_core.model import Domain, FaultSignature, Kpi, Match, Runbook, Step, fact
+from TossiANAF_core.names import CP_AGENT
 
 NAME, OWNER = "cu-agent", "cu"
 # the CU this agent watched before it supervised many: the fallback instance while no CU carries the component label
-PRIMARY = os.getenv("TOSSIAN_OCUDU_CU_DEPLOY", "ocudu-cu")
-INSTANCES = os.getenv("TOSSIAN_OCUDU_CU_INSTANCES", "app.kubernetes.io/component in (cu,cu-cp,cu-up)")
-PRIMARY_CONFIGMAPS = [x.strip() for x in os.getenv("TOSSIAN_OCUDU_CU_CONFIGMAPS", "ocudu-cu-config").split(",")
+PRIMARY = os.getenv("TOSSIANAF_OCUDU_CU_DEPLOY", "ocudu-cu")
+INSTANCES = os.getenv("TOSSIANAF_OCUDU_CU_INSTANCES", "app.kubernetes.io/component in (cu,cu-cp,cu-up)")
+PRIMARY_CONFIGMAPS = [x.strip() for x in os.getenv("TOSSIANAF_OCUDU_CU_CONFIGMAPS", "ocudu-cu-config").split(",")
                       if x.strip()]
-CONFIG_FILES = [x.strip() for x in os.getenv("TOSSIAN_OCUDU_CU_CONFIG_FILES", "").split(",") if x.strip()]
-RUNTIME = [x.strip() for x in os.getenv("TOSSIAN_OCUDU_CU_RUNTIME_CONFIG", "/tmp/cu.yml").split(",")]
+CONFIG_FILES = [x.strip() for x in os.getenv("TOSSIANAF_OCUDU_CU_CONFIG_FILES", "").split(",") if x.strip()]
+RUNTIME = [x.strip() for x in os.getenv("TOSSIANAF_OCUDU_CU_RUNTIME_CONFIG", "/tmp/cu.yml").split(",")]
 # DUs that should hold an F1-C association = how many DU pods are MEANT to run (their Deployments' replicas), so a DU
 # stopped on purpose is never a CU fault. A number here overrides that (e.g. for DUs outside this cluster).
-DU_SELECTOR = os.getenv("TOSSIAN_OCUDU_DU_SELECTOR", "app.kubernetes.io/component=du")
-EXPECTED_DUS = os.getenv("TOSSIAN_OCUDU_CU_EXPECTED_DUS", "").strip()
-CELL_GRACE_S = int(os.getenv("TOSSIAN_OCUDU_CELL_GRACE_S", "120"))
-RRC_MIN = float(os.getenv("TOSSIAN_OCUDU_RRC_SETUP_MIN", "0.95"))
-PDU_MIN = float(os.getenv("TOSSIAN_OCUDU_PDU_SETUP_MIN", "0.95"))
+DU_SELECTOR = os.getenv("TOSSIANAF_OCUDU_DU_SELECTOR", "app.kubernetes.io/component=du")
+EXPECTED_DUS = os.getenv("TOSSIANAF_OCUDU_CU_EXPECTED_DUS", "").strip()
+CELL_GRACE_S = int(os.getenv("TOSSIANAF_OCUDU_CELL_GRACE_S", "120"))
+RRC_MIN = float(os.getenv("TOSSIANAF_OCUDU_RRC_SETUP_MIN", "0.95"))
+PDU_MIN = float(os.getenv("TOSSIANAF_OCUDU_PDU_SETUP_MIN", "0.95"))
 # CU-CP's procedure counters are cumulative since the CU started: they are judged over this window (an old event
 # never sticks), and a PDU session request neither set up nor failed (its UE left mid-procedure) is not a failure
-WINDOW_S = int(os.getenv("TOSSIAN_OCUDU_CU_WINDOW_S", "900"))
-COMMANDS = {x.strip() for x in os.getenv("TOSSIAN_OCUDU_CU_COMMANDS", "log").split(",") if x.strip()}
+WINDOW_S = int(os.getenv("TOSSIANAF_OCUDU_CU_WINDOW_S", "900"))
+COMMANDS = {x.strip() for x in os.getenv("TOSSIANAF_OCUDU_CU_COMMANDS", "log").split(",") if x.strip()}
 _FOCUS = (r"NGAP|NG ?Setup|AMF|TNL|F1 ?Setup|F1AP|E1 ?Setup|E1AP|SCTP|assoc|PDU Session|RRC|"
           r"Reached maximum|Rejecting|error|fatal|assert|panic|Exiting")
 _COUNTERS = ("attempted_rrc_connection_establishments", "successful_rrc_connection_establishments",
@@ -244,12 +244,12 @@ KPIS = [amf_connected, rrc_setup_success_rate, pdu_session_setup_success_rate, r
 # --- probes: measure once per cycle ------------------------------------------------------------------ #
 # Which core agent publishes the AMF's health, and under which fact id — whatever core this RAN is attached to.
 # Empty agent = no core agent to consult (the CU then judges its N2 on its own evidence only).
-CORE_AMF_AGENT = os.getenv("TOSSIAN_CORE_AMF_AGENT", CP_AGENT).strip()
-CORE_AMF_FACT = os.getenv("TOSSIAN_CORE_AMF_FACT", "nf-ready:amf").strip()
+CORE_AMF_AGENT = os.getenv("TOSSIANAF_CORE_AMF_AGENT", CP_AGENT).strip()
+CORE_AMF_FACT = os.getenv("TOSSIANAF_CORE_AMF_FACT", "nf-ready:amf").strip()
 
 
 # what the core serves the RAN (PLMNs, TACs, slices), as the core agent publishes it
-CORE_RAN_FACT = os.getenv("TOSSIAN_CORE_RAN_FACT", "core-ran-config").strip()
+CORE_RAN_FACT = os.getenv("TOSSIANAF_CORE_RAN_FACT", "core-ran-config").strip()
 _CORE_REC: dict = {"t": 0.0, "facts": None}
 
 
@@ -260,7 +260,7 @@ def _core_facts() -> dict[str, dict] | None:
     if time.time() - _CORE_REC["t"] < 5:
         return _CORE_REC["facts"]
     import urllib.request
-    from TossiAN_core import datapath
+    from TossiANAF_core import datapath
     out = None
     try:
         with urllib.request.urlopen(f"{datapath.STATUS_API_URL}/api/v1/agents/facts", timeout=5) as r:
@@ -343,7 +343,7 @@ def _measure(cu: CU, amf: str | None, dus: list, n_cus: int, served: dict | None
     host, port, why = ocudu.remote_control_target(cfg, ip)
     container = ((pj.get("spec") or {}).get("containers") or [{}])[0] if pj else None
     reqs = hostspec.cu_requirements(cfg, container)
-    node = hostspec.target_node(pj, "TOSSIAN_OCUDU_CU_NODE")
+    node = hostspec.target_node(pj, "TOSSIANAF_OCUDU_CU_NODE")
     dj = ranscale.deployment(cu.name)
     decl = cu.cfg.declared()
     svcs = {s["metadata"]["name"] for s in ranscale.services_of(dj)} if dj else set()
@@ -403,7 +403,7 @@ def _f(kind: str, c: dict, ok, evidence: str, **kw) -> dict:
 
 
 def _pod_age(c: dict) -> float | None:
-    from TossiAN_core.restarts import _epoch
+    from TossiANAF_core.restarts import _epoch
     t = _epoch(((c["pj"].get("status") or {}).get("startTime")) or "") if c.get("pj") else None
     return time.time() - t if t else None
 
@@ -579,7 +579,7 @@ def _refused_dus(c: dict) -> dict[str, str]:
 
 
 # --- the RAN <-> core contract: the tracking areas, PLMNs and slices a CU-CP announces vs what the core serves -------- #
-from TossiAN_core.state import PersistentRecords as _PR  # noqa: E402
+from TossiANAF_core.state import PersistentRecords as _PR  # noqa: E402
 _LAST_MATCH: dict = _PR("cu-core-match")   # cu -> the last CU / core pair that MATCHED: which side drifted since
 
 
@@ -901,7 +901,7 @@ def _config_change(c: dict, fs: list[dict]) -> list[dict]:
     # sources are '<configmap>/<file>' (live 2026-10-21: the whole string was looked up and never matched)
     release = next((r for r in (tools.helm_release_of_configmap(str(cm).split("/", 1)[0])
                                 for cm in c.get("declared_from") or []) if r), None)
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     sv = service_truth.serving_now() or {}
     if sv.get("serving"):
         # the network delivers its service on this config: it is good, whatever proxy check fails (a config that
@@ -924,8 +924,8 @@ class _Foci(dict):
         return [(p, _FOCUS) for p in (cu.pod()[0] for cu in instances()) if p]
 
 
-# ---- operator rule 2026-10-21: "if the CU doesn't connect, TossiAN should make them connect" ---------------------------
-REJOIN_S = int(os.getenv("TOSSIAN_CU_N2_REJOIN_S", "45"))
+# ---- operator rule 2026-10-21: "if the CU doesn't connect, TossiANAF should make them connect" ---------------------------
+REJOIN_S = int(os.getenv("TOSSIANAF_CU_N2_REJOIN_S", "45"))
 _AMF_OK: dict = {"since": None}
 _N2_DOWN: set = set()                    # CUs whose N2 association is down while the AMF runs (this cycle)
 
@@ -938,7 +938,7 @@ def _links_down() -> list[str]:
     if time.time() - _LINKS["t"] < 5:
         return _LINKS["down"]
     import urllib.request
-    from TossiAN_core import datapath
+    from TossiANAF_core import datapath
     down: list[str] = []
     try:
         with urllib.request.urlopen(f"{datapath.STATUS_API_URL}/api/v1/agents/facts", timeout=5) as r:
@@ -976,7 +976,7 @@ def _n2_not_rejoined(s) -> Match:
 def _reconnect_n2(a, authz, dry):
     """Restart each CU that holds no N2 association while the AMF is up (the operator's rule): the new CU-CP connects
     and runs NG Setup against an AMF that now serves its PLMN; its DUs re-run F1 Setup by themselves."""
-    from TossiAN_core.model import ActionResult
+    from TossiANAF_core.model import ActionResult
     if not authz:
         return ActionResult(False, "BLOCKED (authz)", dry)
     down = sorted(n for n in _N2_DOWN if instance(n))
@@ -1005,7 +1005,7 @@ def _resolve_for(a: dict):
 def _admin_state(a, authz, dry):
     cu = instance(a.get("cu") or a.get("deploy") or a.get("nf"))
     if cu is None:
-        from TossiAN_core.model import ActionResult
+        from TossiANAF_core.model import ActionResult
         return ActionResult(False, f"set-admin-state needs cu: one of {[c.name for c in instances()]}", dry)
     return ocudu.admin_state_primitive(cu.name)({**a, "deploy": cu.name}, authz, dry)
 
@@ -1027,11 +1027,11 @@ DOMAIN = Domain(
         id="cu-n2-not-reconnected", name="A CU never re-joined the AMF after the AMF came back",
         detector=_n2_not_rejoined, event_type="communicationsAlarm", probable_cause="connectionEstablishmentError",
         severity="critical", usecase="TS28.545 RAN-core link supervision",
-        cause_ref="cu-n2:<cu> failing while the core agent reports the AMF ready for TOSSIAN_CU_N2_REJOIN_S",
+        cause_ref="cu-n2:<cu> failing while the core agent reports the AMF ready for TOSSIANAF_CU_N2_REJOIN_S",
         root_cause="The CU-CP lost N2 when the AMF went away and its single NG Setup on reconnect did not succeed, so "
                    "it holds no association although the AMF is back: restart the CU so it connects afresh.",
         attribution="cu")],
-    # the operator's own rule (2026-10-21: "if the CU doesn't connect, TossiAN should make them connect") — no LLM
+    # the operator's own rule (2026-10-21: "if the CU doesn't connect, TossiANAF should make them connect") — no LLM
     runbooks={"cu-n2-not-reconnected": Runbook(
         "cu-n2-not-reconnected", "restart the CU that holds no N2 while the AMF is up", "operator-proven",
         "operator: a CU that does not re-join a running AMF is restarted so it connects again",

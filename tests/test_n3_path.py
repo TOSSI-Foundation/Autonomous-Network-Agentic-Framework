@@ -8,7 +8,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from TossiAN_core import actgate, datapath, n3path, target  # noqa: E402
+from TossiANAF_core import actgate, datapath, n3path, target  # noqa: E402
 
 UPF_N3, CU_UP = "192.168.252.3", "172.20.0.10"
 ONE, THREE, ROUTER = "192.168.1.111", "192.168.1.113", "192.168.1.1"
@@ -89,7 +89,7 @@ def test_the_cu_ups_open_n3_socket_names_its_address_with_no_session_logged():
 
 def test_a_measured_n3_route_break_is_acted_on_while_the_gnb_is_up_with_no_ue_trying(monkeypatch):
     """The gate held three's repair an hour: 'no live service is failing' — the gNB's N2 is another agent's fact."""
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     route = {"id": "n3-route:192.168.252.3@192-168-1-113", "status": "fail", "ok": False, "owner": "infra",
              "cause_measured": True, "datapath": True, "fix": "fix-n3-route", "evidence": "never reach it"}
     monkeypatch.setattr(service_truth, "serving_now", lambda: {})
@@ -128,7 +128,7 @@ def test_the_pod_owning_the_gnb_n3_address_must_reach_the_upf_through_that_inter
 def test_a_ue_pool_whose_full_size_tcp_cannot_cross_n3_is_repaired_while_the_service_is_delivered(monkeypatch):
     """Live 2026-10-29: 'the service is delivered' — the MSS clamp was refused as a degraded check while the phone could
     not run a speed test (UE MTU 1460 + 44 B GTP-U = 1504 > N3 1500)."""
-    from TossiAN_core import service_truth
+    from TossiANAF_core import service_truth
     mss = {"id": "ue-mss:172.250.0.0/16", "status": "fail", "ok": False, "owner": "infra", "cause_measured": True,
            "fix": "set-tcp-mss-clamp", "evidence": "1504 > N3 MTU 1500"}
     assert service_truth.is_user_level(mss["id"])

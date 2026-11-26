@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import pytest  # noqa: E402
 
-from TossiAN_core import cmdrisk  # noqa: E402
+from TossiANAF_core import cmdrisk  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

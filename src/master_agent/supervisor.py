@@ -10,7 +10,7 @@ Every FLEET_S it reconciles, the Kubernetes way (idempotent; nothing changes whe
   * each server with a watched stack gets its own infra agent, `infra-agent@<server>` (Deployment
     infra-agent-<server>): that server's executor — host commands over SSH, its cluster through its own access;
   * a stack the operator stops watching: its roles stop (replicas 0), the server's infra agent is removed.
-One instance per role in this version (one 5G core and one RAN per TossiAN network): a second watched stack of the same
+One instance per role in this version (one 5G core and one RAN per TossiANAF network): a second watched stack of the same
 kind WAITS, and the Servers tab says why; it is never half-watched. Site values per server (paths, knobs) come from the
 operator's ConfigMap <tag>-site-<server>, loaded last by every instance on that server.
 """
@@ -26,24 +26,24 @@ import subprocess
 import threading
 import time
 
-from TossiAN_core import fleet, target
-from TossiAN_core.state import PersistentRecords
-from TossiAN_core.names import CORE, LABEL, NS, TAG
+from TossiANAF_core import fleet, target
+from TossiANAF_core.state import PersistentRecords
+from TossiANAF_core.names import CORE, LABEL, NS, TAG
 
-FLEET_S = int(os.getenv("TOSSIAN_FLEET_S", "20"))
+FLEET_S = int(os.getenv("TOSSIANAF_FLEET_S", "20"))
 # a watched stack no longer found on its server (removed some other way than the deploy agent) for this long: its agents
 # stop; a shorter gap (one discovery that read nothing) never stops them (live 2026-11-13: OCUDU uninstalled on three, its
 # CU and DU agents stayed bound and watched nothing for hours)
-GONE_S = int(os.getenv("TOSSIAN_FLEET_GONE_S", "300"))
+GONE_S = int(os.getenv("TOSSIANAF_FLEET_GONE_S", "300"))
 _MISSING: dict[str, float] = {}           # "server/stack" -> when it was first not found
 MOUNT = f"/var/run/{TAG}-target"
-ON = os.getenv("TOSSIAN_FLEET", "on").lower() in ("on", "1", "true", "yes")
+ON = os.getenv("TOSSIANAF_FLEET", "on").lower() in ("on", "1", "true", "yes")
 _LOCK = threading.Lock()
 _ST: dict = {"status": {}, "instances": {}, "errors": {}, "started": False, "secrets": {}, "at": 0.0, "hidden": set()}
 _BIND: PersistentRecords | None = None
 # what the supervisor sets on an instance itself (the base Deployment's own values for these are replaced)
-_OWN = {"TOSSIAN_TARGET", "KUBECONFIG", "TOSSIAN_EXECUTORS", "INFRA_AGENT_NAME", "TOSSIAN_HOST_SERVER",
-        "TOSSIAN_HOST_ADDRESS", "TOSSIAN_HOST_USER", "TOSSIAN_HOST_PORT", "TOSSIAN_INFRA_SCOPE"}
+_OWN = {"TOSSIANAF_TARGET", "KUBECONFIG", "TOSSIANAF_EXECUTORS", "INFRA_AGENT_NAME", "TOSSIANAF_HOST_SERVER",
+        "TOSSIANAF_HOST_ADDRESS", "TOSSIANAF_HOST_USER", "TOSSIANAF_HOST_PORT", "TOSSIANAF_INFRA_SCOPE"}
 _INFRA_OWN = _OWN | {"AGENT_NAME", "AGENT_ADVERTISE_URL", "AGENT_FORMER_NAMES"}
 
 
@@ -130,7 +130,7 @@ def _secrets() -> dict[tuple[str, str], float]:
 
 # --- what should run ---------------------------------------------------------------------------------------------- #
 def _servers() -> tuple[dict, dict]:
-    """Every server with its discovery, the TossiAN host included when the operator watches a stack on it."""
+    """Every server with its discovery, the TossiANAF host included when the operator watches a stack on it."""
     from master_agent import servers_api
     return servers_api.fleet_view()
 
@@ -138,7 +138,7 @@ def _servers() -> tuple[dict, dict]:
 def plan() -> tuple[dict, dict]:
     """-> (instances {agent: spec}, status {(server, stack): {state, why, instances}}). Bindings are kept (first come
     keeps the role) so a restart or a second watched core never moves a running agent."""
-    from TossiAN_core import servers
+    from TossiANAF_core import servers
     reg, disc = _servers()
     b = _bindings()
     status: dict = {}
@@ -154,7 +154,7 @@ def plan() -> tuple[dict, dict]:
             spec = fleet.stack_spec(stack)
             key = f"{name}/{stack}"
             if not spec:
-                status[key] = {"state": "unsupported", "why": "discovered — TossiAN has no agents for this stack yet"}
+                status[key] = {"state": "unsupported", "why": "discovered — TossiANAF has no agents for this stack yet"}
                 continue
             if found is None:
                 status[key] = {"state": "waiting", "why": "waiting for the first discovery of this server"}
@@ -173,14 +173,14 @@ def plan() -> tuple[dict, dict]:
                         del b[r]                  # the stack is gone: its agents stop, never watch nothing
                 status[key] = {"state": "waiting", "why": "not found running on Kubernetes there" + (
                     " — its agents are stopped until it runs again" if gone and mine else
-                    " — TossiAN watches Kubernetes stacks in this version")}
+                    " — TossiANAF watches Kubernetes stacks in this version")}
                 continue
             _MISSING.pop(key, None)
             busy = {r: b[r] for r in spec["roles"] if r in b and (b[r]["server"], b[r]["stack"]) != (name, stack)}
             if busy:
                 r, x = next(iter(busy.items()))
                 status[key] = {"state": "waits", "why": f"{r} already watches {x['server']}/{x['stack']}: one "
-                               f"{servers.STACK_LABEL.get(stack, stack)} per TossiAN network in this version — "
+                               f"{servers.STACK_LABEL.get(stack, stack)} per TossiANAF network in this version — "
                                f"stop watching it there first"}
                 continue
             for r in spec["roles"]:
@@ -192,34 +192,34 @@ def plan() -> tuple[dict, dict]:
         per_server.setdefault(x["server"], {})[x["stack"]] = x["namespaces"]
     for server, stacks in per_server.items():
         rec = reg[server]
-        # the TossiAN host's own stacks are executed by its own infra agent (no second one on the same host)
+        # the TossiANAF host's own stacks are executed by its own infra agent (no second one on the same host)
         infra = fleet.INFRA if rec.get("self") else target.instance(fleet.INFRA, server)
         for stack, nss in stacks.items():
             spec = fleet.stack_spec(stack)
             for role in spec["roles"]:
                 env = {k: fleet.fill(v, nss, infra) for k, v in (spec.get("env") or {}).items()}
-                env.update(TOSSIAN_TARGET=f"{server}/{stack}", KUBECONFIG=f"{MOUNT}/kubeconfig",
+                env.update(TOSSIANAF_TARGET=f"{server}/{stack}", KUBECONFIG=f"{MOUNT}/kubeconfig",
                            INFRA_AGENT_NAME=infra,
-                           TOSSIAN_EXECUTORS=",".join(fleet.fill(e, nss, infra) for e in spec.get("executors") or []))
+                           TOSSIANAF_EXECUTORS=",".join(fleet.fill(e, nss, infra) for e in spec.get("executors") or []))
                 inst[role] = {"agent": role, "deploy": role, "role": role, "server": server, "stack": stack,
                               "secret": fleet.secret_name(server, role), "env": env}
             status[f"{server}/{stack}"] = {"state": "bound", "why": "", "instances": [*spec["roles"], infra]}
         allns = sorted({ns for nss in stacks.values() for ns in nss})
-        watch = allns + ([NS] if rec.get("self") and NS not in allns else [])     # the host's agent keeps TossiAN's own
+        watch = allns + ([NS] if rec.get("self") and NS not in allns else [])     # the host's agent keeps TossiANAF's own
         inst[infra] = {"agent": infra, "deploy": target.k8s_name(infra), "role": fleet.INFRA, "server": server,
                        "stack": "+".join(sorted(stacks)), "secret": fleet.secret_name(server, fleet.INFRA),
                        "env": {"AGENT_NAME": infra, "INFRA_AGENT_NAME": infra,
                                "AGENT_ADVERTISE_URL": f"http://{target.k8s_name(infra)}.{NS}:8000",
-                               "TOSSIAN_TARGET": f"{server}/{'+'.join(sorted(stacks))}",
-                               "KUBECONFIG": f"{MOUNT}/kubeconfig", "TOSSIAN_NAMESPACES": ",".join(watch),
+                               "TOSSIANAF_TARGET": f"{server}/{'+'.join(sorted(stacks))}",
+                               "KUBECONFIG": f"{MOUNT}/kubeconfig", "TOSSIANAF_NAMESPACES": ",".join(watch),
                                "TOSSICORE_NS": allns[0] if len(allns) == 1 else (stacks.get(CORE) or allns)[0],
-                               "TOSSIAN_EXECUTORS": infra,
-                               # the TossiAN host's own stacks: host commands stay local (nsenter), never SSH
-                               "TOSSIAN_HOST_SERVER": "" if rec.get("self") else server,
-                               "TOSSIAN_HOST_ADDRESS": "" if rec.get("self") else str(rec.get("address") or ""),
-                               "TOSSIAN_HOST_USER": "" if rec.get("self") else str(rec.get("user") or ""),
-                               "TOSSIAN_HOST_PORT": str(rec.get("port") or 22),
-                               "TOSSIAN_INFRA_SCOPE": ",".join(sorted(stacks))}}
+                               "TOSSIANAF_EXECUTORS": infra,
+                               # the TossiANAF host's own stacks: host commands stay local (nsenter), never SSH
+                               "TOSSIANAF_HOST_SERVER": "" if rec.get("self") else server,
+                               "TOSSIANAF_HOST_ADDRESS": "" if rec.get("self") else str(rec.get("address") or ""),
+                               "TOSSIANAF_HOST_USER": "" if rec.get("self") else str(rec.get("user") or ""),
+                               "TOSSIANAF_HOST_PORT": str(rec.get("port") or 22),
+                               "TOSSIANAF_INFRA_SCOPE": ",".join(sorted(stacks))}}
     return inst, status
 
 
@@ -274,7 +274,7 @@ def _bound(dep: dict, spec: dict, replicas: int, site: set[str]) -> dict:
 
 
 def _unbound(dep: dict) -> dict:
-    """The TossiAN host's infra Deployment without a stack: no target, no access mount, scope = the host only."""
+    """The TossiANAF host's infra Deployment without a stack: no target, no access mount, scope = the host only."""
     d = copy.deepcopy(dep)
     d.pop("status", None)
     md = d["metadata"]
@@ -284,15 +284,15 @@ def _unbound(dep: dict) -> dict:
         (md.get("annotations") or {}).pop(k, None)
     pod = d["spec"]["template"]["spec"]
     c = pod["containers"][0]
-    c["env"] = _env_set(c.get("env") or [], {"TOSSIAN_INFRA_SCOPE": "", "TOSSIAN_NAMESPACES": NS},
-                        {"TOSSIAN_TARGET", "KUBECONFIG"})
+    c["env"] = _env_set(c.get("env") or [], {"TOSSIANAF_INFRA_SCOPE": "", "TOSSIANAF_NAMESPACES": NS},
+                        {"TOSSIANAF_TARGET", "KUBECONFIG"})
     c["volumeMounts"] = [m for m in c.get("volumeMounts") or [] if m["name"] != "target-access"]
     pod["volumes"] = [v for v in pod.get("volumes") or [] if v["name"] != "target-access"]
     return d
 
 
 def _infra_from(base: dict, spec: dict) -> dict:
-    """A server's infra agent: the TossiAN host's infra Deployment as the template, under its own name and selector."""
+    """A server's infra agent: the TossiANAF host's infra Deployment as the template, under its own name and selector."""
     d = copy.deepcopy(base)
     name = spec["deploy"]
     d["metadata"] = {"name": name, "namespace": NS, "labels": {"app": name}, "annotations": {}}
@@ -329,8 +329,8 @@ def reconcile() -> None:
         if not ok_access:
             for key, s in status.items():
                 if key.startswith(f"{spec['server']}/") and s.get("state") == "bound":
-                    s.update(state="access", why="setting up TossiAN's access to this cluster over SSH (the infra "
-                                                 "agent on the TossiAN host does it once, then rotates it)")
+                    s.update(state="access", why="setting up TossiANAF's access to this cluster over SSH (the infra "
+                                                 "agent on the TossiANAF host does it once, then rotates it)")
             continue
         site = sites.setdefault(spec["server"], _site_keys(spec["server"]))
         cur = deps.get(spec["deploy"])
@@ -338,7 +338,7 @@ def reconcile() -> None:
             if base_infra is None:
                 errors[agent] = "no infra-agent Deployment to use as the template"
                 continue
-            # a server's executor is ALWAYS rebuilt from the TossiAN host's infra Deployment, so its image and settings
+            # a server's executor is ALWAYS rebuilt from the TossiANAF host's infra Deployment, so its image and settings
             # follow the base (2026-10-19: built from itself, the executors stayed on 1.59 after the base went to 1.60)
             src = (cur or base_infra) if spec["deploy"] == fleet.INFRA else _infra_from(base_infra, spec)
         else:
@@ -355,7 +355,7 @@ def reconcile() -> None:
         ok, why = _apply(want, replace=bool(cur))
         if ok:
             _say(f"{agent} now watches {spec['server']}/{spec['stack']}" if spec["role"] != fleet.INFRA else
-                 f"{agent} runs as {spec['server']}'s executor (host over SSH, its cluster through TossiAN's access)")
+                 f"{agent} runs as {spec['server']}'s executor (host over SSH, its cluster through TossiANAF's access)")
         else:
             errors[agent] = why
         if spec["role"] == fleet.INFRA and not _get("service", spec["deploy"]):
@@ -377,17 +377,17 @@ def reconcile() -> None:
                  else target.instance(fleet.INFRA, (d["metadata"].get("labels") or {}).get(LABEL + "server", "")))
         if agent in inst:
             continue
-        if role == fleet.INFRA and name == fleet.INFRA:      # the TossiAN host's own: back to the host only, never stopped
+        if role == fleet.INFRA and name == fleet.INFRA:      # the TossiANAF host's own: back to the host only, never stopped
             ok, why = _apply(_unbound(d), replace=True)
             if ok:
-                _say("infra-agent no longer executes a stack on the TossiAN host — back to the server watch only")
+                _say("infra-agent no longer executes a stack on the TossiANAF host — back to the server watch only")
             else:
                 errors[agent] = why
         elif role == fleet.INFRA:
             rc, out = _kubectl(["delete", "deploy,service", name, "--wait=false"])
             if rc == 0:
                 hidden.add(name)
-                _say(f"{agent} removed — TossiAN no longer watches a stack on that server")
+                _say(f"{agent} removed — TossiANAF no longer watches a stack on that server")
             else:
                 errors[agent] = _failed(agent, f"could not remove {name}: {out[-200:]}")
         elif d["spec"].get("replicas"):
@@ -445,7 +445,7 @@ def executors() -> set[str]:
 
 
 def infra_for(stack: str) -> str | None:
-    """The infra agent of the server whose `stack` TossiAN watches ('tossicore' -> 'infra-agent@five')."""
+    """The infra agent of the server whose `stack` TossiANAF watches ('tossicore' -> 'infra-agent@five')."""
     inst = instances()
     for s in inst.values():
         if s["role"] != fleet.INFRA and s["stack"] == stack:

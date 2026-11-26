@@ -1,7 +1,7 @@
-# tossi-an-agents — the TossiAN autonomous agents: master, infra, TossiCore core (cp, upf) and RAN (cu, du)
+# tossi-anaf-agents — the Tossi ANAF autonomous agents: master, infra, TossiCore core (cp, upf) and RAN (cu, du)
 
 Product-grade telecom domain agents that make an **TossiCore 5G core** self-operating under
-TossiAN. Built on the `a2a-t-sdk` — Task-T intents in, Notification-T progress
+Tossi ANAF. Built on the `a2a-t-sdk` — Task-T intents in, Notification-T progress
 out, Negotiation-T + Authorization-T guardrails, discoverable via the Registry Center and
 composable by the Orchestration Center's PSOP workflows.
 
@@ -38,7 +38,7 @@ workflows/                # PSOP workflows (restore_ue_registration ladder)
 
 ## Run (dev)
 ```bash
-cd a2a-t-sample/tossi-an-agents
+cd a2a-t-sample/tossi-anaf-agents
 cp ../env.example .env          # leave A2AT_LLM_API_KEY blank for offline mock; set base_url for vLLM
 PYTHONPATH=src python -m tossicore_cp_agent.server_main
 ```

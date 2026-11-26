@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A RAN-owned root with no RAN running names the real cause (live 2026-11-20), and the RAN MAO shows as waiting."""
 from master_agent import architecture_api, incidents, ran_layers, supervisor
-from TossiAN_core import fleet
+from TossiANAF_core import fleet
 
 CATALOG = {"stacks": {"{core}": {"roles": ["{core}-cp-agent"]}, "ocudu": {"roles": ["cu-agent", "du-agent"]},
                       "tossiran": {"roles": ["cu-agent", "du-agent"]}}}
