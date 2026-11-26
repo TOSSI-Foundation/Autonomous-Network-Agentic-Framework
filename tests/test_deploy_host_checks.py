@@ -43,7 +43,7 @@ def test_af_packet_is_ready_on_the_network_nic_and_brings_a_down_one_up():
     assert r["verdict"] == "prepare" and "bring eno1 up" in r["summary"]
     # no default route, none named: the main NIC (physical, an address, link) is used (operator 2026-11-26: any server)
     assert verdict("af_packet", nics=[NET], default="")["verdict"] in ("ready", "prepare")
-    assert verdict("af_packet", nics=[{**NET, "ipv4": 0}], default="")["verdict"] == "incompatible"   # nothing usable at all
+    assert verdict("af_packet", nics=[("eno1", "i40e", "up", 0, 0, 0, 0, 0, 0, "1")], default="")["verdict"] == "incompatible"   # no address: nothing usable
 
 
 def test_af_xdp_needs_two_spare_native_xdp_nics_never_the_network_one():
