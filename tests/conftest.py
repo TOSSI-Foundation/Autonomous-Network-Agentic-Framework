@@ -7,14 +7,14 @@ into the next files (2026-10-14: 25 failures in a full run, none per file). Ever
 state the previous file found, and its environment is restored after it.
 """
 
+from __future__ import annotations
+
 import os as _os
 import tempfile as _tempfile
 
 # every test's state (memory, backups, audit) in a folder of its own: never the real one of a server (/var/lib/tossi-anaf),
 # which a test may not be allowed to create and must never change
 _os.environ.setdefault("AGENT_MEMORY_PATH", _os.path.join(_tempfile.mkdtemp(prefix="tossi-anaf-test-"), "skillhub.db"))
-
-from __future__ import annotations
 
 import os
 import sys
