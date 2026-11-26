@@ -215,7 +215,7 @@ def test_every_skill_card_passes_the_registry_content_filter():
     """Live 2026-09-30: the registry refused the whole card (HTTP 422, 'prohibited content') because a new skill's
     description said 'must' — and the planner never saw the skill. Checked against the registry's own blacklist."""
     import importlib.util
-    path = os.path.join(os.path.dirname(__file__), *[".."] * 4, "registry-center", "agent_registry", "model",
+    path = os.path.join(os.path.dirname(__file__), *[".."] * 4, "tossi-anaf-registry", "agent_registry", "model",
                         "blacklist_config.py")
     if not os.path.exists(path):
         return                                       # the registry sources are not next to this checkout

@@ -5,7 +5,7 @@
 # The TossiANAF part of a TossiCore release bundle, written into the release folder's bundle/ (what ./tossi install reads):
 #   tossi-deploy-agent.tar.gz           the deploy agent (its version and checksum written into release.yaml)
 #   tossi-anaf-agents-<version>.tar       the agents' image
-#   registry-center / orchestration-center images, when their sources are given (the A2A-T spine)
+#   tossi-anaf-registry / tossi-anaf-orchestration images, when their sources are given (the A2A-T spine)
 # Every image is named and tagged exactly as the release's release.yaml pins it (TossiANAF_agents, registry_center,
 # orchestration_center).
 #

@@ -42,7 +42,7 @@ from tossicore_cp_agent.domain import DOMAIN as CP
 from tossicore_upf_agent.domain import DOMAIN as UPF
 from TossiANAF_core.names import CORE, NS
 
-ORCH_URL = os.getenv("ORCH_URL", f"http://orchestration-center.{NS}:5001")
+ORCH_URL = os.getenv("ORCH_URL", f"http://tossi-anaf-orchestration.{NS}:5001")
 NOTIFY_URL = os.getenv("MASTER_NOTIFY_URL") or os.getenv("ASSURANCE_NOTIFY_URL", "")        # optional NOC webhook for handoffs
 MODE = os.getenv("MASTER_MODE") or os.getenv("ASSURANCE_MODE", "judge").lower()       # judge | auto | trigger | closed-loop
 DRIVE = os.getenv("MASTER_DRIVE") or os.getenv("ASSURANCE_DRIVE", "a2at").lower()      # a2at (over-the-wire) | inprocess (fallback)
@@ -211,7 +211,7 @@ def step(domain) -> None:
         notify_human(domain, diag, res.reason, res.steps_run)
 
 
-REGISTRY_URL = (f"http://{os.getenv('REGISTRY_CENTER_HOST', f'registry-center.{NS}')}"
+REGISTRY_URL = (f"http://{os.getenv('REGISTRY_CENTER_HOST', f'tossi-anaf-registry.{NS}')}"
                 f":{os.getenv('REGISTRY_CENTER_PORT', '5000')}")
 
 
@@ -269,7 +269,7 @@ def register_self() -> None:
         with urllib.request.urlopen(req, timeout=10) as r:
             ok = 200 <= r.status < 300
         if ok:
-            print(f"[master] registered with registry-center at {REGISTRY_URL}")
+            print(f"[master] registered with tossi-anaf-registry at {REGISTRY_URL}")
         else:
             print("[master] registry registration non-2xx (already registered?) — continuing")
     except urllib.error.HTTPError as e:

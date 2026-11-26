@@ -57,9 +57,9 @@ data:
   # optional deep telecom RCA specialist (TelecomGPT-R1); diagnosis.py can target it:
   DIAG_LLM_BASE_URL: "http://100.95.194.6:8082/v1"                       # TelecomGPT-R1 4-bit (bf16 :8081 down)
   DIAG_LLM_MODEL: "/Users/vr_team/AI_Stuff/models/TelecomGPT-R1-MLX-4bit"
-  REGISTRY_CENTER_HOST: "registry-center.tossi-anaf"
+  REGISTRY_CENTER_HOST: "tossi-anaf-registry.tossi-anaf"
   REGISTRY_CENTER_PORT: "5000"
-  ORCH_URL: "http://orchestration-center.tossi-anaf:5001"
+  ORCH_URL: "http://tossi-anaf-orchestration.tossi-anaf:5001"
   AGENT_AUTONOMY: "L4"
   AGENT_MIN_CONFIDENCE: "0.7"
   AGENT_MEMORY_BACKEND: "sqlite"

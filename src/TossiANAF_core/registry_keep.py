@@ -18,7 +18,7 @@ REGISTRY_REFRESH_S = int(os.getenv("TOSSIANAF_REGISTRY_REFRESH_S", "300"))
 def card_present(org: str, name: str, base: str | None = None, timeout: int = 10) -> bool | None:
     """Is this agent's card in the Registry Center right now? None = the registry could not be asked."""
     import urllib.error
-    base = base or (f"http://{os.getenv('REGISTRY_CENTER_HOST', f'registry-center.{NS}')}"
+    base = base or (f"http://{os.getenv('REGISTRY_CENTER_HOST', f'tossi-anaf-registry.{NS}')}"
                     f":{os.getenv('REGISTRY_CENTER_PORT', '5000')}")
     try:
         with urllib.request.urlopen(f"{base}/rest/v1/registry-center/agent-cards/{org}/{name}", timeout=timeout) as r:

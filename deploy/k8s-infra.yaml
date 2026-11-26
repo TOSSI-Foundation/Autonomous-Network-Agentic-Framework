@@ -72,7 +72,7 @@ spec:
             - {name: AGENT_SELF_MONITOR, value: "on"}
             - {name: SELF_MONITOR_INTERVAL_S, value: "45"}
             - {name: SELF_MONITOR_COOLDOWN_S, value: "240"}
-            - {name: AGENT_PROTECTED, value: "mongodb,mongo,nrf,etcd,kafka,milvus,registry-center,orchestration-center"}
+            - {name: AGENT_PROTECTED, value: "mongodb,mongo,nrf,etcd,kafka,milvus,tossi-anaf-registry,tossi-anaf-orchestration"}
             - {name: TOSSIANAF_NAMESPACES, value: "aether-5gc,tossi-anaf,monitoring"}
             # node reach + kubelet unit (rke2-server on this single-node server)
             - {name: NODE_KUBELET_UNITS, value: "rke2-server rke2-agent k3s kubelet"}

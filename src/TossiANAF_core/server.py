@@ -303,7 +303,7 @@ def run(domain: Domain) -> None:
             await register_agentcard(registration_payload=payload, log_sink=print)
         except Exception as e:  # noqa: BLE001
             print(f"[registry] register: {e}")
-        base = (f"http://{os.getenv('REGISTRY_CENTER_HOST', f'registry-center.{NS}')}"
+        base = (f"http://{os.getenv('REGISTRY_CENTER_HOST', f'tossi-anaf-registry.{NS}')}"
                 f":{os.getenv('REGISTRY_CENTER_PORT', '5000')}")
         url = f"{base}/rest/v1/registry-center/agent-cards/{domain.org}/{domain.name}"
         try:
@@ -385,7 +385,7 @@ def serve_skills(name: str, org: str, description: str, handlers: dict, port: in
     handler = DefaultRequestHandler(agent_executor=_Exec(), task_store=InMemoryTaskStore(), agent_card=card)
     app = Starlette(routes=[*create_agent_card_routes(card), *create_rest_routes(handler), _metrics_route()])
     body = {"agentCards": [MessageToDict(card)]}
-    base = (f"http://{os.getenv('REGISTRY_CENTER_HOST', f'registry-center.{NS}')}"
+    base = (f"http://{os.getenv('REGISTRY_CENTER_HOST', f'tossi-anaf-registry.{NS}')}"
             f":{os.getenv('REGISTRY_CENTER_PORT', '5000')}")
     def _upsert() -> None:
         for method, url in (("POST", f"{base}/rest/v1/registry-center/agent-cards"),

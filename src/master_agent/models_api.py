@@ -35,7 +35,7 @@ LOCAL_KEY = "not-needed"          # the agents use a model only with a key set; 
 # the Orchestration Center plans an operator's change with the main model, through its own variables (live 2026-10-28:
 # "PSOP generation failed: LLM capability 'chat' is not configured" — the AI model page never reached it)
 PLANNER = ("LLM_CHAT_URL", "LLM_CHAT_MODEL", "LLM_CHAT_API_KEY")
-PLANNER_DEPLOY = os.getenv("TOSSIANAF_PLANNER_DEPLOY", "orchestration-center")
+PLANNER_DEPLOY = os.getenv("TOSSIANAF_PLANNER_DEPLOY", "tossi-anaf-orchestration")
 
 
 def _planner_keys(url: str, model: str, key: str) -> dict:
@@ -168,7 +168,7 @@ def _restart_agents() -> None:
     rc, out = _kubectl(["get", "deploy", "-o", "jsonpath={range .items[*]}{.metadata.name}{\"\\n\"}{end}"])
     names = [n for n in out.splitlines() if n.strip()] if rc == 0 else []
     for n in sorted(names, key=lambda n: n == os.getenv("TOSSIANAF_MASTER_DEPLOY", "master-agent")):
-        if n == "registry-center":
+        if n == "tossi-anaf-registry":
             continue                        # the registry reads no model (the Orchestration Center plans with it)
         _kubectl(["rollout", "restart", f"deploy/{n}"])
 

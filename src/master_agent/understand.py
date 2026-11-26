@@ -168,7 +168,7 @@ def cards() -> dict[str, str]:
     import urllib.request
     try:
         from common.registry_client import registry_auth_headers
-        base = (f"http://{os.getenv('REGISTRY_CENTER_HOST', f'registry-center.{NS}')}"
+        base = (f"http://{os.getenv('REGISTRY_CENTER_HOST', f'tossi-anaf-registry.{NS}')}"
                 f":{os.getenv('REGISTRY_CENTER_PORT', '5000')}")
         req = urllib.request.Request(f"{base}/rest/v1/registry-center/agent-cards", headers=registry_auth_headers())
         with urllib.request.urlopen(req, timeout=8) as r:

@@ -34,7 +34,7 @@ from TossiANAF_core import gnb_state
 from TossiANAF_core.names import CP_AGENT, NS, UPF_AGENT
 
 PORT = int(os.getenv("MASTER_STATUS_PORT") or os.getenv("ASSURANCE_STATUS_PORT", "8090"))
-ORCH_URL = os.getenv("ORCH_URL", f"http://orchestration-center.{NS}:5001")
+ORCH_URL = os.getenv("ORCH_URL", f"http://tossi-anaf-orchestration.{NS}:5001")
 
 # priority rank so the UI can show "which handoff is more important" (X.733 perceivedSeverity)
 _SEV_RANK = {"critical": 4, "major": 3, "minor": 2, "warning": 1, "indeterminate": 0}

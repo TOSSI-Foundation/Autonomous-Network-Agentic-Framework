@@ -118,7 +118,7 @@ def test_a_saved_model_reaches_the_orchestration_center_without_saving_again(ser
     monkeypatch.setattr(models_api, "_kubectl", k)
     models_api.ensure_planner()
     assert kept["LLM_CHAT_URL"] == base + "/chat/completions" and kept["LLM_CHAT_MODEL"] == "qwen3-coder-next"
-    assert ["rollout", "restart", "deploy/orchestration-center"] in ran
+    assert ["rollout", "restart", "deploy/tossi-anaf-orchestration"] in ran
     ran.clear()
     models_api.ensure_planner()                                    # already there: nothing patched, no restart
     assert not any(a[0] in ("patch", "rollout") for a in ran)

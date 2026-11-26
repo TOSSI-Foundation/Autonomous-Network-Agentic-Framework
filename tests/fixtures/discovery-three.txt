@@ -73,8 +73,8 @@ tossi-anaf	master-agent-6d8598b8fb-lrg9p	Running	10.42.0.73	sdcore-agents:1.01
 tossi-anaf	milvus-etcd-0	Running	10.42.0.108	docker.io/milvusdb/etcd:3.5.25-r1 
 tossi-anaf	milvus-minio-5b4684c84f-vlrrn	Running	10.42.0.132	quay.io/minio/minio:RELEASE.2024-12-18T13-15-44Z 
 tossi-anaf	milvus-standalone-599f57455b-mr2kn	Running	10.42.0.127	milvusdb/milvus:v3.0.1 
-tossi-anaf	orchestration-center-6d85dc4959-wqqr8	Running	10.42.0.124	orchestration-center:0.6 
-tossi-anaf	registry-center-6454476c99-vkcff	Running	10.42.0.100	registry-center:0.1 
+tossi-anaf	tossi-anaf-orchestration-6d85dc4959-wqqr8	Running	10.42.0.124	tossi-anaf-orchestration:0.6 
+tossi-anaf	tossi-anaf-registry-6454476c99-vkcff	Running	10.42.0.100	tossi-anaf-registry:0.1 
 tossi-anaf	sdcore-cp-agent-785b579b9-lvmch	Running	10.42.0.74	sdcore-agents:1.01 
 tossi-anaf	sdcore-upf-agent-7b79f9f954-s7fpc	Running	10.42.0.75	sdcore-agents:1.01 
 tossi-anaf	tei-embed-8cd4f7b7f-h894h	Running	10.42.0.117	ghcr.io/huggingface/text-embeddings-inference:cpu-1.7 

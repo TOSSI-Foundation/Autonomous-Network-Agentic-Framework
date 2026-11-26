@@ -32,7 +32,7 @@ READ, SCOPED, DANGER = "read", "scoped", "dangerous"
 AUTO_MIN = float(os.getenv("TOSSIANAF_CMD_AUTO_MIN", "0.85"))   # a scoped change runs on its own only with a proven cause
 _BASE = {READ: 1.0, SCOPED: 0.70, DANGER: 0.35}
 PROTECTED = [p.strip().lower() for p in os.getenv(
-    "AGENT_PROTECTED", "mongodb,mongo,nrf,etcd,registry-center,orchestration-center").split(",") if p.strip()]
+    "AGENT_PROTECTED", "mongodb,mongo,nrf,etcd,tossi-anaf-registry,tossi-anaf-orchestration").split(",") if p.strip()]
 
 # --- kubectl ------------------------------------------------------------------------------------------------------------
 _K_SCOPED = {"patch", "set", "scale", "annotate", "label", "apply", "create", "rollout", "autoscale"}

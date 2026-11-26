@@ -133,7 +133,7 @@ _KINDS = [
     # image build tools (docker buildx's BuildKit builder, named after what it builds: "buildx_buildkit_tossi-ran0" was
     # taken for a TossiRAN stack on one, 2026-11-18): the platform's, never a 5G stack
     ("platform", r"moby/buildkit|\bbuildx_buildkit|\bbuildkitd\b"),
-    ("tossi-anaf", r"tossi-anaf|sdcore-agents|tossicore-(?:cp|upf)-agent|master-agent|infra-agent|cu-agent|du-agent|toolgateway|registry-center|orchestration"),
+    ("tossi-anaf", r"tossi-anaf|sdcore-agents|tossicore-(?:cp|upf)-agent|master-agent|infra-agent|cu-agent|du-agent|toolgateway|tossi-anaf-registry|orchestration"),
     ("upf", r"\bupf\b|upf-|bessd|bess-upf|pfcpiface|upf-adapter|\bupfd?\b"),
     ("core-cp", r"\b(amf|smf|nrf|ausf|udm|udr|pcf|nssf|nef|webui|webconsole|simapp|mongodb|metricfunc)\b|open5gs-(amf|smf|nrf)"),
     ("cu", r"\b(cu|cucp|cuup|ocu|ocucp|ocuup|srscu)\b|ocudu-cu|-cu-|cu-cp|cu-up|cu_cp|cu_up"),

@@ -26,7 +26,7 @@ from workflow_engine import DefaultControlPoint, EventType, RegistryClient, exec
 from workflow_engine.core.models import MessageContent, NegotiationReply
 from TossiANAF_core.names import NS, STATE_DIR
 
-REGISTRY_URL = os.getenv("WFE_REGISTRY_URL", f"http://registry-center.{NS}:5000")
+REGISTRY_URL = os.getenv("WFE_REGISTRY_URL", f"http://tossi-anaf-registry.{NS}:5000")
 # the record of each repair run the master drives (an incident's repair): on the agents' state volume, so a restarted
 # master that drives the same run again gets the finished answer back instead of repairing twice
 RECORD_DIR = os.getenv("TOSSIANAF_RUN_RECORDS", f"{STATE_DIR}/wfe-runs")

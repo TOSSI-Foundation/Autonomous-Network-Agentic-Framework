@@ -35,7 +35,7 @@ COMPONENTS: dict[str, dict] = {
         "name": "Intent Management Function", "short": "IMF", "in": MDO,
         "job": "turns an operator's goal into planned steps, checks it can be met, and reports how it stands",
         "standard": "TM Forum IG1253 / TMF921; 3GPP TS 28.312",
-        "today": ["master_agent/understand.py", "orchestration-center"],
+        "today": ["master_agent/understand.py", "tossi-anaf-orchestration"],
         "endpoints": ["POST /api/v1/agents/intent", "GET /api/v1/agents/intents", "GET /api/v1/agents/intent-readings",
                       "/tmf-api/intentManagement/v5/intent"]},
     "cross-domain-agent": {
@@ -62,7 +62,7 @@ COMPONENTS: dict[str, dict] = {
         "name": "Agent Registry", "in": SHARED,
         "job": "every agent's card (name, skills, address); agents find each other by name",
         "standard": "3GPP TR 23.801-01 agent registration and discovery; TM Forum IG1253D; LFN OpenAN",
-        "today": ["registry-center", "TossiANAF_core/registry_keep.py"],
+        "today": ["tossi-anaf-registry", "TossiANAF_core/registry_keep.py"],
         "endpoints": []},
     "action-coordinator": {
         "name": "Action Coordinator", "in": SHARED,

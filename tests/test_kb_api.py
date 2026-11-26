@@ -109,7 +109,7 @@ def test_only_the_readers_restart_and_never_during_a_repair(monkeypatch):
             {"envFrom": [{"configMapRef": {"name": "tossi-anaf-config"}}, {"secretRef": {"name": "tossi-anaf-kb", "optional": True}}]}]}}}},
         {"metadata": {"name": "du-agent-a"}, "spec": {"template": {"spec": {"containers": [
             {"envFrom": [{"secretRef": {"name": "tossi-anaf-kb", "optional": True}}]}]}}}},
-        {"metadata": {"name": "orchestration-center"}, "spec": {"template": {"spec": {"containers": [
+        {"metadata": {"name": "tossi-anaf-orchestration"}, "spec": {"template": {"spec": {"containers": [
             {"envFrom": [{"secretRef": {"name": "tossi-anaf-models", "optional": True}}]}]}}}},
         {"metadata": {"name": "tei-embed"}, "spec": {"template": {"spec": {"containers": [{}]}}}}]}
     calls = []
