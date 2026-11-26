@@ -19,12 +19,25 @@ import os
 for _k, _v in list(os.environ.items()):
     if _k.startswith("SDCORE_"):
         os.environ.setdefault("TOSSICORE_" + _k[len("SDCORE_"):], _v)
+    # the ANAF rename (2026-11-26): a setting still under its old name (a unit, an env file, a ConfigMap of an install from
+    # before) is read under the new one; one set under the new name wins
+    if _k.startswith("TOSSIAN_") and not _k.startswith("TOSSIANAF_"):
+        os.environ.setdefault("TOSSIANAF_" + _k[len("TOSSIAN_"):], _v)
 
 TAG = os.getenv("TOSSIANAF_TAG") or "tossi-anaf"
 LABEL = "agents.tossi.org/"                                       # label / annotation domain
 CORE = "tossicore"                                                # the core's stack id
 CP_AGENT, UPF_AGENT = f"{CORE}-cp-agent", f"{CORE}-upf-agent"       # the core's two agents
-STATE_DIR = "/var/lib/tossi-anaf"                                                # memory, records, audit
+OLD_STATE_DIR = "/var/lib/tossi-an"                                              # before the ANAF rename (2026-11-26)
+
+
+def state_dir(new: str = "/var/lib/tossi-anaf", old: str = OLD_STATE_DIR) -> str:
+    """The agents' state folder: the new one; on a server that has only the one from before the rename (not migrated yet),
+    that one, so a new agent never starts with its memory, keys and records missing."""
+    return old if not os.path.isdir(new) and os.path.isdir(old) else new
+
+
+STATE_DIR = state_dir()                                                          # memory, records, audit
 
 
 def _own_namespace() -> str:

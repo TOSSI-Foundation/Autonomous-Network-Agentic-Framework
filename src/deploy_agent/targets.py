@@ -15,7 +15,10 @@ import urllib.request
 from deploy_agent import runner
 
 MASTER_URL = os.getenv("TOSSIANAF_MASTER_URL", "http://127.0.0.1:30890").rstrip("/")
-SSH_DIR = os.getenv("TOSSIANAF_SSH_DIR", "/var/lib/tossi-anaf/ssh")
+# the agents' SSH key: in the new state folder, or the one from before the rename on a server not migrated yet (live 2026-11-26:
+# a new agent that looked only in the new folder was refused by every server)
+SSH_DIR = os.getenv("TOSSIANAF_SSH_DIR") or os.path.join(
+    "/var/lib/tossi-an" if not os.path.isdir("/var/lib/tossi-anaf/ssh") and os.path.isdir("/var/lib/tossi-an/ssh") else "/var/lib/tossi-anaf", "ssh")
 HOST = {"name": "host", "address": "", "user": "", "port": 22, "host": True, "connected": True, "reachable": True}
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 

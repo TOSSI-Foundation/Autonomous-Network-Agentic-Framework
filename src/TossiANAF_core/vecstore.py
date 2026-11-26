@@ -20,7 +20,8 @@ import struct
 import threading
 import time
 
-PATH = os.getenv("TOSSIANAF_VECTOR_DB", os.path.join(os.getenv("AGENT_STATE_DIR", "/var/lib/tossi-anaf"), "vectors.db"))
+from TossiANAF_core.names import STATE_DIR as _STATE_DIR  # noqa: E402 - the new state folder, or the old one before migration
+PATH = os.getenv("TOSSIANAF_VECTOR_DB", os.path.join(os.getenv("AGENT_STATE_DIR", _STATE_DIR), "vectors.db"))
 _LOCK = threading.Lock()
 
 

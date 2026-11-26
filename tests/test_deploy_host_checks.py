@@ -1036,3 +1036,18 @@ def test_af_packet_runs_on_every_kind_of_server():
 def test_af_packet_says_why_only_when_nothing_can_carry_it():
     verdict_, _ = _af([nic("eno1", state="up", car="0")], "", "")          # the only port has no link
     assert verdict_ == "incompatible"
+
+
+def test_a_server_not_migrated_yet_keeps_its_old_state_folder_and_settings(monkeypatch, tmp_path):
+    from TossiANAF_core import names
+    old, new = tmp_path / "tossi-an", tmp_path / "tossi-anaf"
+    old.mkdir()
+    assert names.state_dir(str(new), str(old)) == str(old)                # only the old one: it
+    new.mkdir()
+    assert names.state_dir(str(new), str(old)) == str(new)                # migrated: the new one
+    import importlib
+    monkeypatch.setenv("TOSSIAN_KB_MODE", "local")
+    monkeypatch.delenv("TOSSIANAF_KB_MODE", raising=False)
+    importlib.reload(names)
+    import os
+    assert os.environ["TOSSIANAF_KB_MODE"] == "local"                     # an old setting read under the new name
