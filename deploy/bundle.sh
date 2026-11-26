@@ -30,12 +30,16 @@ save() {	# image, source folder, Dockerfile
 	echo "$1 -> $file"
 }
 
-tar czf "$out/tossi-deploy-agent.tar.gz" -C "$here/src" --exclude=__pycache__ deploy_agent
-echo "deploy agent -> $out/tossi-deploy-agent.tar.gz"
+# AGENT_OUT: where the deploy agent's package goes (default: the release's bundle). A release folder a running deploy agent
+# serves installs from that file at once (selfupdate.py), so a build for later is written elsewhere and copied in at install
+agent_tgz="${AGENT_OUT:-$out}/tossi-deploy-agent.tar.gz"
+mkdir -p "$(dirname "$agent_tgz")"
+tar czf "$agent_tgz" -C "$here/src" --exclude=__pycache__ deploy_agent
+echo "deploy agent -> $agent_tgz"
 # pinned in release.yaml (version = the agents' tag, its checksum): ./tossi install takes only this tarball
 agents=$(pinned TossiANAF_agents)
 if [ -f "$rel/tools/deploy_agent_source.py" ]; then
-	python3 "$rel/tools/deploy_agent_source.py" pin "$rel/release.yaml" "${agents##*:}" "$out/tossi-deploy-agent.tar.gz"
+	python3 "$rel/tools/deploy_agent_source.py" pin "$rel/release.yaml" "${agents##*:}" "$agent_tgz"
 else
 	echo "$rel has no tools/deploy_agent_source.py (a release from before the pin): deploy agent not pinned"
 fi
