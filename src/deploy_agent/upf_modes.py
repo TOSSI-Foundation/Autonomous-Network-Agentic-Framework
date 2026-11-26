@@ -149,7 +149,20 @@ def probe(run) -> dict:
                                   "mac": "" if len(p) <= 14 or p[14] == "-" else p[14].lower(),
                                   # the MACs it has heard from: two NICs that share some are on one L2 network
                                   "seen": [m for m in (p[15] if len(p) > 15 else "-").split(",") if m and m != "-"]})
+    if not v.get("default_nic"):
+        # a server with no default route (a lab LAN, an isolated site): its main NIC is still known from what it has, so
+        # the user plane is planned on it instead of the deploy stopping for a name (operator 2026-11-26: any server)
+        v["default_nic"], v["default_from"] = main_nic(v["nics"]), "address"
     return v
+
+
+def main_nic(nics: list[dict]) -> str:
+    """The server's main NIC when it has no default route: a physical port (not a VF) with an IPv4 address and no lost
+    link; several: the one with link seen, then the most addresses, then by name. None such: ''."""
+    cand = [n for n in nics if n.get("pci") not in ("", "-", None) and not n.get("is_vf") and n.get("ipv4", 0) > 0
+            and n.get("carrier") is not False]
+    cand.sort(key=lambda n: (n.get("carrier") is not True, -n.get("ipv4", 0), n["name"]))
+    return cand[0]["name"] if cand else ""
 
 
 def probe_for(bp: dict, run) -> dict:

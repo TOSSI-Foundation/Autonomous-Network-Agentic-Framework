@@ -120,7 +120,8 @@ def choose_ports(mode: str, v: dict, named: list[str] | None = None) -> dict:
         n = nics.get(parent)
         if not n:
             return {"why": f"there is no NIC called {parent}" if parent else
-                    "this server has no default route — name the NIC the user plane should use"}
+                    "this server has no default route and no physical NIC with an IPv4 address and link — name the NIC "
+                    "the user plane should use"}
         if link(n) == "no-carrier":
             return {"why": f"{parent} has no link (no cable, or the other end is down)"}
         up([parent])

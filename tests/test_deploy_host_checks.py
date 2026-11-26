@@ -977,3 +977,13 @@ def test_kubernetes_only_changes_the_host_only_after_the_yes():
     r = _k8s_only(srv, confirm=lambda steps: False).kubernetes()
     assert not r["ok"] and "not confirmed" in r["why"] and not any(c.startswith("sysctl -w") for c in srv.cmds)
     assert "kubernetes" not in srv.installed
+
+
+def test_a_server_without_a_default_route_uses_its_main_nic():
+    from deploy_agent import upf_modes
+    nic = lambda name, **kw: {"name": name, "pci": "0000:01:00.0", "is_vf": False, "ipv4": 0, "carrier": True, **kw}  # noqa: E731
+    nics = [nic("eno1", ipv4=1), nic("enp1s0f0", ipv4=0), nic("eno1v0", is_vf=True, ipv4=1), nic("cni0", pci="-", ipv4=1)]
+    assert upf_modes.main_nic(nics) == "eno1"                     # physical, an address, link: the only one
+    assert upf_modes.main_nic([nic("a", ipv4=1, carrier=None), nic("b", ipv4=1)]) == "b"     # link seen wins
+    assert upf_modes.main_nic([nic("a", ipv4=1, carrier=False)]) == ""                       # lost link: none
+    assert upf_modes.main_nic([nic("x", pci="-", ipv4=2)]) == ""                             # virtual only: none
