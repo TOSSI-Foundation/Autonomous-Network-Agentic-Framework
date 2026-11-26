@@ -1296,6 +1296,7 @@ def _mount_upf_config(a, authz, dry):
     if dry:
         return ActionResult(True, f"[dry-run] would patch StatefulSet upf in {ns} ({len(ops)} op(s)) and restart {pod}", True)
     backup = _o.path.join(_o.path.dirname(config.MEMORY_PATH) or ".", f"upf-sts-backup-{ns}-{int(time.time())}.json")
+    _o.makedirs(_o.path.dirname(backup), exist_ok=True)          # a fresh server has no state folder yet
     with open(backup, "w") as fh:
         fh.write(raw)
     if ops:
