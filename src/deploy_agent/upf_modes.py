@@ -108,6 +108,11 @@ rm -rf "$l2"
 def probe(run) -> dict:
     rc, out = run(_PROBE)                                  # the runner runs it with bash -c
     v: dict = {"hp": {}, "nics": [], "flags": set()}
+    if "@@ARCH" not in (out or ""):
+        # no answer from the server (SSH refused, sudo asked a password, it is down): said as that, never read as a server
+        # with no NICs and no default route (live 2026-11-26: four's key was refused once, the NMS said "no default route")
+        last = [x for x in (out or "").strip().splitlines() if x.strip()]
+        v["unreadable"] = (last[-1][:200] if last else f"no answer (exit {rc})")
     for ln in (out or "").splitlines():
         tag, _, rest = ln.partition(" ")
         if tag == "@@ARCH":
@@ -149,7 +154,7 @@ def probe(run) -> dict:
                                   "mac": "" if len(p) <= 14 or p[14] == "-" else p[14].lower(),
                                   # the MACs it has heard from: two NICs that share some are on one L2 network
                                   "seen": [m for m in (p[15] if len(p) > 15 else "-").split(",") if m and m != "-"]})
-    if not v.get("default_nic"):
+    if not v.get("default_nic") and not v.get("unreadable"):
         # a server with no default route (a lab LAN, an isolated site): its main NIC is still known from what it has, so
         # the user plane is planned on it instead of the deploy stopping for a name (operator 2026-11-26: any server)
         v["default_nic"], v["default_from"] = main_nic(v["nics"]), "address"
@@ -427,6 +432,10 @@ def check_mode(mode: str, v: dict, nic="auto") -> dict:
     if mode not in MODES:
         return {"mode": mode, "verdict": "incompatible", "checks": [], "ports": [],
                 "summary": f"unknown user-plane mode '{mode}' — one of {', '.join(MODES)}"}
+    if v.get("unreadable"):
+        return {"mode": mode, "verdict": "incompatible", "checks": [], "ports": [],
+                "summary": f"this server could not be read ({v['unreadable']}): check that the agents can still log in to it "
+                           f"(NMS Servers page) and press Check again"}
     checks: list[dict] = []
     kind = v.get("upf_type") or "bess"
     if kind == "eupf" and mode not in ("af_packet", "af_xdp"):

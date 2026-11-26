@@ -293,6 +293,8 @@ def plan(mode: str, v: dict, bp: dict, answers: dict | None = None) -> dict:
     prepare, needs, warn, persist}."""
     a = answers or {}
     named = [x.strip() for x in str((bp.get("upf") or {}).get("nic") or "").split(",") if x.strip() and x != "auto"]
+    if v.get("unreadable"):
+        return {"ok": False, "why": f"this server could not be read ({v['unreadable']})"}
     ch = choose_ports(mode, {**v, "upf_type": _upf_type(bp)}, named)
     if ch.get("why"):
         return {"ok": False, "why": ch["why"]}

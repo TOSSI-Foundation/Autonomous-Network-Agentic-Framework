@@ -989,3 +989,11 @@ def test_a_server_without_a_default_route_uses_its_main_nic():
     assert upf_modes.main_nic([nic("a", ipv4=1, carrier=None), nic("b", ipv4=1)]) == "b"     # link seen wins
     assert upf_modes.main_nic([nic("a", ipv4=1, carrier=False)]) == ""                       # lost link: none
     assert upf_modes.main_nic([nic("x", pci="-", ipv4=2)]) == ""                             # virtual only: none
+
+
+def test_a_server_that_does_not_answer_is_said_so_not_read_as_one_without_a_route():
+    from deploy_agent import upf_modes
+    v = upf_modes.probe(lambda cmd: (255, "four@192.0.2.14: Permission denied (publickey,password).\n"))
+    assert v["unreadable"].endswith("Permission denied (publickey,password).")
+    r = upf_modes.check_mode("af_packet", v)
+    assert r["verdict"] == "incompatible" and "could not be read" in r["summary"] and "default route" not in r["summary"]
