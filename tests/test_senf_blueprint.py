@@ -32,3 +32,14 @@ def test_the_stamp_follows_the_settings(monkeypatch):
 def test_release_vars_carry_the_senf(monkeypatch):
     import inspect
     assert 'out["senf"] = senf_vars(bp)' in inspect.getsource(bp.release_vars)
+
+
+def test_the_stamp_follows_its_manifest(monkeypatch, tmp_path):
+    monkeypatch.setattr(bp, "release_images", lambda b: {"senf": "x/senf:1"})
+    (tmp_path / "deps" / "senf" / "templates").mkdir(parents=True)
+    f = tmp_path / "deps" / "senf" / "templates" / "senf.yaml.j2"
+    f.write_text("a")
+    b = {**base(), "release": {"dir": str(tmp_path)}}
+    one = bp.senf_stamp(b)
+    f.write_text("b")
+    assert bp.senf_stamp(b) != one

@@ -154,6 +154,15 @@ def senf_stamp(bp: dict) -> str:
     """What the SenF is deployed from (its settings and the image the release pins): kept on its Deployment, so a changed
     area, AF list or image is rolled out by the next deploy, and nothing else redeploys the core."""
     body = {"senf": senf_vars(bp), "image": str(release_images(bp).get("senf") or "")}
+    # ...and how the release deploys it (deps/senf): a changed manifest is a different SenF (live 2026-11-27: its
+    # log colour was added to the manifest and nothing rolled it out)
+    d = (bp.get("release") or {}).get("dir")
+    root = Path(d) / "deps" / "senf" if d else None
+    if root and root.is_dir():
+        h = hashlib.sha256()
+        for f in sorted(x for x in root.rglob("*") if x.is_file()):
+            h.update(str(f.relative_to(root)).encode() + b"\0" + f.read_bytes() + b"\0")
+        body["files"] = h.hexdigest()[:16]
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:12]
 
 
