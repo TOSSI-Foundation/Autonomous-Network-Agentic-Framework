@@ -49,5 +49,12 @@ save "$(pinned TossiANAF_agents)" "$here" "$here/deploy/Dockerfile"
 for spine in registry_center:${REGISTRY_CENTER_SRC:-} orchestration_center:${ORCHESTRATION_CENTER_SRC:-}; do
 	key=${spine%%:*} src=${spine#*:}
 	if [ -n "$src" ]; then save "$(pinned "$key")" "$src" "$src/Dockerfile"
-	else echo "$key: no source given (REGISTRY_CENTER_SRC / ORCHESTRATION_CENTER_SRC), skipped"; fi
+	else
+		# no source: the pinned image as this host has it, so an install never misses it (live 2026-11-26: renamed center
+		# images that only Docker had stopped ./tossi install at Images)
+		img=$(pinned "$key"); f="$out/$(basename "${img%%:*}")-${img##*:}.tar"
+		if [ -f "$f" ]; then echo "$key: $f already in the bundle"
+		elif docker image inspect "$img" >/dev/null 2>&1; then docker save -o "$f" "$img" && echo "$img -> $f"
+		else echo "$key: no source given and no local $img (REGISTRY_CENTER_SRC / ORCHESTRATION_CENTER_SRC): the install pulls it"; fi
+	fi
 done
