@@ -157,3 +157,23 @@ def test_unknown_skills_and_skills_without_a_call_are_not_served_and_a_silent_ag
     da._seen["ran-deploy-agent"]["seen"] = time.time() - da.TTL_S - 5
     with pytest.raises(RuntimeError, match="may be down"):
         run({"stack": "s1"})
+
+
+# --- the registry forgets an agent that stopped ------------------------------------------------------------------- #
+def test_a_silent_agents_card_is_removed_only_after_ttl_and_only_if_this_master_put_it_there():
+    up, deleted = [], []
+    owned: dict = {}                                            # only cards this master upserted are ever in it
+    da.announce({"name": "ric-deploy-agent", "domain": "ric", "url": "http://192.0.2.2:8102"}, now=1000)
+    kw = dict(upsert=lambda b, o, n, c, h: up.append(f"{o}/{n}"), delete=lambda b, o, n, h: deleted.append(f"{o}/{n}") or True)
+    assert da.keep_once("http://reg", {}, owned, now=1010, **kw) == [] and up == ["ric/ric-deploy-agent"]
+    assert da.keep_once("http://reg", {}, owned, now=1000 + da.TTL_S + 5, **kw) == []          # silent, but not long enough
+    assert da.keep_once("http://reg", {}, owned, now=1010 + da.TTL_S + 5, **kw) == ["ric/ric-deploy-agent"]
+    assert deleted == ["ric/ric-deploy-agent"] and owned == {}
+
+
+def test_a_registry_that_does_not_answer_keeps_the_card_on_the_list_for_the_next_round():
+    owned = {"ran/ran-deploy-agent": 1.0}                         # put there before a master restart
+    kw = dict(upsert=lambda *a: None, delete=lambda *a: False)
+    assert da.keep_once("http://reg", {}, owned, now=10_000, **kw) == [] and "ran/ran-deploy-agent" in owned
+    kw["delete"] = lambda *a: True
+    assert da.keep_once("http://reg", {}, owned, now=10_060, **kw) == ["ran/ran-deploy-agent"] and owned == {}

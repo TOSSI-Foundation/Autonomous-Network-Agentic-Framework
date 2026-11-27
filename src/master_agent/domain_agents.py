@@ -130,17 +130,55 @@ def _upsert(base: str, org: str, name: str, c: dict, headers: dict) -> None:
             pass
 
 
+def _delete(base: str, org: str, name: str, headers: dict) -> bool:
+    try:
+        urllib.request.urlopen(urllib.request.Request(f"{base}/rest/v1/registry-center/agent-cards/{org}/{name}",
+                                                       headers=headers, method="DELETE"), timeout=10).close()
+        return True
+    except urllib.error.HTTPError as e:
+        return e.code == 404                                  # already gone
+    except Exception:  # noqa: BLE001 - the registry not answering: tried again next round
+        return False
+
+
+def keep_once(base: str, headers: dict, owned: dict, now: float | None = None, upsert=None, delete=None) -> list[str]:
+    """One round: every live agent's card upserted; a card THIS master put there whose agent has been silent past TTL_S
+    removed (the Orchestration Center would plan steps on a stopped agent). `owned`: "org/name" -> when its card was last
+    upserted, kept across restarts; never a card another part put there (the SMO ops agent and the RAN layer agents share
+    the orgs smo and ran). -> the cards removed."""
+    now = now if now is not None else time.time()
+    upsert, delete = upsert or _upsert, delete or _delete
+    live = set()
+    for org, name, c in cards(now):
+        upsert(base, org, name, c, headers)
+        owned[f"{org}/{name}"] = now
+        live.add(f"{org}/{name}")
+    gone = []
+    for key, at in list(owned.items()):
+        if key not in live and now - float(at) > TTL_S:
+            org, _, name = key.partition("/")
+            if delete(base, org, name, headers):
+                del owned[key]
+                gone.append(key)
+    return gone
+
+
 def keep_loop(sleep=time.sleep) -> None:
     try:
         from common.registry_client import registry_auth_headers
     except Exception:  # noqa: BLE001 - its HTTP library missing: the cards still go, without the registry token
         registry_auth_headers = dict
+    try:
+        from TossiANAF_core.state import PersistentDict
+        owned = PersistentDict("domain-agent-cards")
+    except Exception:  # noqa: BLE001 - no state folder: kept in memory (a restart then forgets which cards were ours)
+        owned = {}
     base = (f"http://{os.getenv('REGISTRY_CENTER_HOST', f'tossi-anaf-registry.{NS}')}"
             f":{os.getenv('REGISTRY_CENTER_PORT', '5000')}")
     while True:
         try:
-            for org, name, c in cards():
-                _upsert(base, org, name, c, registry_auth_headers())
+            for key in keep_once(base, registry_auth_headers(), owned):
+                print(f"[domain-agents] {key}: silent for over {TTL_S} s, its card removed from the registry")
         except Exception as e:  # noqa: BLE001 - keeping cards never stops the master
             print(f"[domain-agents] {e}")
         sleep(KEEP_S)
