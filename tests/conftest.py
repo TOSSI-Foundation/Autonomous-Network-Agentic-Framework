@@ -21,6 +21,11 @@ import sys
 
 import pytest
 
+# the test defaults every file runs with (most set them themselves; the others got them from those files' imports until
+# each file's import was isolated): no tool gateway service, no master to ask for a lease
+os.environ.setdefault("TOSSIANAF_TOOLGATEWAY_DEV", "1")
+os.environ.setdefault("TOSSIANAF_MASTER_LEASE", "off")
+
 # repair-run records (psop_driver.drive) go to a scratch folder, never the agents' state folder
 os.environ.setdefault("TOSSIANAF_RUN_RECORDS", __import__("tempfile").mkdtemp(prefix="tossi-anaf-runs-"))
 
