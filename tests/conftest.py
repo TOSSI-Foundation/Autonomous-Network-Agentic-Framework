@@ -32,19 +32,79 @@ def _ours(name: str) -> bool:
     return name.split(".")[0] in _PKGS
 
 
-@pytest.fixture(autouse=True, scope="module")
-def _isolate_test_file():
+import types as _types
+
+_MISSING = object()
+
+
+def _snap():
     mods = {n: m for n, m in list(sys.modules.items()) if _ours(n) and m is not None}
-    attrs = {n: dict(vars(m)) for n, m in mods.items()}
-    env = dict(os.environ)
-    yield
-    for n in [n for n in list(sys.modules) if _ours(n)]:          # a module swapped for a stub: the real one back
-        if n in mods and sys.modules[n] is not mods[n]:
-            sys.modules[n] = mods[n]
+    return mods, {n: dict(vars(m)) for n, m in mods.items()}, dict(os.environ)
+
+
+def _restore(snap) -> None:
+    mods, attrs, env = snap
+    for n in [n for n in list(sys.modules) if _ours(n)]:
+        if n in mods:
+            if sys.modules[n] is not mods[n]:                     # a module swapped for a stub: the real one back
+                sys.modules[n] = mods[n]
+        elif not isinstance(sys.modules[n], _types.ModuleType):   # a stub where no real module was: gone again
+            del sys.modules[n]
     for n, saved in attrs.items():                                # every attribute a test re-bound: the original back
         cur = vars(mods[n])
+        for k in [k for k in cur if k not in saved and not isinstance(cur[k], _types.ModuleType)]:
+            delattr(mods[n], k)                                   # one a test added (a stub as a package attribute)
         for k, v in saved.items():
-            if cur.get(k) is not v:
+            if cur.get(k, _MISSING) is not v:
                 setattr(mods[n], k, v)
     os.environ.clear()
     os.environ.update(env)
+
+
+def _delta(before, after) -> dict:
+    """What importing one test file changed: its stubs, re-bound attributes and environment."""
+    bmods, battrs, benv = before
+    amods, aattrs, aenv = after
+    return {"modules": {n: m for n, m in amods.items() if bmods.get(n) is not m},
+            "attrs": [(bmods[n], k, v) for n, saved in battrs.items() if n in aattrs
+                      for k, v in aattrs[n].items() if saved.get(k, _MISSING) is not v],
+            "env": ({k: v for k, v in aenv.items() if benv.get(k) != v}, [k for k in benv if k not in aenv])}
+
+
+def _apply(d: dict) -> None:
+    for n, m in d["modules"].items():
+        sys.modules[n] = m
+    for mod, k, v in d["attrs"]:
+        setattr(mod, k, v)
+    put, gone = d["env"]
+    os.environ.update(put)
+    for k in gone:
+        os.environ.pop(k, None)
+
+
+# pytest imports EVERY test file before it runs any test: a file's import-time stubs (sys.modules swaps, patched module
+# attributes, os.environ) then reached every other file, and the last file imported won (2026-11-27: 49 of 54 failures
+# in a full run passed file by file). Each file's import is recorded and undone; its changes come back only while its
+# own tests run.
+_DELTAS: dict[str, dict] = {}
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_make_collect_report(collector):
+    if not isinstance(collector, pytest.Module):
+        yield
+        return
+    before = _snap()
+    yield
+    _DELTAS[str(collector.path)] = _delta(before, _snap())
+    _restore(before)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _isolate_test_file(request):
+    clean = _snap()
+    d = _DELTAS.get(str(request.path))
+    if d:
+        _apply(d)
+    yield
+    _restore(clean)
