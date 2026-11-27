@@ -265,10 +265,13 @@ def test_a_fault_only_the_operator_can_fix_is_held_while_it_looks_the_same():
     remediation._NEEDS_OP.clear()
 
 
-def test_an_operator_hold_survives_a_restart_and_ends_when_the_agent_can_do_more():
+def test_an_operator_hold_survives_a_restart_and_ends_when_the_agent_can_do_more(monkeypatch):
     """2026-10-22: holds were dict records in a store that keeps only numbers — every restart dropped them; and a hold
     'no typed action removes it' (ptp4l 56 years behind) would outlive the version that added the missing action."""
+    from TossiANAF_core import config as _cfg
     from TossiANAF_core.state import PersistentRecords
+    # "after a restart" = a new store on the SAME file: the folder the agent's store was opened in (at import)
+    monkeypatch.setattr(_cfg, "MEMORY_PATH", os.path.join(os.path.dirname(remediation._NEEDS_OP._path), "skillhub.db"))
     remediation._NEEDS_OP.clear()
     old = type("D", (), {"name": "infra-agent", "extra_primitives": {}})()
     new = type("D", (), {"name": "infra-agent", "extra_primitives": {"restart-host-service": lambda *a: None}})()
