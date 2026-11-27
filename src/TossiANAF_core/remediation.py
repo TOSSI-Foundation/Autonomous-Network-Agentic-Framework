@@ -26,6 +26,7 @@ import urllib.request
 from dataclasses import dataclass, field
 
 from TossiANAF_core import a2at_gates, actgate, config, guardian, memory, prompts, semantic, toolbox, toolgateway, tools
+from TossiANAF_core import target as _tg  # noqa: E402 - an instance of a further stack is known by its role
 from TossiANAF_core import refs
 from TossiANAF_core.model import ActionResult, Diagnosis, Domain, Runbook, Step
 from TossiANAF_core.perception import perceive
@@ -1538,7 +1539,7 @@ def _own_measured_root(ctx: Diagnosis, domain: Domain, facts: list[dict]) -> boo
     from TossiANAF_core import diagnosis as _dg
     fid = (ctx.fault_id or "")[5:] if (ctx.fault_id or "").startswith("fact:") else ""
     f = next((x for x in facts or [] if x.get("id") == fid), None)
-    return bool(f and f.get("cause_measured") and (f.get("owner") == _dg._OWNER.get(domain.name, domain.name)
+    return bool(f and f.get("cause_measured") and (f.get("owner") == _dg._OWNER.get(_tg.role_of(domain.name), domain.name)
                                                    or domain.name in config.EXECUTORS))
 
 
@@ -2718,7 +2719,7 @@ def _handoff_refusal(target: str, ctx: Diagnosis, domain: Domain, facts: list[di
         return ""
     fid = ctx.fault_id[5:]
     owner = next((f.get("owner") for f in facts or [] if f.get("id") == fid), None)
-    mine, theirs = _dg._OWNER.get(domain.name), _dg._OWNER.get(target)
+    mine, theirs = _dg._OWNER.get(_tg.role_of(domain.name)), _dg._OWNER.get(_tg.role_of(target))
     if not owner or owner != mine or owner == theirs:
         return ""
     me = next((f for f in facts or [] if f.get("id") == fid), None)

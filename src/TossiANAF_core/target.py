@@ -54,6 +54,18 @@ def role_of(agent: str) -> str:
     return next((r for r in _roles() if a == r or a.startswith(r + "-")), a)
 
 
+def sibling(role: str, agent: str | None = None) -> str:
+    """The instance of `role` that watches the same stack as `agent` (this instance by default): one stack's agents share a
+    suffix ('cu-agent-192-168-1-113' -> 'du-agent-192-168-1-113'); the first stack's are the plain role names. The infra
+    agent is the server's executor, named apart (INFRA_AGENT_NAME)."""
+    from TossiANAF_core import fleet
+    if role == fleet.INFRA:
+        return os.getenv("INFRA_AGENT_NAME") or fleet.INFRA
+    me = str(agent if agent is not None else (os.getenv("AGENT_NAME") or ""))
+    base = role_of(me)
+    return role + me[len(base):] if base and me.startswith(base) and base != me and base != fleet.INFRA else role
+
+
 def server_of(agent: str) -> str:
     """'infra-agent-192-168-1-115' -> '192-168-1-115'; '' for an instance on the TossiANAF host."""
     a = str(agent or "")

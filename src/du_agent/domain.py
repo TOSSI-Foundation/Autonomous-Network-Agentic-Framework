@@ -33,7 +33,9 @@ from TossiANAF_core import deploymode, hostspec, kubeapi, ocudu, ranscale, resta
 from TossiANAF_core.model import Domain, FaultSignature, Kpi, Match, Runbook, Signals, Step, fact
 from TossiANAF_core.names import LABEL
 
-NAME, OWNER = "du-agent", "du"
+# this instance's name: du-agent for the first RAN stack watched, du-agent-<server> for each further one (the fleet
+# supervisor sets AGENT_NAME; operator 2026-11-27: every stack has its own agents)
+NAME, OWNER = (os.getenv("AGENT_NAME") if str(os.getenv("AGENT_NAME") or "").startswith("du-agent") else "du-agent"), "du"
 # the DU this agent watched before it supervised many: the fallback instance while no DU carries the component label
 PRIMARY = os.getenv("TOSSIANAF_OCUDU_DU_DEPLOY", "ocudu-du")
 INSTANCES = os.getenv("TOSSIANAF_OCUDU_DU_INSTANCES", "app.kubernetes.io/component=du")    # every DU Deployment

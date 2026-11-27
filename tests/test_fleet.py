@@ -203,18 +203,30 @@ def test_watching_the_ran_on_three_and_the_core_on_five_binds_each_role_and_one_
     assert sv.infra_for("sdcore") is None                 # nothing reconciled yet: the snapshot is the last cycle's
 
 
-def test_a_second_core_waits_and_never_moves_the_running_one(monkeypatch):
+def test_every_watched_stack_gets_its_own_agents_and_the_first_keeps_the_plain_names(monkeypatch):
+    """Operator 2026-11-27: "two stacks ... a third, a fourth: I want all". The first stack of a kind keeps cu-agent,
+    du-agent; each further one gets <role>-<server> for ALL its roles, its own executors and its server's infra agent."""
     sv = _fleet(monkeypatch, {"five": {**FIVE, "watch_stacks": ["sdcore"]}}, {"five": DISC, "three": DISC})
     sv.plan()
     from master_agent import servers_api
     servers_api._reg()["three"] = {**THREE, "watch_stacks": ["ocudu", "sdcore"]}
     inst, status = sv.plan()
-    assert inst["tossicore-cp-agent"]["server"] == "five"
-    assert status["three/sdcore"]["state"] == "waits" and "five/sdcore" in status["three/sdcore"]["why"]
-    assert status["three/ocudu"]["state"] == "bound"
-    servers_api._reg()["five"] = {**FIVE, "watch_stacks": []}      # the operator stops watching five's core
-    inst, status = sv.plan()
-    assert inst["tossicore-cp-agent"]["server"] == "three" and "infra-agent-five" not in inst
+    assert inst["tossicore-cp-agent"]["server"] == "five"                    # the running one never moves
+    cp3 = inst["tossicore-cp-agent-three"]
+    assert (cp3["server"], cp3["stack"], cp3["role"], cp3["deploy"]) == ("three", "sdcore", "tossicore-cp-agent", "tossicore-cp-agent-three")
+    assert cp3["env"]["AGENT_NAME"] == "tossicore-cp-agent-three"
+    assert cp3["env"]["AGENT_ADVERTISE_URL"] == "http://tossicore-cp-agent-three.tossi-anaf:8000"
+    assert "tossicore-upf-agent-three" in inst and status["three/sdcore"]["state"] == "bound"
+    assert status["three/ocudu"]["state"] == "bound" and inst["du-agent"]["server"] == "three"    # the first RAN: plain names
+    assert inst["du-agent"]["env"]["TOSSIANAF_EXECUTORS"] == "infra-agent-three,cu-agent,du-agent"
+    servers_api._reg()["four"] = {**THREE, "address": "192.168.1.114", "watch_stacks": ["ocudu"]}
+    servers_api._SEEN["discovery"] = {"five": DISC, "three": DISC, "four": DISC}
+    inst, _ = sv.plan()
+    du4 = inst["du-agent-four"]                                             # a second RAN: its own, executors its own
+    assert du4["env"]["TOSSIANAF_EXECUTORS"] == "infra-agent-four,cu-agent-four,du-agent-four" and "cu-agent-four" in inst
+    servers_api._reg()["five"] = {**FIVE, "watch_stacks": []}              # the operator stops watching five's core
+    inst, _ = sv.plan()
+    assert "tossicore-cp-agent" not in inst and "infra-agent-five" not in inst and "tossicore-cp-agent-three" in inst
 
 
 def test_a_stack_without_agents_or_not_on_kubernetes_is_said_never_half_watched(monkeypatch):
@@ -568,9 +580,10 @@ def test_the_operator_chooses_stacks_on_the_tossi_anaf_host_too(monkeypatch):
     assert inst["du-agent"]["env"]["INFRA_AGENT_NAME"] == "infra-agent"
     assert inst["du-agent"]["server"] == me and status[f"{me}/ocudu"]["state"] == "bound"
     assert sapi.listing()["tossi_anaf_server"]["watch_stacks"] == ["ocudu"]
-    assert _self_host(sapi, ["sdcore"])["ok"]                          # five's core is watched: the host's waits
+    assert _self_host(sapi, ["sdcore"])["ok"]                          # five's core is watched: the host's gets its own
     inst, status = sv.plan()
-    assert status[f"{me}/sdcore"]["state"] == "waits" and inst["tossicore-cp-agent"]["server"] == "five"
+    assert status[f"{me}/sdcore"]["state"] == "bound" and inst["tossicore-cp-agent"]["server"] == "five"
+    assert inst[f"tossicore-cp-agent-{me}"]["server"] == me                # the second core's own agents (2026-11-27)
     assert _self_host(sapi, [])["ok"]
     sapi._self_rec()["watch"] = {"watch_stacks": []}
 

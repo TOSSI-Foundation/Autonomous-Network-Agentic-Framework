@@ -172,7 +172,7 @@ def _causal_diagnosis(s: Signals, domain: Domain, scored) -> Diagnosis | None:
     # a root another agent OWNS is investigated by that agent, which hands the cause over (A2A-T): the executor never
     # spends the one model slot on a second investigation of it (live 2026-09-29: the infra agent redid the CP agent's
     # finished NRF investigation for 8 min while the next NRF fault waited for the model)
-    owner_agent = (_AGENT_OF.get(rf.get("owner")) if domain.name in config.EXECUTORS and rf.get("owner") != mine
+    owner_agent = (target.sibling(_AGENT_OF[rf["owner"]], domain.name) if rf.get("owner") in _AGENT_OF and domain.name in config.EXECUTORS and rf.get("owner") != mine
                    and config.A2AT_HANDOFF else None)
     ext = _owner_investigation(rf) if owner_agent else None
     if owner_agent and not defer:
@@ -314,7 +314,7 @@ def _owner_investigation(rf: dict) -> dict | None:
     proven cause instead of re-investigating it."""
     import urllib.request
     from TossiANAF_core import datapath
-    agent = _AGENT_OF.get(rf.get("owner"))
+    agent = target.sibling(_AGENT_OF[rf["owner"]]) if rf.get("owner") in _AGENT_OF else None
     if not agent:
         return None
     try:

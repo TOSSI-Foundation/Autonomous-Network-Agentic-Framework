@@ -187,7 +187,9 @@ def cards() -> dict[str, str]:
 def _kb_lines(intent: str, owners: list[str]) -> list[str]:
     """Cited core / RAN doctrine that shares at least two of the intent's words (the KB answers loosely; anything else
     is noise), for an intent about the core or the RAN (TOSSIANAF_REFS_KB_DOMAINS)."""
-    if not (("ran" in KB_DOMAINS and set(owners) & _RAN_AGENTS) or ("core" in KB_DOMAINS and set(owners) & _CORE_AGENTS)):
+    from TossiANAF_core import target as _tg
+    roles = {_tg.role_of(o) for o in owners}               # an instance of a further stack is known by its role
+    if not (("ran" in KB_DOMAINS and roles & _RAN_AGENTS) or ("core" in KB_DOMAINS and roles & _CORE_AGENTS)):
         return []
     try:
         from TossiANAF_core import knowledge
