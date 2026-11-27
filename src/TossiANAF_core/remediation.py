@@ -159,7 +159,7 @@ def _kubectl_prim(a, authz, dry):  # a: {"args": [<any kubectl argv>]} — GENER
 
 # 3GPP Service-Based Interface (SBI) default ports per NF (omec / free5gc). Override with "port".
 _SBI_PORTS = {"nrf": 29510, "amf": 29518, "smf": 29502, "pcf": 29507, "udm": 29503, "udr": 29504,
-              "ausf": 29509, "nssf": 29531, "nef": 29591, "bsf": 29513, "chf": 29512, "webui": 5000}
+              "ausf": 29509, "nssf": 29531, "nef": 29591, "senf": 29545, "bsf": 29513, "chf": 29512, "webui": 5000}
 _SBI_READ = ("GET", "HEAD", "OPTIONS")
 
 

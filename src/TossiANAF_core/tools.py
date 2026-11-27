@@ -381,10 +381,10 @@ def deployed(nf: str) -> bool | None:
     return any(nf in n for n in _WORKLOADS["names"])
 
 
-# the 5G core's network-function types (3GPP TS 23.501 section 6.2, and the LMF of TS 23.273): a workload named after
+# the 5G core's network-function types (3GPP TS 23.501 section 6.2, the LMF of TS 23.273, the SenF of TS 23.137): a workload named after
 # one is an NF; any other workload in the core's namespace (its database, message bus, the NMS, helpers) supports the
 # NFs but is not one (live 2026-11-13: asked "how many NFs run", the agents counted MongoDB and missed NEF and NWDAF)
-NF_TYPES = frozenset(("amf", "smf", "upf", "nrf", "ausf", "udm", "udr", "pcf", "nssf", "nef", "nwdaf", "lmf", "chf",
+NF_TYPES = frozenset(("amf", "smf", "upf", "nrf", "ausf", "udm", "udr", "pcf", "nssf", "nef", "nwdaf", "lmf", "senf", "chf",
                       "bsf", "scp", "sepp", "smsf", "n3iwf", "nssaaf", "udsf", "gmlc", "tngf", "twif", "nsacf", "easdf",
                       "mbsmf", "mbsf", "dccf", "adrf", "mfaf", "eir"))
 
