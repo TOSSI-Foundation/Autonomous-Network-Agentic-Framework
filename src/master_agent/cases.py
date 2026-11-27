@@ -240,6 +240,8 @@ def _reflect(name: str) -> None:
             c.pop("reflection_error", None)
             config.log("CASES", f"{c.get('id')} {c.get('root')}: reflected — {out['lesson'][:160]}")
         _write(name, c)
+        # its own write: the folder's mtime may not move within one timestamp tick, so the next look reads it anyway
+        _REFLECT.pop("stamp", None)
     finally:
         _REFLECT["busy"] = False
 
