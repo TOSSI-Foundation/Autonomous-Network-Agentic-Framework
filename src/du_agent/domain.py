@@ -628,8 +628,10 @@ def _ul_power(cfg: dict, pci: str) -> dict:
                  and str(x.get("pci", common.get("pci"))) == str(pci)), {})
     out = {}
     for sec, key, default in UL_POWER:
-        # TODO(human): find this key's value — the cell's own section first, then the common one, else the default
-        pass
+        own = (cell.get(sec) if isinstance(cell.get(sec), dict) else {}).get(key)
+        shared = (common.get(sec) if isinstance(common.get(sec), dict) else {}).get(key)
+        value = own if own is not None else shared if shared is not None else default
+        out[key] = (value, default)
     return out
 
 

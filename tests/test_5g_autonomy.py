@@ -51,6 +51,14 @@ MTTD_BUDGET_S = int(os.getenv("MTTD_BUDGET_S", "150"))
 INTENT_TIMEOUT_S = int(os.getenv("INTENT_TIMEOUT_S", "240"))
 SKIP_CHAOS = os.getenv("SKIP_CHAOS", "0").lower() in ("1", "true", "yes")
 
+# a live-cluster suite (it changes the core's database): in a normal pytest run only when asked for
+try:
+    import pytest
+    pytestmark = pytest.mark.skipif(os.getenv("TOSSIANAF_LIVE_TESTS", "") != "1",
+                                    reason="live cluster suite: set TOSSIANAF_LIVE_TESTS=1 (or run it as a script)")
+except ImportError:  # run as a script without pytest
+    pass
+
 PASS = 0
 FAIL = 0
 FAILURES: list[str] = []
