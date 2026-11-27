@@ -28,6 +28,9 @@ os.environ["AGENT_STATE_DIR"] = _DIR
 os.environ["TOSSIANAF_SKILLS_RAG"] = "off"            # no Milvus in a test: only the KB part of the seam
 
 from TossiANAF_core import diagnose_llm, remediation, skillrag, knowledge  # noqa: E402
+# the switch these modules read once, at import: set on the module (conftest undoes it after this file)
+from TossiANAF_core import skillrag as _sw_skillrag  # noqa: E402
+_sw_skillrag.ENABLED = False
 
 TOKEN = "t-tossi-anaf"
 CALLS: list[str] = []

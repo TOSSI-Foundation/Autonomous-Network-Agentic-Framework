@@ -23,6 +23,9 @@ os.environ["TOSSIANAF_TOOLGATEWAY_DEV"] = "1"          # no gateway in unit test
 os.environ["AGENT_MEMORY_PATH"] = os.path.join(tempfile.mkdtemp(), "skillhub.db")
 
 from TossiANAF_core import checks, config, investigate, memory, model, tools  # noqa: E402
+# the switch these modules read once, at import: set on the module (conftest undoes it after this file)
+from TossiANAF_core import investigate as _sw_investigate  # noqa: E402
+_sw_investigate.NOISE_GATE = False
 
 CRASH_T = time.time() - 300
 BACKTRACE = ("2026-09-25T06:55:02.868631058Z F0925 06:55:02.868511 69865 debug.cc:407] A critical error has occured. "

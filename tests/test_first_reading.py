@@ -31,6 +31,11 @@ import TossiANAF_core  # noqa: E402
 
 sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
 from TossiANAF_core import checks, config, investigate, memory, model  # noqa: E402
+# the switch these modules read once, at import: set on the module (conftest undoes it after this file)
+from TossiANAF_core import investigate as _sw_investigate  # noqa: E402
+from TossiANAF_core import semantic as _sw_semantic  # noqa: E402
+_sw_investigate.NOISE_GATE = False
+_sw_semantic.ENABLED = False
 
 AGENT = "tossicore-cp-agent"
 NRF_LINE = ('nrf called 10.42.0.73:29518 9x in 10 min — no pod or service has that address. nrf log: "2026-09-29T01:41:'

@@ -26,6 +26,16 @@ import pytest
 os.environ.setdefault("TOSSIANAF_TOOLGATEWAY_DEV", "1")
 os.environ.setdefault("TOSSIANAF_MASTER_LEASE", "off")
 
+# modules that read an on/off switch once, at import: imported here with the defaults, before any test file sets the
+# switch in os.environ (2026-11-27: bench/run_bench's AGENT_SEMANTIC_MEMORY=off, first to import semantic, turned it off
+# for every later file). A file that wants a switch off sets it on the module (semantic.ENABLED = False).
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+for _m in ("TossiANAF_core.semantic", "TossiANAF_core.investigate", "TossiANAF_core.skillrag"):
+    try:
+        __import__(_m)
+    except Exception:  # noqa: BLE001 - a module that cannot be imported here is imported by its own tests
+        pass
+
 # repair-run records (psop_driver.drive) go to a scratch folder, never the agents' state folder
 os.environ.setdefault("TOSSIANAF_RUN_RECORDS", __import__("tempfile").mkdtemp(prefix="tossi-anaf-runs-"))
 
@@ -74,11 +84,14 @@ sys.meta_path.insert(0, _Watch())
 
 def _snap():
     mods = {n: m for n, m in list(sys.modules.items()) if _ours(n) and m is not None}
-    return mods, {n: dict(vars(m)) for n, m in mods.items()}, dict(os.environ)
+    attrs = {n: dict(vars(m)) for n, m in mods.items()}
+    # module-level dicts changed IN PLACE (checks.CHECKS[name] = stub): their contents too
+    tables = {(n, k): dict(v) for n, a in attrs.items() for k, v in a.items() if type(v) is dict}
+    return mods, attrs, dict(os.environ), tables
 
 
 def _restore(snap) -> None:
-    mods, attrs, env = snap
+    mods, attrs, env, tables = snap
     for n in [n for n in list(sys.modules) if _ours(n)]:
         if n in mods:
             if sys.modules[n] is not mods[n]:                     # a module swapped for a stub: the real one back
@@ -92,15 +105,21 @@ def _restore(snap) -> None:
         for k, v in saved.items():
             if cur.get(k, _MISSING) is not v:
                 setattr(mods[n], k, v)
+    for (n, k), saved in tables.items():
+        cur = vars(mods[n]).get(k)
+        if type(cur) is dict and cur != saved:
+            cur.clear()
+            cur.update(saved)
     os.environ.clear()
     os.environ.update(env)
 
 
 def _delta(before, after) -> dict:
     """What importing one test file changed: its stubs, re-bound attributes and environment."""
-    bmods, battrs, benv = before
-    amods, aattrs, aenv = after
-    return {"modules": {n: m for n, m in amods.items() if bmods.get(n) is not m},
+    bmods, battrs, benv, btables = before
+    amods, aattrs, aenv, atables = after
+    return {"tables": {key: v for key, v in atables.items() if key in btables and btables[key] != v},
+            "modules": {n: m for n, m in amods.items() if bmods.get(n) is not m},
             "attrs": [(bmods[n], k, v) for n, saved in battrs.items() if n in aattrs
                       for k, v in aattrs[n].items() if saved.get(k, _MISSING) is not v],
             "env": ({k: v for k, v in aenv.items() if benv.get(k) != v}, [k for k in benv if k not in aenv])}
@@ -111,6 +130,11 @@ def _apply(d: dict) -> None:
         sys.modules[n] = m
     for mod, k, v in d["attrs"]:
         setattr(mod, k, v)
+    for (n, k), v in d.get("tables", {}).items():
+        cur = vars(sys.modules[n]).get(k) if n in sys.modules else None
+        if type(cur) is dict:
+            cur.clear()
+            cur.update(v)
     put, gone = d["env"]
     os.environ.update(put)
     for k in gone:
@@ -135,6 +159,7 @@ def pytest_make_collect_report(collector):
     for n, (mod, fresh) in list(_FRESH.items()):                 # first imported by this file: clean = just imported
         if n not in before[0] and n in after[0]:
             before[0][n], before[1][n] = mod, fresh
+            before[3].update({(n, k): dict(v) for k, v in fresh.items() if type(v) is dict})
     _DELTAS[str(collector.path)] = _delta(before, after)
     _restore(before)
 

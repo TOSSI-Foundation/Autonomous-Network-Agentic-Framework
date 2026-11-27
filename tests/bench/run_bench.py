@@ -44,6 +44,9 @@ import TossiANAF_core  # noqa: E402
 if "TossiANAF_core.psop_driver" not in sys.modules:           # no A2A-T in a benchmark
     sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = SimpleNamespace(call=lambda *a, **k: None)
 from TossiANAF_core import causality, checks, config, investigate, memory, semantic  # noqa: E402
+# the switch these modules read once, at import: set on the module (conftest undoes it after this file)
+from TossiANAF_core import semantic as _sw_semantic  # noqa: E402
+_sw_semantic.ENABLED = False
 
 RANK = {"undetermined": 0, "probable": 1, "proven": 2}
 OWNER = {"tossicore-cp-agent": "cp", "tossicore-upf-agent": "upf", "infra-agent": "infra"}

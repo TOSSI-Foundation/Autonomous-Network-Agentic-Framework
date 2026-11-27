@@ -20,6 +20,9 @@ os.environ.setdefault("AGENT_MEMORY_PATH", os.path.join(tempfile.mkdtemp(), "ski
 os.environ["AGENT_INVESTIGATE"] = "off"          # stage 3 has its own scorecard (tests/test_investigation.py)
 
 from TossiANAF_core import causality, diagnosis, model  # noqa: E402
+# the switch these modules read once, at import: set on the module (conftest undoes it after this file)
+from TossiANAF_core import investigate as _sw_investigate  # noqa: E402
+_sw_investigate.ENABLED = False
 
 diagnosis.semantic.recall_similar = lambda *a, **k: []
 diagnosis._llm_pick = lambda *a, **k: None
