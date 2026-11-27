@@ -298,6 +298,9 @@ def event(params: dict) -> dict:
         return {"ok": True, "incident": inc["id"], "status": inc["status"]}
 
 
+RUN_ID_SEARCH = 100                     # run ids looked at past the attempts count before one is taken anyway
+
+
 def _recorded(run_id: str) -> bool:
     """A repair run with this id was already recorded by the driver (its answer would be restored, not asked)."""
     try:
@@ -320,7 +323,10 @@ def begin_run(root: str, executor: str, owner_agent: str, cause: str) -> str:
         # the master replayed that answer in the same second; the executor was never asked)
         held = {r.get("run_id") for r in runs if not r.get("finished")}
         n = int(inc.get("attempts") or 0) + 1
-        while f"{inc['id']}-a{n}" not in held and _recorded(f"{inc['id']}-a{n}"):
+        # bounded: records that cannot be read count as taken, and with ALL of them unreadable (a broken records folder)
+        # an open search would never end - under the lock every incident waits on (2026-11-27, a test's driver stub)
+        last = n + RUN_ID_SEARCH
+        while n < last and f"{inc['id']}-a{n}" not in held and _recorded(f"{inc['id']}-a{n}"):
             n += 1
         inc["attempts"] = n - 1
         run_id = f"{inc['id']}-a{n}"

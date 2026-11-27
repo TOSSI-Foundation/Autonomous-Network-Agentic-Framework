@@ -113,15 +113,16 @@ def test_incidents_follow_the_agents_and_close_when_the_root_clears():
                                                                                       "resolved"]
 
 
-def test_an_agent_asks_the_master_before_changing_anything():
+def test_an_agent_asks_the_master_before_changing_anything(monkeypatch):
     import TossiANAF_core
     from TossiANAF_core import actgate
     from types import SimpleNamespace
     asked = []
     stub = SimpleNamespace(call=lambda agent, skill, params, timeout_s=30: asked.append((agent, skill, params))
-                           or {"granted": False, "reason": "gnb-n2 failing — upstream first"})
-    sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = stub
-    actgate.MASTER_LEASE = True
+                           or {"granted": False, "reason": "gnb-n2 failing — upstream first"}, load_run=lambda run_id: None)
+    monkeypatch.setitem(sys.modules, "TossiANAF_core.psop_driver", stub)       # put back after this test
+    monkeypatch.setattr(TossiANAF_core, "psop_driver", stub, raising=False)
+    monkeypatch.setattr(actgate, "MASTER_LEASE", True)
     actgate._inflight.clear()
     actgate._settle.clear()
     actgate._loaded["done"] = True
@@ -130,7 +131,7 @@ def test_an_agent_asks_the_master_before_changing_anything():
     assert asked[0][:2] == ("master-agent", "repair-lease") and asked[0][2]["root"] == "bess-drops"
 
 
-def test_the_master_drives_a_repair_as_a_recorded_run():
+def test_the_master_drives_a_repair_as_a_recorded_run(monkeypatch):
     import TossiANAF_core
     from types import SimpleNamespace
     from master_agent import a2a_skills
@@ -138,8 +139,10 @@ def test_the_master_drives_a_repair_as_a_recorded_run():
     driven = []
     stub = SimpleNamespace(drive=lambda agent, skill, params, run_id, retry=None, timeout_s=0, alive=None: driven.append(
         (agent, skill, run_id, retry)) or {"outputs": {"resolved": True, "reason": "route restored; verified"},
-                                          "completed": True, "error": None, "run_id": run_id, "retries": 1, "restored": 0})
-    sys.modules["TossiANAF_core.psop_driver"] = TossiANAF_core.psop_driver = stub
+                                          "completed": True, "error": None, "run_id": run_id, "retries": 1, "restored": 0},
+                           load_run=lambda run_id: None)
+    monkeypatch.setitem(sys.modules, "TossiANAF_core.psop_driver", stub)       # put back after this test
+    monkeypatch.setattr(TossiANAF_core, "psop_driver", stub, raising=False)
     out = a2a_skills.drive_incident({"root": "upf-route-to-gnb", "executor": "infra-agent", "from": "tossicore-upf-agent",
                                      "payload": {"diagnosis": {"investigation": {"cause": "gNB N3 routed via eth0"}}}})
     inc = incidents.snapshot()["incidents"][0]
@@ -244,3 +247,16 @@ def test_a_missing_route_to_a_gnb_is_not_called_stale_when_the_downlink_does_not
     assert judge._route_to_gnb(m)[0]["status"] == "fail"                                     # no trace yet: still a fault
     ok = judge._route_to_gnb({**m, "hop:upf-downlink-forward": {"status": "ok"}})[0]
     assert ok["status"] == "ok" and "programmed-route list is stale" in ok["evidence"]       # it flows: the list is stale
+
+
+def test_unreadable_run_records_never_hang_the_incident_registry(monkeypatch):
+    """Every run record unreadable (a broken records folder): the master still hands out a run id, at once."""
+    from TossiANAF_core import psop_driver
+    reset()
+
+    def broken(run_id):
+        raise OSError("records folder unreadable")
+    monkeypatch.setattr(psop_driver, "load_run", broken)
+    t0 = time.time()
+    rid = incidents.begin_run("bess-drops", "infra-agent", "tossicore-upf-agent", "c")
+    assert time.time() - t0 < 5 and rid.endswith(f"-a{1 + incidents.RUN_ID_SEARCH}")
