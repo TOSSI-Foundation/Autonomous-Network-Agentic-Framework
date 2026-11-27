@@ -3656,8 +3656,10 @@ def _remediate_gated(diag: Diagnosis, domain: Domain, dry_run: bool = False) -> 
     # message, not an action — its own freeze does not apply; the executor's gate and freeze govern the change)
     # (a known fault included: before, a stored fix made a FROZEN owner skip the hand-off — it could not act, so a
     # recurring fault the agents had fixed before was never repaired)
-    if (not dry_run and config.A2AT_HANDOFF and domain.name not in config.EXECUTORS
-            and diag.fault_id not in domain.runbooks):
+    # an executor that is itself frozen hands off too (live 2026-11-27: cu-agent listed as an executor of its stack but
+    # frozen by its deployment: a proven CU hang sat 3 h, "nothing executed", never handed to the server's infra agent)
+    if (not dry_run and config.A2AT_HANDOFF and diag.fault_id not in domain.runbooks
+            and (domain.name not in config.EXECUTORS or (frozen and not allowed)) and _executor_for(domain.name)):
         return _handoff_a2at(diag, domain)
     if frozen and not allowed:
         config.log("FROZEN", f"{domain.name}: would remediate {diag.fault_id} ({diag.confidence:.2f}) — "
@@ -3831,6 +3833,13 @@ def handoff_acted(out: dict | None) -> bool:
     return any(isinstance(t, dict) and (t.get("ok") or _applied(t.get("detail"))) for t in (out or {}).get("steps") or [])
 
 
+def _executor_for(me: str) -> str:
+    """The executor a fault is handed to: never the agent itself; the server's infra agent first."""
+    others = sorted(e for e in config.EXECUTORS if e != me)
+    infra = os.getenv("INFRA_AGENT_NAME", "")
+    return infra if infra in others else (others[0] if others else "")
+
+
 def _handoff_a2at(diag: Diagnosis, domain: Domain) -> RemediationResult:
     """The agent that diagnosed a fault is not the one that may change the stack: it hands the PROVEN
     diagnosis to the executor over A2A-T (Task-T 'remediate', structured) and keeps perceiving — the executor
@@ -3848,7 +3857,7 @@ def _handoff_a2at(diag: Diagnosis, domain: Domain) -> RemediationResult:
     if known:                                  # FAST PATH: the same fault, fixed and verified before: no LLM wait
         config.log("A2A-T", f"{domain.name}: {key} is a KNOWN fault ({known}) — handing it over now, without "
                             f"waiting for an investigation")
-    executor = sorted(config.EXECUTORS)[0]
+    executor = _executor_for(domain.name)
     facts = _quick(domain).facts
     rid = actgate.root_of(diag)
     keep = {rid, *actgate.impacted(diag, facts)}
