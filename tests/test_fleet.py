@@ -228,6 +228,33 @@ def test_a_stack_without_agents_or_not_on_kubernetes_is_said_never_half_watched(
     assert sv.plan() == ({}, {})
 
 
+def test_a_stopped_cluster_keeps_its_servers_infra_agent_to_start_it_and_its_bindings(monkeypatch):
+    """Three after a power cut (2026-11-27): rke2 installed, not started at boot. Its watched RAN is not gone: the
+    infra agent stays (its restore-known-good starts the cluster), the RAN's own agents wait, nothing is unbound."""
+    sv = _fleet(monkeypatch, {"three": {**THREE, "watch_stacks": ["ocudu"]}}, {"three": DISC})
+    inst, _ = sv.plan()
+    assert {"cu-agent", "du-agent", "infra-agent-three"} <= set(inst)
+    from master_agent import servers_api
+    down = {"host": {}, "addrs": [], "nics": [], "k8s": False, "workloads": [], "discovered_at": 2e9,
+            "k8s_flavour": {"name": "RKE2", "readable": False, "stopped": True}}
+    servers_api._SEEN["discovery"] = {"three": down}
+    for _ in range(3):                                            # long past GONE_S: still not gone
+        inst, status = sv.plan()
+    assert set(inst) == {"infra-agent-three"} and inst["infra-agent-three"]["env"]["TOSSIANAF_HOST_ADDRESS"] == "192.168.1.113"
+    assert status["three/ocudu"]["state"] == "waiting" and "RKE2 on 192.168.1.113 is stopped" in status["three/ocudu"]["why"]
+    assert {x["stack"] for x in sv._bindings().values()} == {"ocudu"}     # kept: back as soon as the cluster runs
+    servers_api._SEEN["discovery"] = {"three": DISC}
+    inst, status = sv.plan()
+    assert {"cu-agent", "du-agent", "infra-agent-three"} <= set(inst) and status["three/ocudu"]["state"] == "bound"
+
+
+def test_a_server_never_watched_gets_no_agent_even_with_its_cluster_stopped(monkeypatch):
+    down = {"host": {}, "addrs": [], "nics": [], "k8s": False, "workloads": [], "discovered_at": 2e9,
+            "k8s_flavour": {"name": "RKE2", "readable": False, "stopped": True}}
+    sv = _fleet(monkeypatch, {"three": {**THREE, "watch_stacks": []}}, {"three": down})
+    assert sv.plan() == ({}, {})
+
+
 def _dep(name, env=(), labels=None):
     return {"apiVersion": "apps/v1", "kind": "Deployment",
             "metadata": {"name": name, "namespace": "tossi-anaf", "resourceVersion": "7", "uid": "u",

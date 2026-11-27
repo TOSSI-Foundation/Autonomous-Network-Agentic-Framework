@@ -142,6 +142,7 @@ def plan() -> tuple[dict, dict]:
     reg, disc = _servers()
     b = _bindings()
     status: dict = {}
+    restore: dict[str, dict[str, list[str]]] = {}        # a server whose Kubernetes is stopped: only its infra agent
     for role, x in list(b.items()):                      # released: the stack is no longer watched (or the server went)
         if x["server"] not in reg or x["stack"] not in (reg[x["server"]].get("watch_stacks") or []):
             del b[role]
@@ -160,6 +161,17 @@ def plan() -> tuple[dict, dict]:
                 status[key] = {"state": "waiting", "why": "waiting for the first discovery of this server"}
                 continue
             nss = found.get(stack) or []
+            if not nss and ((disc.get(name) or {}).get("k8s_flavour") or {}).get("stopped"):
+                # Kubernetes installed but not running there (a power cut, a cluster not started at boot: three
+                # 2026-11-27): its stacks are not gone. Their bindings stay, and the server keeps its infra agent, whose
+                # restore-known-good starts the cluster; the stack's own agents wait until it runs
+                _MISSING.pop(key, None)
+                prev = next((x["namespaces"] for x in b.values() if (x["server"], x["stack"]) == (name, stack)), [])
+                restore.setdefault(name, {})[stack] = prev
+                kf = (disc.get(name) or {}).get("k8s_flavour") or {}
+                status[key] = {"state": "waiting", "why": f"{kf.get('name') or 'Kubernetes'} on {rec.get('address') or name} is "
+                               "stopped (it did not start at boot): its infra agent starts it, then this stack's agents"}
+                continue
             if not nss:
                 # measured on the discoveries, not the clock (live 2026-11-14: TossiCore destroyed and deployed again
                 # within 5 minutes; the last discovery was still from before the new deploy, so its agents were
@@ -189,13 +201,20 @@ def plan() -> tuple[dict, dict]:
     inst: dict = {}
     per_server: dict[str, dict[str, list[str]]] = {}
     for role, x in b.items():
+        if x["server"] in restore and x["stack"] in restore[x["server"]]:
+            continue                                     # its cluster is down: its agents wait (the infra agent stays)
         per_server.setdefault(x["server"], {})[x["stack"]] = x["namespaces"]
+    for server, stacks in restore.items():               # the infra agent of a server whose cluster is stopped
+        for stack, nss in stacks.items():
+            per_server.setdefault(server, {}).setdefault(stack, nss)
     for server, stacks in per_server.items():
         rec = reg[server]
         # the TossiANAF host's own stacks are executed by its own infra agent (no second one on the same host)
         infra = fleet.INFRA if rec.get("self") else target.instance(fleet.INFRA, server)
         for stack, nss in stacks.items():
             spec = fleet.stack_spec(stack)
+            if stack in restore.get(server, {}):
+                continue                                 # status already says why; only the infra agent runs
             for role in spec["roles"]:
                 env = {k: fleet.fill(v, nss, infra) for k, v in (spec.get("env") or {}).items()}
                 env.update(TOSSIANAF_TARGET=f"{server}/{stack}", KUBECONFIG=f"{MOUNT}/kubeconfig",
