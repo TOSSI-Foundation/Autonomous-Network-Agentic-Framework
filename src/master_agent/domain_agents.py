@@ -91,7 +91,10 @@ def _upsert(base: str, org: str, name: str, c: dict, headers: dict) -> None:
 
 
 def keep_loop(sleep=time.sleep) -> None:
-    from common.registry_client import registry_auth_headers
+    try:
+        from common.registry_client import registry_auth_headers
+    except Exception:  # noqa: BLE001 - its HTTP library missing: the cards still go, without the registry token
+        registry_auth_headers = dict
     base = (f"http://{os.getenv('REGISTRY_CENTER_HOST', f'tossi-anaf-registry.{NS}')}"
             f":{os.getenv('REGISTRY_CENTER_PORT', '5000')}")
     while True:
