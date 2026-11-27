@@ -32,9 +32,39 @@ def _ours(name: str) -> bool:
     return name.split(".")[0] in _PKGS
 
 
+import importlib.abc as _iabc
 import types as _types
 
 _MISSING = object()
+_FRESH: dict[str, tuple] = {}       # each of our modules: (module, its attributes the moment its import finished)
+
+
+class _Watch(_iabc.MetaPathFinder):
+    """Records each of our modules' attributes right after it is imported: the clean state of a module a test file
+    imports first and then patches (no snapshot before that file's import holds it)."""
+    def find_spec(self, name, path, target=None):
+        if not _ours(name):
+            return None
+        for f in sys.meta_path:
+            if f is self or not hasattr(f, "find_spec"):
+                continue
+            spec = f.find_spec(name, path, target)
+            if spec is not None:
+                break
+        else:
+            return None
+        ld = spec.loader
+        if ld is not None and hasattr(ld, "exec_module") and not getattr(ld, "_tossi_watched", False):
+            orig = ld.exec_module
+
+            def exec_module(module, _orig=orig):
+                _orig(module)
+                _FRESH[module.__name__] = (module, dict(vars(module)))
+            ld.exec_module, ld._tossi_watched = exec_module, True
+        return spec
+
+
+sys.meta_path.insert(0, _Watch())
 
 
 def _snap():
@@ -96,7 +126,11 @@ def pytest_make_collect_report(collector):
         return
     before = _snap()
     yield
-    _DELTAS[str(collector.path)] = _delta(before, _snap())
+    after = _snap()
+    for n, (mod, fresh) in list(_FRESH.items()):                 # first imported by this file: clean = just imported
+        if n not in before[0] and n in after[0]:
+            before[0][n], before[1][n] = mod, fresh
+    _DELTAS[str(collector.path)] = _delta(before, after)
     _restore(before)
 
 
