@@ -128,13 +128,14 @@ def test_an_agent_registers_again_when_the_registry_forgot_it():
     finally:
         srv.shutdown()
     registered = []
-    real = (registry_keep.REGISTRY_REFRESH_S, registry_keep.card_present)
-    registry_keep.REGISTRY_REFRESH_S, registry_keep.card_present = 0.05, lambda org, name: False
+    # the first look comes after REGISTRY_FAST_S (the registry may be down at the agent's start), later ones after the refresh
+    real = (registry_keep.REGISTRY_REFRESH_S, registry_keep.REGISTRY_FAST_S, registry_keep.card_present)
+    registry_keep.REGISTRY_REFRESH_S, registry_keep.REGISTRY_FAST_S, registry_keep.card_present = 0.05, 0.05, lambda org, name: False
     try:
         registry_keep.keep_registered("tossicore", "infra-agent", lambda: registered.append(1))
         time.sleep(0.3)
     finally:
-        registry_keep.REGISTRY_REFRESH_S, registry_keep.card_present = real
+        registry_keep.REGISTRY_REFRESH_S, registry_keep.REGISTRY_FAST_S, registry_keep.card_present = real
     assert registered                                              # the missing card was registered again
 
 
