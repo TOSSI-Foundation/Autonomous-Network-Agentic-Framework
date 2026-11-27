@@ -330,9 +330,10 @@ def run(domain: Domain) -> None:
     uvicorn.run(app, host=host, port=port, timeout_graceful_shutdown=int(os.getenv("TOSSIANAF_HTTP_STOP_S", "20")))
 
 
-def serve_skills(name: str, org: str, description: str, handlers: dict, port: int, advertise: str) -> None:
+def serve_skills(name: str, org: str, description: str, handlers: dict, port: int, advertise: str, resolve=None) -> None:
     """A2A-T server for an agent without a Domain (the master agent): each skill is a function
-    params -> outputs dict. Same card extensions, Task-T dispatch and registry upsert as a domain agent."""
+    params -> outputs dict. Same card extensions, Task-T dispatch and registry upsert as a domain agent. resolve(skill_id):
+    the function for a skill not in handlers (the skills the master serves for the agents on servers), or None."""
     payload = {
         "name": name, "description": description, "version": "1.0.0", "provider": {"organization": org},
         "defaultInputModes": ["application/json"], "defaultOutputModes": ["application/json"],
@@ -357,11 +358,12 @@ def serve_skills(name: str, org: str, description: str, handlers: dict, port: in
                                                                     text=f"{name} accepted '{skill_id}'"))
             context.current_task = Task(); context.current_task.CopyFrom(task)
             await event_queue.enqueue_event(task)
-            fn = handlers.get(skill_id)
+            fn = handlers.get(skill_id) or (resolve(skill_id) if resolve else None)
             if fn is None:
                 await _status(context, event_queue, tid, cid, TaskState.TASK_STATE_REJECTED, f"unknown skill '{skill_id}'")
                 return
-            if not _authorized(context)[0]:
+            ok, approval = _authorized(context)
+            if not ok:
                 await _status(context, event_queue, tid, cid, TaskState.TASK_STATE_REJECTED,
                               "unauthenticated: agent token required")
                 return
@@ -369,7 +371,7 @@ def serve_skills(name: str, org: str, description: str, handlers: dict, port: in
             trace = _trace(context, f"{name}|{skill_id}|{tid[:8]}")
 
             def _call():
-                with config.correlation(trace):
+                with config.correlation(trace), config.approval(approval):     # the approval lives for this request only
                     return fn(params or {})
             try:
                 out = await asyncio.to_thread(_call)

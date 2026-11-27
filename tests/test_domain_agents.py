@@ -10,6 +10,7 @@ from master_agent import domain_agents as da  # noqa: E402
 
 def setup_function():
     da._seen.clear()
+    da._tokens.clear()
 
 
 def test_an_agent_that_introduces_itself_gets_a_card_in_its_domain():
@@ -55,3 +56,104 @@ def test_the_registry_keep_loop_upserts_every_live_card():
     finally:
         da._upsert = real
     assert calls == [("o1", "o1-agent")]
+
+
+# --- a plan step for one of them: the master makes the agent's own REST call -------------------------------------- #
+import json  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+from http.server import BaseHTTPRequestHandler, HTTPServer  # noqa: E402
+
+import pytest  # noqa: E402
+
+
+def _fake_agent(calls):
+    class H(BaseHTTPRequestHandler):
+        def _go(self, method):
+            n = int(self.headers.get("Content-Length") or 0)
+            calls.append((method, self.path, self.headers.get("Authorization"), json.loads(self.rfile.read(n) or b"null")))
+            code, out = (404, {"detail": "no such stack"}) if "missing" in self.path else (200, {"job": "j1"})
+            data = json.dumps(out).encode()
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):  # noqa: N802
+            self._go("GET")
+
+        def do_POST(self):  # noqa: N802
+            self._go("POST")
+
+        def log_message(self, *a):
+            pass
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def _ran(url):
+    return da.announce({"name": "ran-deploy-agent", "domain": "ran", "url": url, "server": "192.0.2.9", "token": "t0k",
+                        "skills": [{"id": "status", "call": {"method": "GET", "path": "/stacks/{stack}/status"}},
+                                   {"id": "deploy", "call": {"method": "POST", "path": "/stacks/{stack}/deploy"}},
+                                   {"id": "running"}]})
+
+
+def test_its_card_points_at_the_master_and_never_carries_its_token():
+    _ran("http://192.0.2.9:8096/api/deploy")
+    (_, _, c), = da.cards()
+    assert c["supportedInterfaces"][0]["url"] == da.a2a_url()
+    ids = {s["id"]: s for s in c["skills"]}
+    assert set(ids) == {"ran-deploy-agent.status", "ran-deploy-agent.deploy", "running"}
+    assert "changes-network" in ids["ran-deploy-agent.deploy"]["tags"] and "changes-network" not in ids["ran-deploy-agent.status"]["tags"]
+    assert "t0k" not in json.dumps(c) and "t0k" not in json.dumps(da.listing())
+
+
+def test_a_read_step_is_the_agents_get_with_its_token_and_the_plan_words_left_out():
+    calls = []
+    srv = _fake_agent(calls)
+    _ran(f"http://127.0.0.1:{srv.server_port}/api/deploy")
+    out = da.resolve("ran-deploy-agent.status")({"stack": "isac-live", "instruction": "how is it", "verbose": 1})
+    assert out["ok"] and out["result"] == {"job": "j1"} and out["server"] == "192.0.2.9"
+    assert calls == [("GET", "/api/deploy/stacks/isac-live/status?verbose=1", "Bearer t0k", None)]
+    srv.shutdown()
+
+
+def test_a_step_that_changes_the_network_needs_the_operators_approval():
+    from TossiANAF_core import config
+    calls = []
+    srv = _fake_agent(calls)
+    _ran(f"http://127.0.0.1:{srv.server_port}/api/deploy")
+    run = da.resolve("ran-deploy-agent.deploy")
+    with pytest.raises(PermissionError):
+        run({"stack": "isac-live"})
+    assert calls == []
+    with config.approval("operator-ok"):
+        run({"stack": "isac-live", "components": ["du"]})
+    assert calls == [("POST", "/api/deploy/stacks/isac-live/deploy", "Bearer t0k", {"components": ["du"]})]
+    srv.shutdown()
+
+
+def test_a_bad_or_missing_name_never_reaches_the_agent_and_its_refusal_comes_back():
+    calls = []
+    srv = _fake_agent(calls)
+    _ran(f"http://127.0.0.1:{srv.server_port}/api/deploy")
+    run = da.resolve("ran-deploy-agent.status")
+    for bad in ({}, {"stack": "../../etc"}, {"stack": "a/b"}, {"stack": "x?y=1"}):
+        with pytest.raises(ValueError):
+            run(bad)
+    assert calls == []
+    with pytest.raises(RuntimeError, match="no such stack"):
+        run({"stack": "missing"})
+    srv.shutdown()
+
+
+def test_unknown_skills_and_skills_without_a_call_are_not_served_and_a_silent_agent_is_refused():
+    _ran("http://127.0.0.1:9/api/deploy")
+    assert da.resolve("ran-deploy-agent.running") is None
+    assert da.resolve("ran-deploy-agent.nope") is None
+    assert da.resolve("service-status") is None
+    run = da.resolve("ran-deploy-agent.status")
+    da._seen["ran-deploy-agent"]["seen"] = time.time() - da.TTL_S - 5
+    with pytest.raises(RuntimeError, match="may be down"):
+        run({"stack": "s1"})

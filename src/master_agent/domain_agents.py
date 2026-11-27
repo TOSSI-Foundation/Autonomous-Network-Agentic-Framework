@@ -10,6 +10,9 @@ agent card, with its domain and role, and puts them back after a registry restar
   listing()       the agents seen, each with how long ago (the NMS Agents page)
   cards()         the A2A cards of the live ones (seen within TTL_S)
   keep_loop()     every KEEP_S: every live card upserted into the registry (create, then full replace)
+  resolve(id)     a plan step for one of them ("<agent>.<skill>", sent by the Orchestration Center to this master, the
+                  address on their cards): the agent's own REST call - its method and path, the params filled in, its
+                  token. A call that changes something (not GET) runs only with the operator's approval.
 """
 from __future__ import annotations
 
@@ -18,6 +21,8 @@ import os
 import re
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 
 from TossiANAF_core.names import NS
@@ -27,7 +32,13 @@ KEEP_S = int(os.getenv("TOSSIANAF_DOMAIN_AGENT_KEEP_S", "60"))
 DOMAINS = ("core", "ran", "smo", "ric", "o1", "infra", "platform")
 ROLES = ("MAO", "worker")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{1,62}")
+METHODS = ("GET", "POST", "PUT")
+PATH = re.compile(r"/[A-Za-z0-9/_.{}-]{0,200}")
+VALUE = re.compile(r"[A-Za-z0-9_.-]{1,100}")              # what a {placeholder} in a path may become
+NOT_PARAMS = ("instruction", "intent", "user_intent", "from", "question", "request")   # the plan's words, not the agent's
+CALL_TIMEOUT_S = int(os.getenv("TOSSIANAF_DOMAIN_CALL_TIMEOUT_S", "60"))
 _seen: dict[str, dict] = {}
+_tokens: dict[str, str] = {}                              # each agent's API token: kept here only, never listed or logged
 _lock = threading.Lock()
 
 
@@ -46,9 +57,16 @@ def announce(body: dict, now: float | None = None) -> dict:
     skills = []
     for s in (body.get("skills") or [])[:50]:
         if isinstance(s, dict) and re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,62}", str(s.get("id") or "")):
-            skills.append({"id": s["id"], "name": str(s.get("name") or s["id"])[:80],
-                           "description": str(s.get("description") or "")[:400], "tags": [domain]})
+            sk = {"id": s["id"], "name": str(s.get("name") or s["id"])[:80],
+                  "description": str(s.get("description") or "")[:400], "tags": [domain]}
+            c = s.get("call") if isinstance(s.get("call"), dict) else {}
+            if str(c.get("method") or "").upper() in METHODS and PATH.fullmatch(str(c.get("path") or "")):
+                sk["call"] = {"method": c["method"].upper(), "path": c["path"]}
+            skills.append(sk)
+    token = body.get("token")
     with _lock:
+        if isinstance(token, str) and 0 < len(token) <= 400:
+            _tokens[name] = token
         _seen[name] = {"name": name, "domain": domain, "role": role, "url": url, "server": server[:120],
                        "description": str(body.get("description") or "")[:400], "skills": skills,
                        "seen": now if now is not None else time.time()}
@@ -62,16 +80,38 @@ def listing(now: float | None = None) -> list[dict]:
                 for a in sorted(_seen.values(), key=lambda a: (a["domain"], a["name"]))]
 
 
+def a2a_port() -> int:
+    """The master's A2A-T port: a number only (Kubernetes sets MASTER_A2A_PORT=tcp://ip:port for a Service of that name)."""
+    raw = [v for v in (os.getenv("MASTER_A2A_PORT"), os.getenv("ASSURANCE_A2A_PORT")) if v and v.strip().isdigit()]
+    return int(raw[0]) if raw else 8000
+
+
+def a2a_url() -> str:
+    return os.getenv("AGENT_ADVERTISE_URL", f"http://master-a2a.{NS}:{a2a_port()}")
+
+
+def _skill(a: dict, s: dict) -> dict:
+    out = {k: v for k, v in s.items() if k != "call"}
+    if s.get("call"):           # the plan step comes to this master, which makes the agent's own call
+        out["id"] = f"{a['name']}.{s['id']}"
+        if s["call"]["method"] != "GET":
+            out["tags"] = [*s["tags"], "changes-network"]
+    return out
+
+
 def card(a: dict) -> dict:
-    """The agent's A2A card, in the shape the master's own card has (watcher._self_card)."""
+    """The agent's A2A card, in the shape the master's own card has (watcher._self_card). An agent whose skills say how
+    to call them gets this master's A2A-T address (the master relays each step to it); otherwise its own."""
     role = "domain orchestrator (MAO)" if a["role"] == "MAO" else "agent"
+    relayed = any(s.get("call") for s in a["skills"])
     return {"name": a["name"],
             "description": a["description"] or f"TOSSI {a['domain'].upper()} {role} on {a['server'] or 'a server'}",
             "version": "1.0.0", "provider": {"organization": a["domain"]},
             "defaultInputModes": ["application/json"], "defaultOutputModes": ["application/json"],
             "capabilities": {"streaming": False, "pushNotifications": False},
-            "supportedInterfaces": [{"protocolBinding": "HTTP+JSON", "protocolVersion": "1.0.0", "url": a["url"]}],
-            "skills": a["skills"] or [{"id": "status", "name": "Status", "description": "What it runs and how it is", "tags": [a["domain"]]}]}
+            "supportedInterfaces": [{"protocolBinding": "HTTP+JSON", "protocolVersion": "1.0.0",
+                                     "url": a2a_url() if relayed else a["url"]}],
+            "skills": [_skill(a, s) for s in a["skills"]] or [{"id": "status", "name": "Status", "description": "What it runs and how it is", "tags": [a["domain"]]}]}
 
 
 def cards(now: float | None = None) -> list[tuple[str, str, dict]]:
@@ -104,6 +144,63 @@ def keep_loop(sleep=time.sleep) -> None:
         except Exception as e:  # noqa: BLE001 - keeping cards never stops the master
             print(f"[domain-agents] {e}")
         sleep(KEEP_S)
+
+
+def _fill(path: str, params: dict) -> tuple[str, set]:
+    """The path with its {placeholders} from params (each a plain name: no slash, no query)."""
+    used = set()
+
+    def one(m):
+        k = m.group(1)
+        v = str(params.get(k, ""))
+        if not VALUE.fullmatch(v):
+            raise ValueError(f"this step needs '{k}' (letters, digits, dots, dashes)")
+        used.add(k)
+        return v
+    return re.sub(r"\{([a-z_]+)\}", one, path), used
+
+
+def resolve(skill_id: str):
+    """The function serving a plan step "<agent>.<skill>" (None: not one of these agents' skills)."""
+    name, _, sid = skill_id.partition(".")
+    with _lock:
+        a = _seen.get(name)
+        tok = _tokens.get(name, "")
+    s = next((x for x in (a or {}).get("skills", []) if x["id"] == sid and x.get("call")), None)
+    if not s:
+        return None
+
+    def run(params: dict) -> dict:
+        from TossiANAF_core import config
+        if time.time() - a["seen"] > TTL_S:
+            raise RuntimeError(f"{name} has not introduced itself for {int(time.time() - a['seen'])} s: it may be down")
+        method = s["call"]["method"]
+        if method != "GET" and not config.current_approval():
+            raise PermissionError(f"{name} {sid} changes the network: it runs only with the operator's approval")
+        path, used = _fill(s["call"]["path"], params)
+        rest = {k: v for k, v in params.items() if k not in used and k not in NOT_PARAMS}
+        url, data = a["url"].rstrip("/") + path, None
+        if method == "GET":
+            q = {k: v for k, v in rest.items() if isinstance(v, (str, int, float, bool))}
+            url += ("?" + urllib.parse.urlencode(q)) if q else ""
+        else:
+            data = json.dumps(rest).encode()
+        req = urllib.request.Request(url, data, {"Content-Type": "application/json",
+                                                 **({"Authorization": f"Bearer {tok}"} if tok else {})}, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=CALL_TIMEOUT_S) as r:
+                out = json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            try:
+                why = json.loads(e.read() or b"{}").get("detail") or e.reason
+            except Exception:  # noqa: BLE001 - not JSON: its status says enough
+                why = e.reason
+            raise RuntimeError(f"{name} refused {sid} ({e.code}): {why}") from None
+        except OSError as e:
+            raise RuntimeError(f"{name} did not answer {sid} ({type(e).__name__})") from None
+        return {"ok": True, "agent": name, "skill": sid, "server": a["server"], "result": out,
+                "answer": f"{name} on {a['server'] or 'its server'}: {sid} done"}
+    return run
 
 
 def start() -> None:

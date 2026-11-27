@@ -314,18 +314,17 @@ def judge_loop() -> None:
 def serve_a2at() -> None:
     """The master agent's A2A-T endpoint: peers ask it about the state it keeps (Task-T), and report what
     they observed (Notification-T). Registered in the Registry Center with its skills."""
-    from master_agent import a2a_skills
+    from master_agent import a2a_skills, domain_agents
     from TossiANAF_core import server
     # a number only: Kubernetes injects <SERVICE>_PORT=tcp://ip:port for every Service, and a Service named master-a2a
     # sets exactly MASTER_A2A_PORT (live 2026-10-15: the A2A-T endpoint failed to start on that value)
-    raw = [v for v in (os.getenv("MASTER_A2A_PORT"), os.getenv("ASSURANCE_A2A_PORT")) if v and v.strip().isdigit()]
-    port = int(raw[0]) if raw else 8000
+    port = domain_agents.a2a_port()
     server.serve_skills(os.getenv("AGENT_NAME", "master-agent"), CORE,
                         "MASTER agent of the site (the TossiCore core and the OCUDU RAN agents): keeps every agent's "
                         "facts and the cross-domain view, runs the incident registry and grants the one repair lease; "
                         "answers peers over A2A-T (is a UE's PDU "
                         "session active, which gNB, may I repair now).", a2a_skills.HANDLERS, port,
-                        os.getenv("AGENT_ADVERTISE_URL", f"http://master-a2a.{NS}:{port}"))
+                        domain_agents.a2a_url(), resolve=domain_agents.resolve)
 
 
 def loop() -> None:
