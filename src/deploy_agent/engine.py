@@ -248,6 +248,8 @@ class Deployer:
     # --- steps --------------------------------------------------------------------------------------------------- #
     def _cmd(self, tpl: str) -> str:
         extra = {"fingerprint": self.fp, "state_dir": self.dir}
+        if "{senf_stamp}" in tpl:
+            extra["senf_stamp"] = bpmod.senf_stamp(self.bp)
         if "{release_vars}" in tpl:
             extra["release_vars"] = json.dumps(bpmod.release_vars(self.bp), separators=(",", ":"))
         addr = str((self.bp.get("nms") or {}).get("address") or "")

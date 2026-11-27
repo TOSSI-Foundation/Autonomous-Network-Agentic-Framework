@@ -36,6 +36,10 @@ nms:
 
 target: {name: host, ssh: local, port: 22, address: "", host: true}   # where: set per deploy
 nef: true                       # the NEF (the core's exposure function) is installed with the core
+senf:                           # the SenF (sensing, TS 23.137) is installed with the core, behind the NEF's 3gpp-sensing
+  enabled: true
+  service_area: []              # the site's own area (GAD shapes, TS 23.032); none: it serves any area
+  afs: []                       # the AFs the operator authorizes (TS 23.137 table 5.1.2-1); none: every AF is refused
 mcx:                            # TossiCore MCX (push-to-talk, messages, files, video) is installed with the core
   enabled: true                 # its address, node, certificates and users are found or made on the server; one
                                 # started there by hand is taken over (its CA, users, files) and stopped
@@ -132,6 +136,16 @@ steps:
     owned: true
     optional: true                # an extra: if it fails, the core goes on (live 2026-11-14: a NEF check rolled it all back)
     undo: "{release.dir}/tossi make --target {target.name} tossi-nef-uninstall"
+  - name: senf
+    title: The SenF (the core's sensing function)
+    when: senf.enabled
+    # deployed from these settings and the pinned image: its Deployment carries their stamp (a change rolls it out)
+    check: "test \"$({kube} -n {namespace} get deploy senf -o jsonpath='{{.metadata.annotations.tossi\\.org/settings}}' 2>/dev/null)\" = {senf_stamp}"
+    run_on: host
+    apply: "printf '%s' '{release_vars}' > {state_dir}/release-vars.json && printf '{{\"senf_stamp\":\"%s\"}}' {senf_stamp} > {state_dir}/senf-stamp.json && {release.dir}/tossi make --target {target.name} tossi-senf-install {state_dir}/release-vars.json {state_dir}/senf-stamp.json"
+    owned: true
+    optional: true                # an extra: if it fails, the core goes on
+    undo: "{release.dir}/tossi make --target {target.name} tossi-senf-uninstall"
   - name: mcx
     title: TossiCore MCX (mission-critical push-to-talk, messages and video)
     when: mcx.enabled

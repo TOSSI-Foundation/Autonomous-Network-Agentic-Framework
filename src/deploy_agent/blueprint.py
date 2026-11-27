@@ -137,6 +137,26 @@ def mcx_vars(bp: dict) -> dict:
     return out
 
 
+def senf_vars(bp: dict) -> dict:
+    """The SenF in the release's own settings (tossi-deploy `senf`): on/off, the core's namespace (its NRF and CA), the
+    deployed PLMN (it registers with it), and the site's own service area and authorized AFs, as given in the site file
+    (none: it serves any area and refuses every AF until the operator authorizes one). Nothing about a server here."""
+    site = bp.get("senf") or {}
+    plmn = (bp.get("network") or {}).get("plmn") or {}
+    out: dict = {"enabled": bool(site.get("enabled", True)), "namespace": str(bp.get("namespace") or "tossi-core"),
+                 "service_area": list(site.get("service_area") or []), "afs": list(site.get("afs") or [])}
+    if plmn.get("mcc") and plmn.get("mnc"):
+        out["plmn"] = {"mcc": str(plmn["mcc"]), "mnc": str(plmn["mnc"])}
+    return out
+
+
+def senf_stamp(bp: dict) -> str:
+    """What the SenF is deployed from (its settings and the image the release pins): kept on its Deployment, so a changed
+    area, AF list or image is rolled out by the next deploy, and nothing else redeploys the core."""
+    body = {"senf": senf_vars(bp), "image": str(release_images(bp).get("senf") or "")}
+    return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:12]
+
+
 def release_vars(bp: dict) -> dict:
     """The blueprint's choices in the release's own settings (tossi-deploy `core:`), for its playbooks. The PLMN, slice,
     DNN and QoS are not here: the deploy agent writes them into the NMS, which configures the network functions."""
@@ -192,6 +212,7 @@ def release_vars(bp: dict) -> dict:
     core["lmf"] = lmf_vars(bp)
     out = {"core": core}
     out["mcx"] = mcx_vars(bp)
+    out["senf"] = senf_vars(bp)
     nic = str((bp.get("upf") or {}).get("nic") or "auto")
     if upf["type"] == "bess" and upf["mode"] == "dpdk" and ports and ":" in ports[0]:
         # the PF the host plan made the UPF's VFs on: the chart takes its SR-IOV pool from core.data_iface (live
