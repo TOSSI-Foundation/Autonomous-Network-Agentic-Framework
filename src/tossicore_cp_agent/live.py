@@ -233,7 +233,16 @@ def journey_facts(now: float) -> list[dict]:
         ev = [e for e in ev if now - e[0] <= JOURNEY_S]
         if not ev:
             continue
-        start = max((i for i, e in enumerate(ev) if any(k in e[4] for k in _START)), default=0)
+        start = max((i for i, e in enumerate(ev) if any(k in e[4] for k in _START)), default=None)
+        if start is None:
+            # no attempt by the UE in the window: its lines are lookups about it (live 2026-11-27: the CP agent's own
+            # OAM query "registered-ue-context" for a phone that was off made the AMF warn "Ue with Supi not found",
+            # read as the UE failing to attach — an incident the agents had made themselves)
+            out.append(fact(f"ue-journey:{imsi}", None, "cp", f"UE {imsi} made no attempt in the last "
+                            f"{JOURNEY_S // 60} min (its lines are lookups about it, not an attempt)",
+                            source="AMF + SMF logs (by SUPI/SUCI, NGAP id, SM context)", scope=f"UE {imsi}, last attempt",
+                            na="no attempt by this UE in the window"))
+            continue
         att = ev[max(0, start - 3):]
         bad = [e for e in att if e[3] in ("WARN", "ERROR", "FATAL", "DPANIC", "PANIC")]
         steps = " -> ".join(f"{e[1][11:23]} {e[2]} {e[3]} {e[4][:90]}" for e in (bad or att)[:6])
