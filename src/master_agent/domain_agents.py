@@ -62,6 +62,7 @@ def announce(body: dict, now: float | None = None) -> dict:
             c = s.get("call") if isinstance(s.get("call"), dict) else {}
             if str(c.get("method") or "").upper() in METHODS and PATH.fullmatch(str(c.get("path") or "")):
                 sk["call"] = {"method": c["method"].upper(), "path": c["path"]}
+                sk["params"] = _params(s.get("params"), c["path"])
             skills.append(sk)
     token = body.get("token")
     with _lock:
@@ -80,6 +81,32 @@ def listing(now: float | None = None) -> list[dict]:
                 for a in sorted(_seen.values(), key=lambda a: (a["domain"], a["name"]))]
 
 
+def _params(given, path: str) -> dict:
+    """A skill's parameters, as the planner needs them: {name: {description, values}}. Every {placeholder} of its path is one
+    (required); the agent may describe them and say the values that exist now (its stacks, its xApps)."""
+    out = {}
+    names = re.findall(r"\{([a-z_]+)\}", path) + [k for k in (given or {}) if isinstance(given, dict)]
+    for k in names[:12]:
+        if not re.fullmatch(r"[a-z_]{1,40}", str(k)) or k in out:
+            continue
+        g = (given or {}).get(k) if isinstance(given, dict) else None
+        g = g if isinstance(g, dict) else {}
+        vals = [str(v) for v in (g.get("values") or [])[:60] if VALUE.fullmatch(str(v))]
+        out[k] = {"description": str(g.get("description") or "")[:160], "values": vals,
+                  "required": f"{{{k}}}" in path or bool(g.get("required"))}
+    return out
+
+
+def _needs(params: dict) -> str:
+    parts = []
+    for k, p in params.items():
+        d = f"{k}{'' if p['required'] else ' (optional)'}"
+        d += f": {p['description']}" if p["description"] else ""
+        d += f"; one of {', '.join(p['values'][:20])}{' ...' if len(p['values']) > 20 else ''}" if p["values"] else ""
+        parts.append(d)
+    return (" Needs " + " | ".join(parts) + ".") if parts else ""
+
+
 def a2a_port() -> int:
     """The master's A2A-T port: a number only (Kubernetes sets MASTER_A2A_PORT=tcp://ip:port for a Service of that name)."""
     raw = [v for v in (os.getenv("MASTER_A2A_PORT"), os.getenv("ASSURANCE_A2A_PORT")) if v and v.strip().isdigit()]
@@ -91,11 +118,16 @@ def a2a_url() -> str:
 
 
 def _skill(a: dict, s: dict) -> dict:
-    out = {k: v for k, v in s.items() if k != "call"}
+    out = {k: v for k, v in s.items() if k not in ("call", "params")}
     if s.get("call"):           # the plan step comes to this master, which makes the agent's own call
         out["id"] = f"{a['name']}.{s['id']}"
         if s["call"]["method"] != "GET":
             out["tags"] = [*s["tags"], "changes-network"]
+        # what the planner must fill in, and what exists now: a step it can run, not a guess
+        out["description"] = (out["description"] + _needs(s.get("params") or {})).strip()[:900]
+        p = s.get("params") or {}
+        if p:
+            out["examples"] = [json.dumps({k: (v["values"][0] if v["values"] else f"<{k}>") for k, v in p.items() if v["required"]})]
     return out
 
 
@@ -215,7 +247,12 @@ def resolve(skill_id: str):
         method = s["call"]["method"]
         if method != "GET" and not config.current_approval():
             raise PermissionError(f"{name} {sid} changes the network: it runs only with the operator's approval")
-        path, used = _fill(s["call"]["path"], params)
+        try:
+            path, used = _fill(s["call"]["path"], params)
+        except ValueError as e:                    # what is missing, and what would be right (the planner asks again)
+            k = re.search(r"'([a-z_]+)'", str(e))
+            vals = ((s.get("params") or {}).get(k.group(1)) or {}).get("values") if k else None
+            raise ValueError(f"{e}{'; one of ' + ', '.join(vals[:20]) if vals else ''}") from None
         rest = {k: v for k, v in params.items() if k not in used and k not in NOT_PARAMS}
         url, data = a["url"].rstrip("/") + path, None
         if method == "GET":

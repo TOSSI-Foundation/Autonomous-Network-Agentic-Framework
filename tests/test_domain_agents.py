@@ -177,3 +177,24 @@ def test_a_registry_that_does_not_answer_keeps_the_card_on_the_list_for_the_next
     assert da.keep_once("http://reg", {}, owned, now=10_000, **kw) == [] and "ran/ran-deploy-agent" in owned
     kw["delete"] = lambda *a: True
     assert da.keep_once("http://reg", {}, owned, now=10_060, **kw) == ["ran/ran-deploy-agent"] and owned == {}
+
+
+def test_a_skill_says_what_the_planner_must_fill_in_and_what_exists_now():
+    da.announce({"name": "ran-deploy-agent", "domain": "ran", "url": "http://192.0.2.9:8096/api/deploy",
+                 "skills": [{"id": "deploy", "description": "Deploy a RAN stack",
+                             "call": {"method": "POST", "path": "/stacks/{stack}/deploy"},
+                             "params": {"stack": {"description": "the stack's name", "values": ["split72", "isac-live", "bad/name"]},
+                                        "dry_run": {"description": "only check"}}}]})
+    (_, _, c), = da.cards()
+    sk = c["skills"][0]
+    assert "Needs stack: the stack's name; one of split72, isac-live | dry_run (optional): only check." in sk["description"]
+    assert "bad/name" not in sk["description"] and sk["examples"] == ['{"stack": "split72"}']
+    assert "params" not in sk and "call" not in sk
+
+
+def test_a_step_without_its_parameter_is_told_the_values_that_exist():
+    da.announce({"name": "ran-deploy-agent", "domain": "ran", "url": "http://127.0.0.1:9/api/deploy",
+                 "skills": [{"id": "status", "call": {"method": "GET", "path": "/stacks/{stack}/status"},
+                             "params": {"stack": {"values": ["split72", "isac-live"]}}}]})
+    with pytest.raises(ValueError, match="needs 'stack'.*one of split72, isac-live"):
+        da.resolve("ran-deploy-agent.status")({})
