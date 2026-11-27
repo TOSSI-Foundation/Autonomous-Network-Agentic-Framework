@@ -423,8 +423,18 @@ def hung_fact(fid: str, owner: str, nf: str, live: dict | None, feed: dict, pod_
         return fact(fid, None, owner, f"{nf} pod started {pod_age:.0f}s ago", source="kernel /proc + log", scope=scope,
                     na="the NF is starting")
     now = time.time()
-    fa = now - feed["last_msg"] if feed.get("last_msg") else (now - feed["started"] if feed.get("started") else None)
-    if la is not None and la > HUNG_S and (fa is None or fa > HUNG_S):
+    if not feed.get("last_msg"):
+        # no metrics feed has ever reported (remote control off, or not reachable): a quiet log alone is no proof — an
+        # NF at log level warning writes nothing while all is well (live 2026-11-27: isac-live-cu read "hung" for 3 h on
+        # log silence alone, with no feed to compare; a restart was proposed and rightly held back)
+        if la is not None and la > HUNG_S:
+            return fact(fid, None, owner, f"the {nf} process is {desc}; its log is quiet ({la:.0f}s) and no metrics feed "
+                        f"reports, so its progress cannot be measured", source="kernel /proc + log", scope=scope,
+                        na="no metrics feed to measure progress (a quiet log is normal at level warning)")
+        return fact(fid, True, owner, f"the {nf} process is {desc}; last log line {la:.0f}s ago" if la is not None
+                    else f"the {nf} process is {desc}", source="kernel /proc + log", scope=scope)
+    fa = now - feed["last_msg"]
+    if la is not None and la > HUNG_S and fa > HUNG_S:
         return fact(fid, False, owner, (f"the {nf} process ({desc}) has logged nothing for {la:.0f}s and sent no metrics "
                     f"for {fa:.0f}s" if fa is not None else f"the {nf} process ({desc}) has logged nothing for {la:.0f}s")
                     + " — alive but making no progress (blocked, deadlocked or starved)",
