@@ -164,11 +164,29 @@ def pytest_make_collect_report(collector):
     _restore(before)
 
 
+# values the modules read from os.environ once, at import: the first file to import them fixed them for every file (each file's own
+# memory database, state folder and tokens were another file's). While a file runs, its own settings are put into them.
+ENV_ATTRS = {"AGENT_MEMORY_PATH": (("TossiANAF_core.config", "MEMORY_PATH"),),
+             "AGENT_STATE_DIR": (("TossiANAF_core.names", "STATE_DIR"), ("TossiANAF_core.config", "STATE_DIR")),
+             "TOSSIANAF_OPERATOR_TOKEN": (("TossiANAF_core.config", "OPERATOR_TOKEN"),),
+             "TOSSIANAF_AGENT_TOKEN": (("TossiANAF_core.config", "AGENT_TOKEN"),)}
+
+
+def _env_attrs(put: dict) -> None:
+    for var, targets in ENV_ATTRS.items():
+        if var in put:
+            for mod, attr in targets:
+                m = sys.modules.get(mod)
+                if isinstance(m, _types.ModuleType) and hasattr(m, attr):
+                    setattr(m, attr, put[var])
+
+
 @pytest.fixture(autouse=True, scope="module")
 def _isolate_test_file(request):
     clean = _snap()
     d = _DELTAS.get(str(request.path))
     if d:
         _apply(d)
+        _env_attrs(d["env"][0])
     yield
     _restore(clean)
