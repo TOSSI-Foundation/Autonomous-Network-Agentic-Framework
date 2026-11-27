@@ -863,6 +863,9 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True})
         if p == "/api/v1/agents/status":
             return self._send(200, _status())
+        if p == "/api/v1/agents/domain-agents":          # the agents on servers that introduced themselves, live or not
+            from master_agent import domain_agents
+            return self._send(200, {"agents": domain_agents.listing()})
         if p == "/api/v1/agents/learned":              # the fixes the agents learned and verified (the NMS Learned fixes page)
             from TossiANAF_core import memory
             return self._send(200, {"ok": True, "learned": memory.list_learned()})
@@ -1062,6 +1065,9 @@ class _Handler(BaseHTTPRequestHandler):
         if p == "/api/v1/agents/servers":
             from master_agent import servers_api
             return self._send(200, servers_api.operator(body))
+        if p == "/api/v1/agents/domain-agents":          # an agent on a server introduces itself (into the registry via the MDO)
+            from master_agent import domain_agents
+            return self._send(200, domain_agents.announce(body))
         if p == "/api/v1/agents/servers/deployed":      # the deploy agent: a stack it deployed / removed on a server
             from master_agent import servers_api
             return self._send(200, servers_api.deployed(body))

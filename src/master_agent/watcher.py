@@ -339,6 +339,8 @@ def loop() -> None:
     ran_layers.start()   # the TOSSI RAN layer agents as agents of this TossiANAF (when they are connected)
     from master_agent import smo_bridge
     smo_bridge.start()   # the TOSSI SMO ops agent as an agent of this TossiANAF (when it is connected)
+    from master_agent import domain_agents
+    domain_agents.start()   # the agents on servers, in the registry through this master (MDO)
     if MODE == "judge":
         import threading
         t = threading.Thread(target=judge_loop, daemon=True, name="judge")
