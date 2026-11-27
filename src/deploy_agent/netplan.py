@@ -200,10 +200,22 @@ def _remove_leftover_vfs(pf: str, k: int) -> dict:
 def _vf_plan(n: dict, prep: list, up) -> dict:
     pf = n["name"]
     up([pf])
+    found = ", ".join(n.get("vf_macs") or []) or "none"
+    if n.get("own_upf") and not n.get("in_upf") and int(n.get("numvfs") or 0) == 2 and not ours(n):
+        # its own two VFs, only their MACs not the fixed ones: the MACs are put back and nothing else is touched — the
+        # UPF keeps running on them (live 2026-11-27: an image-only redeploy stopped the UPF, deleted and re-made both
+        # VFs and re-bound them, a user-plane outage, for VFs that were whole)
+        prep.append({"auto": True, "does": f"put this deploy agent's fixed MACs back on the 2 VFs of {pf} (found: {found}); "
+                                            "the UPF keeps running",
+                     "cmds": [f"ip link set {pf} vf 0 mac {vf_mac(pf, 0)} spoofchk off trust on",
+                              f"ip link set {pf} vf 1 mac {vf_mac(pf, 1)} spoofchk off trust on"]})
+        return _vf_result(n, prep)
     if n.get("own_upf") and not n.get("in_upf") and n.get("numvfs") and not ours(n):
-        # its own VFs, left half made or half removed: the UPF is stopped and they are cleared, then made again (a whole
-        # port the UPF holds in its pod is not that: VFs on it are an earlier setup's — up() asks before removing them)
-        prep.append({"auto": True, "does": f"stop the UPF and clear this deploy agent's own VFs on {pf} (left half changed)",
+        # its own VFs, left half made or half removed (not two of them): the UPF is stopped and they are cleared, then
+        # made again (a whole port the UPF holds in its pod is not that: VFs on it are an earlier setup's — up() asks
+        # before removing them)
+        prep.append({"auto": True, "does": f"stop the UPF and clear this deploy agent's own VFs on {pf} (left half changed: "
+                                            f"{n.get('numvfs')} VFs, MACs found: {found})",
                      "cmds": [STOP_UPF, f"echo 0 > /sys/class/net/{pf}/device/sriov_numvfs"]})
     if not ours(n):
         prep.append({"auto": True, "does": f"create 2 VFs on {pf} for the UPF (access, core) with fixed MACs, spoof check off, trust on, "
@@ -216,6 +228,11 @@ def _vf_plan(n: dict, prep: list, up) -> dict:
                                 f"echo vfio-pci > /sys/bus/pci/devices/$p/driver_override; "
                                 f"echo $p > /sys/bus/pci/devices/$p/driver/unbind 2>/dev/null; "
                                 f"echo $p > /sys/bus/pci/drivers_probe" for i in (0, 1)]]})
+    return _vf_result(n, prep)
+
+
+def _vf_result(n: dict, prep: list) -> dict:
+    pf = n["name"]
     return {"kind": "vf", "parent": pf, "ports": [f"{pf}:vf0", f"{pf}:vf1"], "prepare": prep, "vfs_on": pf,
             **({"warn": f"{pf} is this server's own network NIC: it keeps it — only its new VFs go to the UPF"}
                if n.get("ipv4") and not n.get("own_upf") else {})}
