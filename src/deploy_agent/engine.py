@@ -448,6 +448,31 @@ class Deployer:
             self._record(st, run, subs or [], tag)
             return self._end(st, run, True, None, "")
 
+    def apply_step(self, name: str) -> dict:
+        """One step of the blueprint alone (the SenF after its settings change on the NMS, operator 2026-11-28: "why do
+        I deploy my core again, by hand?"): checked, applied when it is not in place, recorded. No host check, no other
+        step: what runs stays as it is. -> {ok, changed, why}."""
+        s = next((x for x in self.bp.get("steps") or [] if x.get("name") == name), None)
+        if s is None or not self._wanted(s):
+            return {"ok": False, "changed": False, "why": f"this core has no {name} step"}
+        with self._lock():
+            tag = time.strftime("%Y%m%d-%H%M%S")
+            title = s.get("title") or name
+            if self._done(s, tag):
+                self.say(f"  {title}: already in place")
+                return {"ok": True, "changed": False, "why": ""}
+            self.say(f"  {title} …")
+            failed = self._apply_step(s, tag, title)
+            if failed:
+                first = next((x.strip() for x in failed.splitlines() if x.strip() and not x.strip().endswith("failed:")), "?")
+                self.say(f"  {title}: not done ({first[:200]})")
+                return {"ok": False, "changed": False, "why": first[:300]}
+            st = self.state()
+            st.setdefault("steps", {})[name] = {"at": self.clock(), "by": "deploy-agent", "fingerprint": self.fp}
+            self._save(st)
+            self.say(f"  {title}: done")
+            return {"ok": True, "changed": True, "why": ""}
+
     def kubernetes(self) -> dict:
         """Kubernetes only, on this server (operator 2026-11-17: a server TOSSI RAN cannot use because it has no cluster
         gets one, "like our core agent"): the TossiCore deploy's own checks, the operator's yes and its steps up to the

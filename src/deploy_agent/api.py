@@ -62,6 +62,33 @@ class Service:
             return self.run, self.run, self.dir
         return targets.run_for(t), self.run, os.path.join(self.dir, "targets", t["name"])
 
+    senf_rolled: dict = {"state": "none"}
+
+    def senf_roll(self) -> dict:
+        """The SenF settings just saved, applied at once on every deployed TossiCore: its SenF step alone, from the
+        answers that core was deployed with (never a form's), in the background. A running deploy takes them itself."""
+        if self.running and self.running.is_alive():
+            return {"note": "saved: the deploy running now rolls the SenF out with them"}
+        ts = [t for t in self.linker().targets_fn() if t.get("deployed")]
+        if not ts:
+            return {"note": "saved: the first Deploy › TossiCore starts the SenF with them"}
+
+        def work():
+            Service.senf_rolled = {"state": "running", "at": time.time()}
+            done = []
+            for t in ts:
+                try:
+                    st = self._state(t)
+                    a = self._deployed_answers(t, st)
+                    r = self._deployer(self._bp(a, t), False, t, answers=a).apply_step("senf")
+                except Exception as e:  # noqa: BLE001 — said, never a stack trace
+                    r = {"ok": False, "why": f"{type(e).__name__}"}
+                done.append({"server": t.get("name"), **r})
+            ok = all(x.get("ok") for x in done)
+            Service.senf_rolled = {"state": "done" if ok else "failed", "at": time.time(), "servers": done}
+        threading.Thread(target=work, daemon=True).start()
+        return {"note": "saved, and the SenF restarts with them now (only the SenF; about 15 s)"}
+
     def _senf_core(self, name: str | None) -> tuple:
         """(target, blueprint, runner, kubectl prefix) of the TossiCore a sensing test runs beside."""
         ts = [t for t in self.linker().targets_fn() if t.get("deployed")]
@@ -733,7 +760,7 @@ def handler(svc: Service, token: str):
                 return self._send(200, svc.senf_test_view(query.get("target") or None))
             if path == "/api/deploy/senf":                   # the SenF's service area and authorized AFs
                 from deploy_agent import senf_site
-                return self._send(200, senf_site.load(svc.dir))
+                return self._send(200, {**senf_site.load(svc.dir), "roll": svc.senf_rolled})
             if path == "/api/deploy/agents":                 # every agent and TOSSI service here, running or why not
                 from deploy_agent import agent_control
                 return self._send(200, agent_control.listing())
@@ -759,7 +786,10 @@ def handler(svc: Service, token: str):
                     return self._send(*svc.senf_test(body))
                 if self.path == "/api/deploy/senf":
                     from deploy_agent import senf_site
-                    return self._send(*senf_site.save(svc.dir, body))
+                    code, out = senf_site.save(svc.dir, body)
+                    if code == 200:
+                        out.update(svc.senf_roll())                    # applied at once: only the SenF rolls
+                    return self._send(code, out)
                 if self.path == "/api/deploy/change":           # a structured change: set-image / undo (no model)
                     from deploy_agent import change
                     rdir, sdir = str((blueprint.load(svc.site).get("release") or {}).get("dir") or ""), svc.dir

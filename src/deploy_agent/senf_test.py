@@ -30,6 +30,9 @@ def plan(body: dict, site: dict) -> dict:
         lat, lon, r = float(body["lat"]), float(body["lon"]), float(body.get("radius_m") or 600)
     elif area:
         lat, lon, r = float(area["point"]["lat"]), float(area["point"]["lon"]), float(area.get("uncertainty") or 600)
+    elif body.get("gnb_lat") is not None and body.get("gnb_lon") is not None:
+        # no area set anywhere: where the sensing gNB senses (its Ns Setup area, the NMS read it from the SenF)
+        lat, lon, r = float(body["gnb_lat"]), float(body["gnb_lon"]), float(body.get("gnb_radius_m") or 3000)
     else:
         raise ValueError("no area to sense: give one, or set the SenF's service area on the Sensing page")
     minutes = int(body.get("minutes") or 3)

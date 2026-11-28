@@ -46,3 +46,8 @@ DELETE -> 204"""
     assert r["ended"].startswith("unsubscribed")
     refused = senf_test.read_log('POST subscriptions -> 403  (HTTP/2.0)\n{"cause":"AF_NOT_AUTHORIZED"}')
     assert refused["subscribed"] is False and "AF_NOT_AUTHORIZED" in refused["errors"][0]
+
+
+def test_no_area_anywhere_senses_where_the_gnb_does():
+    p = senf_test.plan({"gnb_lat": 28.6129409, "gnb_lon": 77.2290487, "gnb_radius_m": 3000}, {"afs": SITE["afs"]})
+    assert (p["lat"], p["lon"], p["radius"]) == (28.6129409, 77.2290487, 3000.0)

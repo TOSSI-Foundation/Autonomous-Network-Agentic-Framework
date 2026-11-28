@@ -11,7 +11,8 @@ import json
 import os
 
 FILE = "senf.json"
-TYPES = {"OBJECT_DETECTION", "OBJECT_TRACKING", "OBJECT_POSITIONING", "VELOCITY_ESTIMATION", "ENVIRONMENT_MONITORING"}
+# the sensing types the SenF serves (tossi-senf internal/service/validate.go refuses the others as unknown)
+TYPES = {"OBJECT_DETECTION", "OBJECT_TRACKING"}
 
 
 def circle(lat, lon, radius_m) -> dict:
