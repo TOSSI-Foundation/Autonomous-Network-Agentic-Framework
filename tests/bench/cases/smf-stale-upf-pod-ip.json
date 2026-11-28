@@ -966,7 +966,7 @@
    "check": "mongo_collections",
    "args": {},
    "ok": true,
-   "output": "aether: ['NfProfile', 'Subscriptions', 'policyData.ues.amData', 'policyData.ues.smData', 'subscriptionData.authenticationData.authenticationStatus', 'subscriptionData.contextData.amf3gppAccess', 'subscriptionData.provisionedData.amData', 'subscriptionData.provisionedData.smData', 'subscriptionData.provisionedData.smfSelectionSubscriptionData', 'urilist', 'webconsoleData.snapshots.devGroupData', 'webconsoleData.snapshots.gnbData', 'webconsoleData.snapshots.sliceData', 'webconsoleData.snapshots.upfData']\nauthentication: ['subscriptionData.authenticationData.authenticationSubscription']\nsdcore_amf: ['amf.data.amfState', 'amfid']\nsdcore_smf: ['counter', 'fseid', 'smf.data.nodeInDB', 'smf.data.refToSeid', 'smf.data.seidSmContext', 'smf.data.smContext']"
+   "output": "aether: ['NfProfile', 'Subscriptions', 'policyData.ues.amData', 'policyData.ues.smData', 'subscriptionData.authenticationData.authenticationStatus', 'subscriptionData.contextData.amf3gppAccess', 'subscriptionData.provisionedData.amData', 'subscriptionData.provisionedData.smData', 'subscriptionData.provisionedData.smfSelectionSubscriptionData', 'urilist', 'webconsoleData.snapshots.devGroupData', 'webconsoleData.snapshots.gnbData', 'webconsoleData.snapshots.sliceData', 'webconsoleData.snapshots.upfData']\nauthentication: ['subscriptionData.authenticationData.authenticationSubscription']\nold_amf: ['amf.data.amfState', 'amfid']\nold_smf: ['counter', 'fseid', 'smf.data.nodeInDB', 'smf.data.refToSeid', 'smf.data.seidSmContext', 'smf.data.smContext']"
   },
   {
    "check": "previous_log",

@@ -1,10 +1,10 @@
-[INVESTIGATE] sdcore-upf-agent falsification (primary): survived -> proven | ['check:1: rule srcIface=Access tunnelIP4Dst=192.168.252.3 teid=0x3c -> gate0 (pdr 121)']
+[INVESTIGATE] tossicore-upf-agent falsification (primary): survived -> proven | ['check:1: rule srcIface=Access tunnelIP4Dst=192.168.252.3 teid=0x3c -> gate0 (pdr 121)']
 gtppsc-off-uplink-pdr-miss             primary  yes   proven       NO     FAIL   4    195    1
     -> root=bess-uplink:192.168.100.37 cause='No PDR rule matching packets from UE 192.168.100.37 on the access interface is installed in BESS pdrLookup, so packets arrive at pdrLookupFail.' | H1 supported by ['check:1', 'check:5']; every alternative contradicted
-[INVESTIGATE] sdcore-cp-agent mongo-primary round 1: probable (H1 The webui pod is crashing repeatedly due to a failure to connect to MongoDB, likely becaus) | alternatives not ruled out: ['H2']
-[INVESTIGATE] sdcore-cp-agent mongo-primary round 2: probable (H1 The MongoDB replica set has no PRIMARY, and the webui pod repeatedly crashes during startu) | alternatives not ruled out: ['H2']
-[INVESTIGATE] sdcore-cp-agent mongo-primary round 3: probable (H1 The MongoDB replica set has no PRIMARY, and the webui pod repeatedly crashes during startu) | alternatives not ruled out: ['H2']
-[INVESTIGATE] sdcore-cp-agent mongo-primary FINISHED PROBABLE in 59.2s: The MongoDB replica set has no PRIMARY, and the webui pod repeatedly crashes during startup because it cannot establish a connection to a writable MongoDB primary, which it requires for initialization. | alternatives not ruled out: ['H2']; stopped: the ledger did not change in 3 rounds (the checks add nothing new)
+[INVESTIGATE] tossicore-cp-agent mongo-primary round 1: probable (H1 The webui pod is crashing repeatedly due to a failure to connect to MongoDB, likely becaus) | alternatives not ruled out: ['H2']
+[INVESTIGATE] tossicore-cp-agent mongo-primary round 2: probable (H1 The MongoDB replica set has no PRIMARY, and the webui pod repeatedly crashes during startu) | alternatives not ruled out: ['H2']
+[INVESTIGATE] tossicore-cp-agent mongo-primary round 3: probable (H1 The MongoDB replica set has no PRIMARY, and the webui pod repeatedly crashes during startu) | alternatives not ruled out: ['H2']
+[INVESTIGATE] tossicore-cp-agent mongo-primary FINISHED PROBABLE in 59.2s: The MongoDB replica set has no PRIMARY, and the webui pod repeatedly crashes during startup because it cannot establish a connection to a writable MongoDB primary, which it requires for initialization. | alternatives not ruled out: ['H2']; stopped: the ledger did not change in 3 rounds (the checks add nothing new)
 mongo-no-primary                       primary  yes   probable     yes    OK     3     59    2
 negative-amf-retry-recovers            primary  yes   probable     yes    OK     3    359    1
 negative-drops-for-released-session    primary  yes   undetermined yes    OK     5    133    2

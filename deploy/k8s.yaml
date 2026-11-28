@@ -46,7 +46,7 @@ kind: ConfigMap
 metadata: {name: tossi-anaf-config, namespace: tossi-anaf}
 data:
   TOSSICORE_NS: "aether-5gc"
-  TOSSICORE_MONGO_DB: "aether"          # this deployment's subscriber DB (omec default is 'sdcore')
+  TOSSICORE_MONGO_DB: "tossi"           # the core's NRF/subscriber DB (else found by what it holds)
   PYTHONUNBUFFERED: "1"              # stream all agent logs live
   LOGURU_LEVEL: "WARNING"            # quiet the workflow-engine transport INFO spam; keep [TAG] lines clear
   PROM_URL: "http://prometheus-operated.monitoring:9090"

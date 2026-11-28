@@ -465,7 +465,7 @@ def mongo_find(args: dict) -> str:
     with _holding(db, coll) as c:
         moved = ""
         if db not in c.list_database_names():
-            # a name from another core (sdcore_smf on TossiCore's tossi_smf, live 2026-11-14): the one database that
+            # a name from another core (another database name on TossiCore's tossi_smf, live 2026-11-14): the one database that
             # holds this collection is read instead, and the answer says so
             dbs = [d for d in c.list_database_names() if d not in ("admin", "config", "local")]
             holders = [d for d in dbs if coll in c[d].list_collection_names()]

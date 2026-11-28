@@ -63,7 +63,7 @@ def _sh(cmd: str) -> str:
 def _existing_upf_releases() -> list[dict]:
     """Every UPF cluster-wide: [{name, namespace}] (the primary + any scaled-out), found by what runs — the
     bess-upf statefulset (label app=upf) and the helm release that owns it. Found by chart name before, which
-    missed a primary deployed inside the sd-core umbrella release (chart sd-core, UPF under omec-user-plane)."""
+    missed a primary deployed inside the core's umbrella release (the UPF in a sub-chart)."""
     out = _sh(f"{KC} get statefulset -A -l app=upf -o json 2>/dev/null")
     try:
         items = json.loads(out).get("items") or []

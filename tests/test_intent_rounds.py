@@ -88,16 +88,16 @@ def test_proceed_or_stay_is_a_risk_and_which_du_is_asked_once():
 
 def test_which_file_is_one_click_among_the_files_found():
     steps = [{"tool": "find_files", "args": {"name_contains": "n310"},
-              "out": "2026-10-17 /home/three/ocudu/configs/gnb_n310_sdcore.yml\n"
-                     "2026-10-13 /home/three/ocudu/configs/gnb_rf_n310_fdd_n3_20mhz.yml\n"
+              "out": "2026-10-17 /opt/ocudu/configs/gnb_n310_tossicore.yml\n"
+                     "2026-10-13 /opt/ocudu/configs/gnb_rf_n310_fdd_n3_20mhz.yml\n"
                      "2026-10-05 /home/three/ran-charms/three-n310-split8.yaml"}]
     reading = {"changes": [], "unknowns": [{"what": "which N310 configuration file to use", "question":
-               "The investigation found gnb_n310_sdcore.yml (n78), gnb_rf_n310_fdd_n3_20mhz.yml (n3) and "
+               "The investigation found gnb_n310_tossicore.yml (n78), gnb_rf_n310_fdd_n3_20mhz.yml (n3) and "
                "three-n310-split8.yaml. Which one should be used?"}]}
     u.file_choices(reading, steps)
     q = reading["unknowns"][0]
-    assert q["files"] and q["options"] == ["/home/three/ocudu/configs/gnb_n310_sdcore.yml",
-                                           "/home/three/ocudu/configs/gnb_rf_n310_fdd_n3_20mhz.yml",
+    assert q["files"] and q["options"] == ["/opt/ocudu/configs/gnb_n310_tossicore.yml",
+                                           "/opt/ocudu/configs/gnb_rf_n310_fdd_n3_20mhz.yml",
                                            "/home/three/ran-charms/three-n310-split8.yaml"]
     # a change worked out from two files TossiANAF read gets the same choice
     read2 = [{"tool": "read_file", "args": {"path": "/a/x.yml"}, "out": "x"},
@@ -157,23 +157,23 @@ def test_the_investigation_is_shown_live_and_planning_is_never_ready(monkeypatch
 
 def test_a_charm_config_that_names_an_ocudu_configuration_is_followed_there(monkeypatch, tmp_path):
     """Live 2026-10-18: three-n310-split8.yaml is a Juju charm config; its header says its values follow
-    /home/three/ocudu/configs/gnb_n310_sdcore.yml — that file is the profile, and the operator is told so."""
+    /opt/ocudu/configs/gnb_n310_tossicore.yml — that file is the profile, and the operator is told so."""
     from master_agent import profiles
     monkeypatch.setattr(profiles, "_path", lambda: str(tmp_path / "p.json"))
     monkeypatch.setattr(profiles, "_STATE", {"profiles": {}})
     monkeypatch.setattr(profiles, "_LOADED", {"done": True})
-    charm = ("# Values follow the proven monolithic gNB config three:/home/three/ocudu/configs/gnb_n310_sdcore.yml\n"
+    charm = ("# Values follow the proven monolithic gNB config three:/opt/ocudu/configs/gnb_n310_tossicore.yml\n"
              "ocudu-l1:\n  device-args: type=n3xx,addr=192.0.2.2\n")
     real = "ru_sdr:\n  device_driver: uhd\n  device_args: type=n3xx,addr=192.0.2.2\ncell_cfg:\n  band: 78\n"
     asked = []
 
     def read_ref(path, words):
         asked.append(path)
-        return {"ok": True, "files": [{"name": "gnb_n310_sdcore.yml"}], "texts": {"gnb_n310_sdcore.yml": real}}
+        return {"ok": True, "files": [{"name": "gnb_n310_tossicore.yml"}], "texts": {"gnb_n310_tossicore.yml": real}}
     name, note = u._profile_from("three-n310-split8.yaml", charm, "nitin", "/home/three/ran-charms", read_ref)
-    assert name == "gnb-n310-sdcore" and "it says its values follow /home/three/ocudu/configs/gnb_n310_sdcore.yml" \
-        in note and asked == ["/home/three/ocudu/configs"]
-    assert profiles.get(name)["source"] == "file:/home/three/ocudu/configs/gnb_n310_sdcore.yml"
+    assert name == "gnb-n310-tossicore" and "it says its values follow /opt/ocudu/configs/gnb_n310_tossicore.yml" \
+        in note and asked == ["/opt/ocudu/configs"]
+    assert profiles.get(name)["source"] == "file:/opt/ocudu/configs/gnb_n310_tossicore.yml"
 
 
 def test_a_reply_cut_off_before_its_last_brace_still_counts():
@@ -221,7 +221,7 @@ def test_the_one_file_the_confirmed_reading_cites_is_the_profile(monkeypatch, tm
     monkeypatch.setattr(profiles, "_path", lambda: str(tmp_path / "p.json"))
     monkeypatch.setattr(profiles, "_STATE", {"profiles": {}})
     monkeypatch.setattr(profiles, "_LOADED", {"done": True})
-    path = "/home/three/ocudu/configs/gnb_n310_sdcore.yml"
+    path = "/opt/ocudu/configs/gnb_n310_tossicore.yml"
     text = "ru_sdr:\n  device_driver: uhd\n  device_args: type=n3xx,addr=192.0.2.2\n"
     rec = {"answers": {"0": "ocudu-du-2"}, "answered_pairs": [["the object meant", "ocudu-du-2"]],
            "inv_files": {path: text},
@@ -229,7 +229,7 @@ def test_the_one_file_the_confirmed_reading_cites_is_the_profile(monkeypatch, tm
                                       {"tool": "read_file", "args": {"path": path}, "out": text}]},
            "reading": {"changes": [{"target": "ocudu-du-2", "to": "N310", "evidence": ["E2"]}]}}
     name, note = u.cited_profile(rec, "nitin")
-    assert name == "gnb-n310-sdcore" and path in note
+    assert name == "gnb-n310-tossicore" and path in note
     rec["answers"]["1"] = "profile:other"                                     # the operator chose: never overridden
     assert u.cited_profile(rec, "nitin") == ("", "")
 

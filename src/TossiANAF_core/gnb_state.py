@@ -37,7 +37,7 @@ from collections import deque
 from TossiANAF_core import config
 from TossiANAF_core.names import CORE, NS
 
-# --- NGAP event phrasings (omec / free5gc AMF defaults; override via env) ------------------- #
+# --- NGAP event phrasings (the AMF's defaults; override via env) ------------------- #
 _RE_ESTAB = re.compile(os.getenv(
     "GNB_ESTAB_RE",
     r"NG.?Setup.?Response|Send\s+NG.?Setup\s+Response|SendNGSetupResponse|"

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """
 TossiCore NFs log in their own shape from 2026-11-04 ("2026-11-03 10:05:38.362  AMF    NGAP      INFO   message
-key=value  (file.go:N)"), SD-Core's zap shape before (tabs + JSON). During an update both run side by side, so every
+key=value  (file.go:N)"), TossiCore's zap shape before (tabs + JSON). During an update both run side by side, so every
 agent parser must read the same event the same way in both shapes:
   * nflog.parse / nflog.sbi read lines (and a kubectl --timestamps prefix) in both shapes
   * the control-plane agent's UDM, UDR and NRF readers keep the same state from either shape
@@ -141,7 +141,7 @@ def test_the_upf_agent_reads_a_pfcp_reject_reason_without_the_fields():
 
 
 def test_coloured_lines_read_like_plain_ones():
-    """Live 2026-11-04: SD-Core's charts give the AMF, NRF, SMF, UDM, NWDAF ... pods a terminal (tty: true), so their
+    """Live 2026-11-04: TossiCore's charts give the AMF, NRF, SMF, UDM, NWDAF ... pods a terminal (tty: true), so their
     TossiCore lines came coloured and the request pattern did not match: every log read is plain text now."""
     from TossiANAF_core import tools
     grey, orange, green, reset = "\x1b[90m", "\x1b[38;5;208m", "\x1b[32m", "\x1b[0m"

@@ -25,8 +25,8 @@ from TossiANAF_core.names import CORE, CP_AGENT
 # zero denominator is undefined, so we return None instead of the misleading 0.0.
 def _ratio(metric: str, num_sel: str, den_sel: str = "", window: str = "5m") -> float | None:
     """success-ratio = rate(metric{num})/rate(metric{den}); None if the denominator is 0 (idle core
-    -> undefined, not a misleading 0). Metric/label names here are the ACTUAL ones this omec/aether
-    omec NFs export (verified against Prometheus), NOT the generic free5gc-style names."""
+    -> undefined, not a misleading 0). Metric/label names here are the ACTUAL ones these TossiCore
+    NFs export (verified against Prometheus), NOT generic names."""
     den = tools.prom_query(f'sum(rate({metric}{den_sel}[{window}]))')
     if not den:
         return None
@@ -95,7 +95,7 @@ def nrf_ausf_discovery_failures() -> Kpi:
 N4_WINDOW_S, N4_MAX_ASSOC = 30, 2
 
 
-# SD-Core: "sent PFCP Association Request to NodeID[X]"; TossiCore: "PFCP association request sent to the UPF  upf=X"
+# upstream: "sent PFCP Association Request to NodeID[X]"; TossiCore: "PFCP association request sent to the UPF  upf=X"
 _N4_TARGET = re.compile(r"sent PFCP Association Request to NodeID\[([^\]]+)\]|PFCP association request sent to the UPF  .*?\bupf=(\S+)")
 _N4_SEEN: dict = {"targets": {}, "recovery_changed": 0}   # NodeID -> association requests in the window; rts changes
 
@@ -730,7 +730,7 @@ def _probe() -> dict:
         with MongoClient(target.mongo_uri(MONGO_URI), serverSelectionTimeoutMS=4000, socketTimeoutMS=5000) as c:
             rs = c.admin.command("replSetGetStatus")
             states = [f"{m.get('name')}={m.get('stateStr')}" for m in rs.get("members", [])]
-            # each database found by what it holds (live 2026-11-14: SD-Core's names on TossiCore read nothing)
+            # each database found by what it holds (live 2026-11-14: other cores' names on TossiCore read nothing)
             _mdb = coredb.db_for(c, "nrf") or _mdb
             udr = coredb.db_for(c, "udr") or _mdb
             ctx = c[udr]["subscriptionData.contextData.amf3gppAccess"].count_documents({}, maxTimeMS=4000)

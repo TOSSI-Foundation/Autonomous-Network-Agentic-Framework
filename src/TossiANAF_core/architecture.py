@@ -61,7 +61,7 @@ COMPONENTS: dict[str, dict] = {
     "agent-registry": {
         "name": "Agent Registry", "in": SHARED,
         "job": "every agent's card (name, skills, address); agents find each other by name",
-        "standard": "3GPP TR 23.801-01 agent registration and discovery; TM Forum IG1253D; LFN OpenAN",
+        "standard": "3GPP TR 23.801-01 agent registration and discovery; TM Forum IG1253D; LFN A2A-T",
         "today": ["tossi-anaf-registry", "TossiANAF_core/registry_keep.py"],
         "endpoints": []},
     "action-coordinator": {

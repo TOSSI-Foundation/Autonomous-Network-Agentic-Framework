@@ -92,7 +92,7 @@ def desired(bp: dict, imsis: list[str]) -> dict:
     from deploy_agent import blueprint as _bp
 
     def group(i: int, d: dict) -> dict:
-        # SD-Core: one data network per device group. The first keeps the deploy's device-group name (earlier deploys
+        # One data network per device group. The first keeps the deploy's device-group name (earlier deploys
         # wrote it); every SIM is in every group, so every SIM may use every data network
         dq = {**q, **(d.get("qos") or {})}
         fq = int(dq.get("five_qi", 9))
@@ -111,7 +111,7 @@ def desired(bp: dict, imsis: list[str]) -> dict:
     groups = [group(i, d) for i, d in enumerate(_bp.dnns(bp))]
     dg = groups[0]
     sl = n["slice"]
-    # the network's tracking area: SD-Core's AMF learns the TAC it serves from the gNB records of its slices, so the TAC
+    # the network's tracking area: the AMF learns the TAC it serves from the gNB records of its slices, so the TAC
     # is kept as one such record, named after it (no radio is configured: a gNodeB just connects with this TAC)
     tac = int(n["gnb"]["tac"])
     ta = {"name": f"tac-{tac}", "tac": tac}

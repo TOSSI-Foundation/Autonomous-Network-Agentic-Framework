@@ -16,24 +16,24 @@ enp24s0f0v2 - 0 - down
 enp24s0f0v3 - 0 - down
 enp24s0f1 - 1 - down
 @@K8S
-aether-5gc	amf-55566dc759-7kwvc	Running	10.42.0.107	ghcr.io/omec-project/5gc-amf:rel-2.1.1 
-aether-5gc	ausf-58549886d9-gcplv	Running	10.42.0.122	ghcr.io/omec-project/5gc-ausf:rel-2.1.0 
-aether-5gc	kafka-controller-0	Running	10.42.0.105	docker.io/bitnamilegacy/kafka:4.0.0-debian-12-r10 
-aether-5gc	metricfunc-7b8db5977d-qxgvj	Running	10.42.0.116	ghcr.io/omec-project/metricfunc:rel-1.8.1 
-aether-5gc	mongodb-0	Running	10.42.0.119	docker.io/bitnamilegacy/mongodb:8.0.13-debian-12-r0 
-aether-5gc	mongodb-1	Running	10.42.0.133	docker.io/bitnamilegacy/mongodb:8.0.13-debian-12-r0 
-aether-5gc	mongodb-arbiter-0	Running	10.42.0.112	docker.io/bitnamilegacy/mongodb:8.0.13-debian-12-r0 
-aether-5gc	nrf-5654979d9c-j95hp	Running	10.42.0.103	ghcr.io/omec-project/5gc-nrf:rel-2.1.0 
-aether-5gc	nssf-647dbcf746-fccpl	Running	10.42.0.113	ghcr.io/omec-project/5gc-nssf:rel-2.1.0 
-aether-5gc	pcf-8564cd8f76-rgpdg	Running	10.42.0.104	docker.io/omecproject/5gc-pcf:rel-2.1.1 
-aether-5gc	simapp-f56fd9ff-qz8bs	Running	10.42.0.33	ghcr.io/omec-project/simapp:rel-1.7.1 
-aether-5gc	smf-65cfd78448-m8vd8	Running	10.42.0.156	ghcr.io/omec-project/5gc-smf:rel-3.1.0 
-aether-5gc	udm-769c6ff8b6-sfg8l	Running	10.42.0.106	ghcr.io/omec-project/5gc-udm:rel-2.1.1 
-aether-5gc	udr-646d9df8d-fkl7n	Running	10.42.0.131	ghcr.io/omec-project/5gc-udr:rel-2.1.0 
-aether-5gc	upf-0	Running	10.42.0.126	ghcr.io/omec-project/upf-bess:rel-2.2.0 ghcr.io/omec-project/upf-bess:rel-2.2.0 ghcr.io/omec-project/upf-bess:rel-2.2.0 ghcr.io/omec-project/upf-pfcpiface:rel-2.2.0 ghcr.io/omec-project/pod-init:rel-1.2.1 
-aether-5gc	upf-adapter-565bb59465-6sp6w	Running	10.42.0.70	ghcr.io/omec-project/upfadapter:rel-2.1.0 
-aether-5gc	webui-6d8896b5cb-n7clh	Running	10.42.0.99	ghcr.io/omec-project/5gc-webui:rel-2.1.1 
-aether-upf2	upf-0	Running	10.42.0.57	ghcr.io/omec-project/upf-bess:rel-2.2.0 ghcr.io/omec-project/upf-bess:rel-2.2.0 ghcr.io/omec-project/upf-bess:rel-2.2.0 ghcr.io/omec-project/upf-pfcpiface:rel-2.2.0 ghcr.io/omec-project/pod-init:rel-1.2.1 
+tossi-core	amf-55566dc759-7kwvc	Running	10.42.0.107	docker.io/tossi/amf:2.1.1 
+tossi-core	ausf-58549886d9-gcplv	Running	10.42.0.122	docker.io/tossi/ausf:2.1.0 
+tossi-core	kafka-controller-0	Running	10.42.0.105	docker.io/bitnamilegacy/kafka:4.0.0-debian-12-r10 
+tossi-core	metricfunc-7b8db5977d-qxgvj	Running	10.42.0.116	docker.io/tossi/metricfunc:1.8.1 
+tossi-core	mongodb-0	Running	10.42.0.119	docker.io/bitnamilegacy/mongodb:8.0.13-debian-12-r0 
+tossi-core	mongodb-1	Running	10.42.0.133	docker.io/bitnamilegacy/mongodb:8.0.13-debian-12-r0 
+tossi-core	mongodb-arbiter-0	Running	10.42.0.112	docker.io/bitnamilegacy/mongodb:8.0.13-debian-12-r0 
+tossi-core	nrf-5654979d9c-j95hp	Running	10.42.0.103	docker.io/tossi/nrf:2.1.0 
+tossi-core	nssf-647dbcf746-fccpl	Running	10.42.0.113	docker.io/tossi/nssf:2.1.0 
+tossi-core	pcf-8564cd8f76-rgpdg	Running	10.42.0.104	docker.io/tossi/pcf:2.1.1 
+tossi-core	simapp-f56fd9ff-qz8bs	Running	10.42.0.33	docker.io/tossi/simapp:1.7.1 
+tossi-core	smf-65cfd78448-m8vd8	Running	10.42.0.156	docker.io/tossi/smf:3.1.0 
+tossi-core	udm-769c6ff8b6-sfg8l	Running	10.42.0.106	docker.io/tossi/udm:2.1.1 
+tossi-core	udr-646d9df8d-fkl7n	Running	10.42.0.131	docker.io/tossi/udr:2.1.0 
+tossi-core	upf-0	Running	10.42.0.126	docker.io/example/upf-bess:2.2.0 docker.io/example/upf-bess:2.2.0 docker.io/example/upf-bess:2.2.0 docker.io/example/upf-pfcpiface:2.2.0 docker.io/example/pod-init:1.2.1 
+tossi-core	upf-adapter-565bb59465-6sp6w	Running	10.42.0.70	docker.io/tossi/upfadapter:2.1.0 
+tossi-core	webui-6d8896b5cb-n7clh	Running	10.42.0.99	docker.io/tossi/webui:2.1.1 
+aether-upf2	upf-0	Running	10.42.0.57	docker.io/example/upf-bess:2.2.0 docker.io/example/upf-bess:2.2.0 docker.io/example/upf-bess:2.2.0 docker.io/example/upf-pfcpiface:2.2.0 docker.io/example/pod-init:1.2.1 
 chaos-mesh	chaos-controller-manager-f65564cd4-89zv2	Running	10.42.0.114	ghcr.io/chaos-mesh/chaos-mesh:v2.6.3 
 chaos-mesh	chaos-controller-manager-f65564cd4-cz6b7	Running	10.42.0.130	ghcr.io/chaos-mesh/chaos-mesh:v2.6.3 
 chaos-mesh	chaos-controller-manager-f65564cd4-qk442	Running	10.42.0.93	ghcr.io/chaos-mesh/chaos-mesh:v2.6.3 
@@ -66,22 +66,22 @@ ocudu	ocudu-du-2-6f4bf5cf78-6687x	Running	10.42.0.38	ocudu/ocudu:dev-a91a0f8e5
 ocudu	ocudu-du-68684fcc59-f5rjf	Running	10.42.0.72	ocudu/ocudu:dev-a91a0f8e5 
 ocudu	ocudu-ue-2-65b7dbc45-d2zz2	Running	10.42.0.37	srsue:23.11 
 ocudu	ocudu-ue-dd4b9cc49-c9q88	Running	10.42.0.71	srsue:23.11 
-tossi-anaf	cu-agent-586cd76657-6wh5n	Running	10.42.0.77	sdcore-agents:1.01 
-tossi-anaf	du-agent-7fc6cf756-ft92p	Running	10.42.0.78	sdcore-agents:1.01 
-tossi-anaf	infra-agent-55c8d9ff59-qrwhh	Running	10.42.0.76	sdcore-agents:1.01 
-tossi-anaf	master-agent-6d8598b8fb-lrg9p	Running	10.42.0.73	sdcore-agents:1.01 
+tossi-anaf	cu-agent-586cd76657-6wh5n	Running	10.42.0.77	tossi-anaf-agents:1.01 
+tossi-anaf	du-agent-7fc6cf756-ft92p	Running	10.42.0.78	tossi-anaf-agents:1.01 
+tossi-anaf	infra-agent-55c8d9ff59-qrwhh	Running	10.42.0.76	tossi-anaf-agents:1.01 
+tossi-anaf	master-agent-6d8598b8fb-lrg9p	Running	10.42.0.73	tossi-anaf-agents:1.01 
 tossi-anaf	milvus-etcd-0	Running	10.42.0.108	docker.io/milvusdb/etcd:3.5.25-r1 
 tossi-anaf	milvus-minio-5b4684c84f-vlrrn	Running	10.42.0.132	quay.io/minio/minio:RELEASE.2024-12-18T13-15-44Z 
 tossi-anaf	milvus-standalone-599f57455b-mr2kn	Running	10.42.0.127	milvusdb/milvus:v3.0.1 
 tossi-anaf	tossi-anaf-orchestration-6d85dc4959-wqqr8	Running	10.42.0.124	tossi-anaf-orchestration:0.6 
 tossi-anaf	tossi-anaf-registry-6454476c99-vkcff	Running	10.42.0.100	tossi-anaf-registry:0.1 
-tossi-anaf	sdcore-cp-agent-785b579b9-lvmch	Running	10.42.0.74	sdcore-agents:1.01 
-tossi-anaf	sdcore-upf-agent-7b79f9f954-s7fpc	Running	10.42.0.75	sdcore-agents:1.01 
+tossi-anaf	tossicore-cp-agent-785b579b9-lvmch	Running	10.42.0.74	tossi-anaf-agents:1.01 
+tossi-anaf	tossicore-upf-agent-7b79f9f954-s7fpc	Running	10.42.0.75	tossi-anaf-agents:1.01 
 tossi-anaf	tei-embed-8cd4f7b7f-h894h	Running	10.42.0.117	ghcr.io/huggingface/text-embeddings-inference:cpu-1.7 
-tossi-anaf	toolgateway-5484bb7878-kpbl2	Running	10.42.0.79	sdcore-agents:1.01 
+tossi-anaf	toolgateway-5484bb7878-kpbl2	Running	10.42.0.79	tossi-anaf-agents:1.01 
 ran	modeloperator-85dbd8d45c-dvrvv	Running	10.42.0.110	ghcr.io/juju/jujud-operator:3.6.29 
 @@DOCKER
-gnbsim-1	ghcr.io/omec-project/5gc-gnbsim:rel-1.8.0	Up 4 days
+gnbsim-1	docker.io/tossi/gnbsim:1.8.0	Up 4 days
 @@PROC
 acpi_thermal_pm
 agetty

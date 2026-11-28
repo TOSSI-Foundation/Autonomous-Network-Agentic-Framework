@@ -558,16 +558,16 @@ runtime.panicmem(...)
 \t/usr/local/go/src/runtime/panic.go:262
 runtime.sigpanic()
 \t/usr/local/go/src/runtime/signal_unix.go:925 +0x359 fp=0xc00063c260 sp=0xc00063c200 pc=0x483ab9
-github.com/omec-project/amf/gmm.HandleMobilityAndPeriodicRegistrationUpdating({0x1b36a58, 0xc0015932f0}, 0xc0008ca608, {0x186baaa, 0xb})
+github.com/TOSSI-Foundation/tossi-amf/gmm.HandleMobilityAndPeriodicRegistrationUpdating({0x1b36a58, 0xc0015932f0}, 0xc0008ca608, {0x186baaa, 0xb})
 \t/go/src/amf/gmm/handler.go:1009 +0x461 fp=0xc00063c700 sp=0xc00063c260 pc=0x134a981
-github.com/omec-project/amf/gmm.ContextSetup({0x1b36a58, 0xc0015932f0}, 0x186d654?, {0x186bda1?, 0xa?}, 0xc000f65bc0)
+github.com/TOSSI-Foundation/tossi-amf/gmm.ContextSetup({0x1b36a58, 0xc0015932f0}, 0x186d654?, {0x186bda1?, 0xa?}, 0xc000f65bc0)
 \t/go/src/amf/gmm/sm.go:417 +0x399 fp=0xc00063c9e0 sp=0xc00063c700 pc=0x135e6f9
 """ + "goroutine 1 [select]:\n" * 3200                                  # the dump that pushed it out of a 3000-line tail
 
 
 def test_a1_amf_panic_is_named_even_behind_a_long_goroutine_dump():
     from TossiANAF_core import restarts
-    assert restarts.go_frame(AMF_PANIC) == "github.com/omec-project/amf/gmm.HandleMobilityAndPeriodicRegistrationUpdating (handler.go:1009)"
+    assert restarts.go_frame(AMF_PANIC) == "github.com/TOSSI-Foundation/tossi-amf/gmm.HandleMobilityAndPeriodicRegistrationUpdating (handler.go:1009)"
     world()
     pods = [{"metadata": {"name": "amf-586"}, "spec": {"containers": [{"name": "amf"}]}, "status": {"containerStatuses": [
         {"name": "amf", "restartCount": 1, "state": {"running": {"startedAt": "2026-09-25T09:45:20Z"}},

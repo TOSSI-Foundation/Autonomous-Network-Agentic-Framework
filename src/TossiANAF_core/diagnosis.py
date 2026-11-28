@@ -481,7 +481,7 @@ def _llm_pick(s: Signals, scored, similar):
     """FAST disambiguation with the primary LLM (Qwen) — pick one candidate; strict JSON."""
     cands = [{"id": sig.id, "name": sig.name, "root_cause": sig.root_cause,
               "evidence": m.evidence} for sig, m in scored[:4]]
-    prompt = ("You are a TossiCore SRE (TossiCore's own 5G NFs, derived from SD-Core/omec; BESS UPF). Pick the ONE candidate that best explains the evidence. "
+    prompt = ("You are a TossiCore SRE (TossiCore's own 5G NFs; BESS UPF). Pick the ONE candidate that best explains the evidence. "
               'Return STRICT JSON {"fault_id":"<id>"}.\n\n'
               f"CANDIDATES:\n{json.dumps(cands, indent=2)}\n\n"
               f"EVIDENCE:\n{json.dumps(s.evidence(), indent=2)[:6000]}{_rag_block(similar)}")
@@ -505,7 +505,7 @@ def _llm_pick(s: Signals, scored, similar):
 # THEN name a cause — every statement anchored to a real value, no invented signals or fixes. The
 # strict-JSON verdict is auditable and doubles as labelled evidence->diagnosis training data.
 _RCA_INSTR = (
-    "You are a senior 5G core RCA specialist (TossiCore: its own NFs, derived from SD-Core/omec, BESS UPF). Work in TWO steps and DO NOT skip step 1:\n"
+    "You are a senior 5G core RCA specialist (TossiCore: its own NFs, BESS UPF). Work in TWO steps and DO NOT skip step 1:\n"
     "STEP 1 — For EACH indicator in the evidence block, record observed-vs-expected with a verdict "
     "(ok | abnormal | no-data). Anchor to the real values; never invent signals.\n"
     "STEP 2 — ONLY THEN give the single most likely root_cause (one sentence). CRITICAL: the anomalous "
@@ -592,7 +592,7 @@ def deep_rca(s: Signals, sig: FaultSignature, similar: list) -> dict:
 # state?") and get an LLM answer GROUNDED in the live evidence block (KPIs + probes + logs) — with
 # the concrete values it used cited, so it is not a canned/pre-built reply.
 _ASK_INSTR = (
-    "You are a senior 5G core engineer (TossiCore: its own NFs, derived from SD-Core/omec, BESS UPF) answering an operator's question about a network function, "
+    "You are a senior 5G core engineer (TossiCore: its own NFs, BESS UPF) answering an operator's question about a network function, "
     "using ONLY the live telemetry provided below. Answer the SPECIFIC question directly and concretely, "
     "and CITE the actual indicator / probe / log values you used. If the telemetry does not contain "
     "the answer, say so plainly and state exactly what to check or enable. Be precise about TossiCore's NFs' "

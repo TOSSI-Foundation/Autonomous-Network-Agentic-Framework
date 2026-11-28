@@ -417,7 +417,7 @@ def _reading_prompt(agent: str, root: dict, inventory: str) -> str:
     # of refuted SMF ideas pulled Qwen back to "the SMF" on this very line (refuted causes are filtered after, by code)
     f = root["fact"]
     return (
-        f"You are a 5G core engineer (TossiCore: its own NFs, derived from SD-Core/omec, BESS UPF, Kubernetes). Before any theory, READ THIS ONE OBSERVATION "
+        f"You are a 5G core engineer (TossiCore: its own NFs, BESS UPF, Kubernetes). Before any theory, READ THIS ONE OBSERVATION "
         f"LITERALLY — it is the root of a fault the {agent} agent must explain.\n{prompts.DATA_RULE}\n\n"
         f"OBSERVATION [{f['id']}] ({f.get('source')}; scope {f.get('scope') or '?'})"
         + (f"; it explains {root['explains']}" if root.get("explains") else "") + ":\n"
@@ -590,7 +590,7 @@ def _prompt_once(agent: str, root: dict, ev: dict, hyps: list[dict], seed: dict,
     # benchmarked best (7/10). CACHED: instructions first so the server can reuse the prefix — it cost accuracy
     # (4/10: rules far from the answer were followed less) and, under live load, 4 slots shared by every agent
     # evict each other's caches anyway (benchmark 2026-09-28). AGENT_PROMPT_LAYOUT=cached to try it again.
-    header = (f"You are the INVESTIGATION stage of the {agent} agent in an autonomous 5G core (TossiCore: its own NFs, derived from SD-Core/omec, BESS UPF, "
+    header = (f"You are the INVESTIGATION stage of the {agent} agent in an autonomous 5G core (TossiCore: its own NFs, BESS UPF, "
               f"Kubernetes namespace of the core). The ROOT failure is [{rid}]"
               + (" — a PAST EVENT whose damage persists" if root["fact"].get("event") else "")
               + f"; it explains {root['explains'] or 'nothing else'}. Your job: find WHY the root happened (its "
@@ -807,7 +807,7 @@ def _adjudicate(root: dict, ev: dict, h: dict, c: dict, review_why: str, falsifi
     -> True (the refutation stands), False (it does not), None (no answer)."""
     e = ev.get(c["id"], {})
     prompt = (
-        "You ADJUDICATE one disputed refutation in a root-cause proof for an autonomous 5G core (TossiCore: its own NFs, derived from SD-Core/omec, BESS "
+        "You ADJUDICATE one disputed refutation in a root-cause proof for an autonomous 5G core (TossiCore: its own NFs, BESS "
         f"UPF). ROOT: [{root['fact']['id']}]\nHYPOTHESIS {h['id']}: {h['cause']}\n"
         f"REFUTATION: [{c['id']}] \"{c['quote']}\"\n"
         f"THE WHOLE EVIDENCE ITEM:\n{prompts.data(_show(c['id'], e) if e else '(missing)')}\n\n"
@@ -844,7 +844,7 @@ def _falsify(root: dict, ev: dict, hyps: list[dict], best: dict,
     refs = [(h, c) for h in others for c in h["against"]]
     evidence = "\n\n".join(_show(k, v) for k, v in ev.items())
     prompt = (
-        "You are the FALSIFIER of a root-cause proof in an autonomous 5G core (TossiCore: its own NFs, derived from SD-Core/omec, BESS UPF). Another "
+        "You are the FALSIFIER of a root-cause proof in an autonomous 5G core (TossiCore: its own NFs, BESS UPF). Another "
         "model claims the proof below; if it is wrong, an agent will change the network for the wrong reason. Your "
         "only job is to BREAK it. Read ALL the evidence — every fact and every check output, not only what the proof "
         f"quotes.\n\nROOT: [{root['fact']['id']}]\nCLAIMED CAUSE ({best['id']}): {best['cause']}\n"

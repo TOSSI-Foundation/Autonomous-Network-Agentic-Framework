@@ -7,7 +7,7 @@ nflog.py — read one TossiCore NF log line, in either shape an NF writes:
     2026-11-03 10:05:38.362  AMF    NGAP      INFO   handle NG Setup request  ran_addr=192.168.1.111:61517
     2026-11-03 13:42:03.410  UDM    UEAU      ERROR  [ConfirmAuth] context deadline exceeded  supi=imsi-1  (producer/x.go:124)
     2026-11-03 13:42:05.118  NRF    SBI       INFO   GET /nnrf-disc/v1/nf-instances  status=200 client=10.42.0.7 took=89µs
-  SD-Core zap (NFs not yet updated):
+  the upstream zap JSON (NFs not yet updated):
     2026-11-03T10:05:38.362Z<TAB>INFO<TAB>ngap/handler.go:589<TAB>handle NG Setup request<TAB>{"component": "AMF", ...}
     ...<TAB>| 200 |       10.42.0.7 | GET     | /nnrf-disc/v1/nf-instances |
 
@@ -28,7 +28,7 @@ class NfLine(NamedTuple):
     category: str    # "NGAP" as the line writes it; "" when it does not say
     caller: str      # "ngap/handler.go:589"; "" when the line has none (TossiCore names it from WARN up)
     msg: str
-    fields: dict     # the line's key=value (TossiCore) or JSON (SD-Core) fields, component and category included
+    fields: dict     # the line's key=value (TossiCore) or JSON (upstream zap) fields, component and category included
     shape: str       # "tossi" or "zap"
 
 

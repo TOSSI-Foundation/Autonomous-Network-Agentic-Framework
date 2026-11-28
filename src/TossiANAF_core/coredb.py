@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Where the core keeps each kind of data in MongoDB, found by what a database holds, never by a fixed name.
 
-Operator 2026-11-14: the agents read SD-Core's database names (sdcore, sdcore_smf, sdcore_amf, even aether) after the
-core became TossiCore, whose databases are tossi, tossi_smf and tossi_amf. Every fact read from them was blind: the
+Operator 2026-11-14: the agents read fixed database names of an earlier core after the core became TossiCore, whose
+databases are tossi, tossi_smf and tossi_amf. Every fact read from them was blind: the
 SMF's sessions read as none, so no agent knew which gNB a phone's downlink goes to.
 
 Each kind is known by a collection only that database has. TossiCore's own name is tried first; a database named in

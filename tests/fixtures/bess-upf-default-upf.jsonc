@@ -64,7 +64,7 @@
     // Enable Intel Dynamic Device Personalization (DDP)
     "ddp": false,
 
-    // [Optional] Telemetry-See this link for details: https://github.com/omec-project/bess/blob/master/bessctl/module_tests/timestamp.py
+    // [Optional] Telemetry-See this link for details: https://github.com/NetSys/bess/blob/master/bessctl/module_tests/timestamp.py
     "measure_upf": true,
 
     // [Optional] Whether to enable flow-level measurements

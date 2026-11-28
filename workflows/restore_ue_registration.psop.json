@@ -1,6 +1,6 @@
 {
   "name": "restore_ue_registration",
-  "description": "SD-Core control-plane self-healing: diagnose -> apply proven runbook -> independently verify -> escalate to NOC with full context if unresolved.",
+  "description": "TossiCore control-plane self-healing: diagnose -> apply proven runbook -> independently verify -> escalate to NOC with full context if unresolved.",
   "user_intent": "UEs cannot register — restore the control plane to healthy",
   "source": "template",
   "tags": ["5gc", "control-plane", "self-healing"],
@@ -11,7 +11,7 @@
       "layer": 0,
       "subtasks": [
         {"description": "Diagnose the active control-plane fault from live signals",
-         "agent": "sdcore-cp-agent", "skill": "diagnose-core"}
+         "agent": "tossicore-cp-agent", "skill": "diagnose-core"}
       ],
       "next": [
         {"step": "step2", "condition": "a control-plane fault was identified"},
@@ -24,7 +24,7 @@
       "layer": 0,
       "subtasks": [
         {"description": "Apply the proven remediation runbook (guardian-gated, evidence-conditioned); escalate if no proven fix exists",
-         "agent": "sdcore-cp-agent", "skill": "remediate"}
+         "agent": "tossicore-cp-agent", "skill": "remediate"}
       ],
       "next": [
         {"step": "step3", "condition": ""}
@@ -36,7 +36,7 @@
       "layer": 0,
       "subtasks": [
         {"description": "Independently verify the target KPI recovered",
-         "agent": "sdcore-cp-agent", "skill": "verify-core"}
+         "agent": "tossicore-cp-agent", "skill": "verify-core"}
       ],
       "next": [
         {"step": "end", "condition": "resolved — KPI healthy"},
@@ -50,7 +50,7 @@
       "context_from": ["*"],
       "subtasks": [
         {"description": "Expert handoff: summarize intent, evidence, attempted actions and recommended next steps for the NOC",
-         "agent": "sdcore-cp-agent", "skill": "remediate"}
+         "agent": "tossicore-cp-agent", "skill": "remediate"}
       ],
       "next": [
         {"step": "end", "condition": ""}

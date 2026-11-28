@@ -880,7 +880,7 @@ def test_a_release_that_deploys_the_core_differently_rolls_it_out_on_the_next_de
 
 
 def test_no_gnodeb_is_configured_only_the_tracking_area_and_leftover_records_go():
-    """A gNodeB is never configured: the TAC is kept as one record named after it (SD-Core's AMF reads its TAC from
+    """A gNodeB is never configured: the TAC is kept as one record named after it (TossiCore's AMF reads its TAC from
     the slice's gNB records); records no slice uses (added by hand, or an earlier name) are removed."""
     fake = FakeNms()
     fake.db["/config/v1/inventory/gnb"] = [{"name": "gnb-1", "tac": 1}, {"name": "HI", "tac": 1010},

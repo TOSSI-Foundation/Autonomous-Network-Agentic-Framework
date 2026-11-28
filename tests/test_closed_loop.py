@@ -1154,7 +1154,7 @@ def test_a_scale_in_that_left_its_slice_behind_is_finished_by_the_agent_itself()
     real = (scaleops._sh, scaleops._existing_upf_releases)
     import time as _time
     real_sleep = _time.sleep
-    scaleops._sh, scaleops._existing_upf_releases = sh, lambda: [{"name": "sd-core", "namespace": "aether-5gc"}]
+    scaleops._sh, scaleops._existing_upf_releases = sh, lambda: [{"name": "tossi-core", "namespace": "aether-5gc"}]
     _time.sleep = lambda s: None
     try:
         assert scaleops.leftover_upf_slices() == ["upf2"]                # 'default' is never touched

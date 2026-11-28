@@ -37,7 +37,7 @@ def _items(stacks):
 
 
 def test_access_gives_each_role_its_catalog_rules_on_the_stacks_namespaces_only():
-    items = _items({"ocudu": ["ocudu"], "sdcore": ["aether-5gc"]})
+    items = _items({"ocudu": ["ocudu"], "tossicore": ["aether-5gc"]})
     sas = {i["metadata"]["name"] for i in items if i["kind"] == "ServiceAccount"}
     assert sas == {"tossi-anaf-cu-agent", "tossi-anaf-du-agent", "tossi-anaf-tossicore-cp-agent", "tossi-anaf-tossicore-upf-agent",
                    "tossi-anaf-infra-agent"}
@@ -54,7 +54,7 @@ def test_access_gives_each_role_its_catalog_rules_on_the_stacks_namespaces_only(
 
 
 def test_an_agent_outside_the_cluster_may_port_forward_and_the_cp_agent_may_not_exec():
-    items = _items({"ocudu": ["ocudu"], "sdcore": ["aether-5gc"]})
+    items = _items({"ocudu": ["ocudu"], "tossicore": ["aether-5gc"]})
     rules = {i["metadata"]["name"]: i["rules"] for i in items if i["kind"] == "Role" and i["metadata"]["namespace"]
              in ("ocudu", "aether-5gc")}
     def can(role, res, verb):
@@ -184,7 +184,7 @@ FIVE = {"address": "192.168.1.115", "user": "five", "port": 22, "connected_at": 
 
 def test_watching_the_ran_on_three_and_the_core_on_five_binds_each_role_and_one_executor_per_server(monkeypatch):
     sv = _fleet(monkeypatch, {"three": {**THREE, "watch_stacks": ["ocudu"]},
-                              "five": {**FIVE, "watch_stacks": ["sdcore"]}}, {"three": DISC, "five": DISC})
+                              "five": {**FIVE, "watch_stacks": ["tossicore"]}}, {"three": DISC, "five": DISC})
     inst, status = sv.plan()
     assert set(inst) == {"cu-agent", "du-agent", "tossicore-cp-agent", "tossicore-upf-agent", "infra-agent-three",
                          "infra-agent-five"}
@@ -193,30 +193,30 @@ def test_watching_the_ran_on_three_and_the_core_on_five_binds_each_role_and_one_
     assert du["env"]["TOSSIANAF_TARGET"] == "three/ocudu" and du["env"]["INFRA_AGENT_NAME"] == "infra-agent-three"
     assert du["env"]["TOSSIANAF_EXECUTORS"] == "infra-agent-three,cu-agent,du-agent"
     assert du["env"]["TOSSICORE_NS"] == "ocudu" and du["secret"] == "tossi-anaf-access-three-du-agent"
-    assert cp["env"]["TOSSIANAF_EXECUTORS"] == "infra-agent-five" and cp["env"]["TOSSICORE_NS"] == "aether-5gc"
+    assert cp["env"]["TOSSIANAF_EXECUTORS"] == "infra-agent-five" and cp["env"]["TOSSICORE_NS"] == "tossi-core"
     i5 = inst["infra-agent-five"]
     assert i5["deploy"] == "infra-agent-five" and i5["env"]["TOSSIANAF_HOST_SERVER"] == "five"
     assert i5["env"]["TOSSIANAF_HOST_ADDRESS"] == "192.168.1.115" and i5["env"]["TOSSIANAF_HOST_USER"] == "five"
-    assert i5["env"]["TOSSIANAF_INFRA_SCOPE"] == "sdcore" and inst["infra-agent-three"]["env"]["TOSSIANAF_INFRA_SCOPE"] == "ocudu"
+    assert i5["env"]["TOSSIANAF_INFRA_SCOPE"] == "tossicore" and inst["infra-agent-three"]["env"]["TOSSIANAF_INFRA_SCOPE"] == "ocudu"
     assert i5["env"]["AGENT_ADVERTISE_URL"] == "http://infra-agent-five.tossi-anaf:8000"
-    assert status["three/ocudu"]["state"] == "bound" and status["five/sdcore"]["state"] == "bound"
-    assert sv.infra_for("sdcore") is None                 # nothing reconciled yet: the snapshot is the last cycle's
+    assert status["three/ocudu"]["state"] == "bound" and status["five/tossicore"]["state"] == "bound"
+    assert sv.infra_for("tossicore") is None                 # nothing reconciled yet: the snapshot is the last cycle's
 
 
 def test_every_watched_stack_gets_its_own_agents_and_the_first_keeps_the_plain_names(monkeypatch):
     """Operator 2026-11-27: "two stacks ... a third, a fourth: I want all". The first stack of a kind keeps cu-agent,
     du-agent; each further one gets <role>-<server> for ALL its roles, its own executors and its server's infra agent."""
-    sv = _fleet(monkeypatch, {"five": {**FIVE, "watch_stacks": ["sdcore"]}}, {"five": DISC, "three": DISC})
+    sv = _fleet(monkeypatch, {"five": {**FIVE, "watch_stacks": ["tossicore"]}}, {"five": DISC, "three": DISC})
     sv.plan()
     from master_agent import servers_api
-    servers_api._reg()["three"] = {**THREE, "watch_stacks": ["ocudu", "sdcore"]}
+    servers_api._reg()["three"] = {**THREE, "watch_stacks": ["ocudu", "tossicore"]}
     inst, status = sv.plan()
     assert inst["tossicore-cp-agent"]["server"] == "five"                    # the running one never moves
     cp3 = inst["tossicore-cp-agent-three"]
-    assert (cp3["server"], cp3["stack"], cp3["role"], cp3["deploy"]) == ("three", "sdcore", "tossicore-cp-agent", "tossicore-cp-agent-three")
+    assert (cp3["server"], cp3["stack"], cp3["role"], cp3["deploy"]) == ("three", "tossicore", "tossicore-cp-agent", "tossicore-cp-agent-three")
     assert cp3["env"]["AGENT_NAME"] == "tossicore-cp-agent-three"
     assert cp3["env"]["AGENT_ADVERTISE_URL"] == "http://tossicore-cp-agent-three.tossi-anaf:8000"
-    assert "tossicore-upf-agent-three" in inst and status["three/sdcore"]["state"] == "bound"
+    assert "tossicore-upf-agent-three" in inst and status["three/tossicore"]["state"] == "bound"
     assert status["three/ocudu"]["state"] == "bound" and inst["du-agent"]["server"] == "three"    # the first RAN: plain names
     assert inst["du-agent"]["env"]["TOSSIANAF_EXECUTORS"] == "infra-agent-three,cu-agent,du-agent"
     servers_api._reg()["four"] = {**THREE, "address": "192.168.1.114", "watch_stacks": ["ocudu"]}
@@ -407,9 +407,9 @@ def test_the_executor_on_the_server_of_the_agents_the_intent_is_about_is_asked_f
     from master_agent import supervisor, understand
     monkeypatch.setattr(supervisor, "instances", lambda: {
         "du-agent": {"server": "three", "role": "du-agent", "stack": "ocudu"},
-        "tossicore-cp-agent": {"server": "five", "role": "tossicore-cp-agent", "stack": "sdcore"},
+        "tossicore-cp-agent": {"server": "five", "role": "tossicore-cp-agent", "stack": "tossicore"},
         "infra-agent-three": {"server": "three", "role": "infra-agent", "stack": "ocudu"},
-        "infra-agent-five": {"server": "five", "role": "infra-agent", "stack": "sdcore"}})
+        "infra-agent-five": {"server": "five", "role": "infra-agent", "stack": "tossicore"}})
     assert understand.executors(["tossicore-cp-agent"]) == ["infra-agent-five", "infra-agent-three"]
     assert understand.executors(["du-agent"]) == ["infra-agent-three", "infra-agent-five"]
     assert "infra-agent" not in understand.executors()          # the TossiANAF host's own knows neither server
@@ -566,7 +566,7 @@ def _self_host(sapi, chosen):
 
 def test_the_operator_chooses_stacks_on_the_tossi_anaf_host_too(monkeypatch):
     from master_agent import servers_api as sapi
-    sv = _fleet(monkeypatch, {"five": {**FIVE, "watch_stacks": ["sdcore"]}}, {"five": DISC})
+    sv = _fleet(monkeypatch, {"five": {**FIVE, "watch_stacks": ["tossicore"]}}, {"five": DISC})
     assert _self_host(sapi, ["ocudu"])["ok"]
     me = sapi.self_name()
     assert me == "192-168-1-111" and sapi.registry()["self"] == {"name": me, "address": "192.168.1.111",
@@ -580,9 +580,9 @@ def test_the_operator_chooses_stacks_on_the_tossi_anaf_host_too(monkeypatch):
     assert inst["du-agent"]["env"]["INFRA_AGENT_NAME"] == "infra-agent"
     assert inst["du-agent"]["server"] == me and status[f"{me}/ocudu"]["state"] == "bound"
     assert sapi.listing()["tossi_anaf_server"]["watch_stacks"] == ["ocudu"]
-    assert _self_host(sapi, ["sdcore"])["ok"]                          # five's core is watched: the host's gets its own
+    assert _self_host(sapi, ["tossicore"])["ok"]                          # five's core is watched: the host's gets its own
     inst, status = sv.plan()
-    assert status[f"{me}/sdcore"]["state"] == "bound" and inst["tossicore-cp-agent"]["server"] == "five"
+    assert status[f"{me}/tossicore"]["state"] == "bound" and inst["tossicore-cp-agent"]["server"] == "five"
     assert inst[f"tossicore-cp-agent-{me}"]["server"] == me                # the second core's own agents (2026-11-27)
     assert _self_host(sapi, [])["ok"]
     sapi._self_rec()["watch"] = {"watch_stacks": []}

@@ -2,7 +2,7 @@
  "id": "smf-counter-ip-outside-pool",
  "agent": "cp",
  "title": "UEs get addresses outside the configured pool",
- "source": "CONSTRUCTED from the infra agent's reset-smf-ip-allocator runbook evidence: omec SMF derives UE addresses from the smfCount instance counter, which grows on every SMF start",
+ "source": "CONSTRUCTED from the infra agent's reset-smf-ip-allocator runbook evidence: the SMF derives UE addresses from the smfCount instance counter, which grows on every SMF start",
  "facts": [
   {
    "id": "gnb-n2",
@@ -975,17 +975,17 @@
   {
    "check": "mongo_find",
    "args": {
-    "db": "sdcore_smf",
+    "db": "old_smf",
     "collection": "counter",
     "filter": {}
    },
-   "output": "1 matching document(s) in sdcore_smf.counter for {}:\n[\n {\"_id\": \"smfCount\", \"count\": 3}\n]"
+   "output": "1 matching document(s) in old_smf.counter for {}:\n[\n {\"_id\": \"smfCount\", \"count\": 3}\n]"
   },
   {
    "check": "mongo_collections",
    "args": {},
    "ok": true,
-   "output": "aether: ['NfProfile', 'Subscriptions', 'policyData.ues.amData', 'policyData.ues.smData', 'subscriptionData.authenticationData.authenticationStatus', 'subscriptionData.contextData.amf3gppAccess', 'subscriptionData.provisionedData.amData', 'subscriptionData.provisionedData.smData', 'subscriptionData.provisionedData.smfSelectionSubscriptionData', 'urilist', 'webconsoleData.snapshots.devGroupData', 'webconsoleData.snapshots.gnbData', 'webconsoleData.snapshots.sliceData', 'webconsoleData.snapshots.upfData']\nauthentication: ['subscriptionData.authenticationData.authenticationSubscription']\nsdcore_amf: ['amf.data.amfState', 'amfid']\nsdcore_smf: ['counter', 'fseid', 'smf.data.nodeInDB', 'smf.data.refToSeid', 'smf.data.seidSmContext', 'smf.data.smContext']"
+   "output": "aether: ['NfProfile', 'Subscriptions', 'policyData.ues.amData', 'policyData.ues.smData', 'subscriptionData.authenticationData.authenticationStatus', 'subscriptionData.contextData.amf3gppAccess', 'subscriptionData.provisionedData.amData', 'subscriptionData.provisionedData.smData', 'subscriptionData.provisionedData.smfSelectionSubscriptionData', 'urilist', 'webconsoleData.snapshots.devGroupData', 'webconsoleData.snapshots.gnbData', 'webconsoleData.snapshots.sliceData', 'webconsoleData.snapshots.upfData']\nauthentication: ['subscriptionData.authenticationData.authenticationSubscription']\nold_amf: ['amf.data.amfState', 'amfid']\nold_smf: ['counter', 'fseid', 'smf.data.nodeInDB', 'smf.data.refToSeid', 'smf.data.seidSmContext', 'smf.data.smContext']"
   },
   {
    "check": "previous_log",

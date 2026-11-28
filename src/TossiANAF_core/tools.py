@@ -130,7 +130,7 @@ def pod_name(substr: str) -> str | None:
 
     Discovery is label-first, so it is robust to random pod suffixes (amf-6d8f9c…), replicas,
     and lookalike names:
-      1. the `app=<substr>` LABEL  — the omec convention (same label Prometheus scrapes)
+      1. the `app=<substr>` LABEL  — the core's convention (same label Prometheus scrapes)
       2. a RUNNING name-substring match
       3. any name-substring match  (e.g. a specific pod like "mongodb-0")
     """

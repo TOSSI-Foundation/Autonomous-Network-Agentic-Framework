@@ -205,7 +205,7 @@ def test_a_core_service_gets_its_protocol_lines_explained():
     asked = []
     real = knowledge.explain_log
     knowledge.explain_log = lambda line, mode=None: asked.append((line, mode)) or {"matches": [
-        {"statement": "log:sdcore/smf:pfcp/handler/handler.go:211", "code_location": "sdcore/smf:pfcp/handler/handler.go:211",
+        {"statement": "log:tossicore/smf:pfcp/handler/handler.go:211", "code_location": "tossicore/smf:pfcp/handler/handler.go:211",
          "function": "SetupPfcpAssociation", "level": "error"}]}
     try:
         facts = [{"id": "smf-pfcp", "status": "fail"}]

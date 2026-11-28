@@ -544,7 +544,7 @@
    "upf.jsonc:log_level = \"info\"   // [Optional] Set the log level to one of \"panic\", \"fatal\", \"error\", \"warn\", \"info\", \"debug\"",
    "upf.jsonc:max_sessions = 50000",
    "upf.jsonc:measure_flow = false   // [Optional] Whether to enable flow-level measurements",
-   "upf.jsonc:measure_upf = true   // [Optional] Telemetry-See this link for details: https://github.com/omec-project/bess/blob/master/bessctl/module_tests/timestamp.py",
+   "upf.jsonc:measure_upf = true   // [Optional] Telemetry-See this link for details: https://github.com/NetSys/bess/blob/master/bessctl/module_tests/timestamp.py",
    "upf.jsonc:mode = \"af_packet\"   // UPF support various configuration modes:",
    "upf.jsonc:notify_sockaddr = \"/pod-share/notifycp\"",
    "upf.jsonc:qci_qos_config[0].burst_duration_ms = 10",

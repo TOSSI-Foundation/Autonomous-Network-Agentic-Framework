@@ -2,7 +2,7 @@
  "id": "route-to-gnb-via-eth0",
  "agent": "upf",
  "title": "5G up, no internet: downlink to the gNB dies in BESS accessbad_route",
- "source": "RECONSTRUCTED from the proven, operator-confirmed investigation sdcore-upf-agent|upf-route-to-gnb|1790414569 (2026-09-26): its proof quotes (ip route, ip route get, BESS accessRoutes) are verbatim; the surrounding output is rebuilt",
+ "source": "RECONSTRUCTED from the proven, operator-confirmed investigation tossicore-upf-agent|upf-route-to-gnb|1790414569 (2026-09-26): its proof quotes (ip route, ip route get, BESS accessRoutes) are verbatim; the surrounding output is rebuilt",
  "facts": [
   {
    "id": "gnb-n2",
@@ -586,7 +586,7 @@
    "upf.jsonc:log_level = \"info\"   // [Optional] Set the log level to one of \"panic\", \"fatal\", \"error\", \"warn\", \"info\", \"debug\"",
    "upf.jsonc:max_sessions = 50000",
    "upf.jsonc:measure_flow = false   // [Optional] Whether to enable flow-level measurements",
-   "upf.jsonc:measure_upf = true   // [Optional] Telemetry-See this link for details: https://github.com/omec-project/bess/blob/master/bessctl/module_tests/timestamp.py",
+   "upf.jsonc:measure_upf = true   // [Optional] Telemetry-See this link for details: https://github.com/NetSys/bess/blob/master/bessctl/module_tests/timestamp.py",
    "upf.jsonc:mode = \"af_packet\"   // UPF support various configuration modes:",
    "upf.jsonc:notify_sockaddr = \"/pod-share/notifycp\"",
    "upf.jsonc:qci_qos_config[0].burst_duration_ms = 10",

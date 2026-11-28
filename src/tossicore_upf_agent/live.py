@@ -29,11 +29,11 @@ ROUTECTL_LOST_S = int(__import__("os").getenv("TOSSIANAF_ROUTECTL_LOST_S", "120"
 
 _CONN = re.compile(r"created PFCPConn from: ([\d.]+):\d+ to: ([\d.]+):\d+")
 _GONE = re.compile(r"(?:removed connection to|shutdown complete for) ([\d.]+):\d+")
-_ARP = re.compile(r"Missing ARP entries: \[(.*)\]|ARP entries missing\s+next_hops=(\S*)")   # SD-Core | TossiCore words
+_ARP = re.compile(r"Missing ARP entries: \[(.*)\]|ARP entries missing\s+next_hops=(\S*)")   # upstream | TossiCore words
 _ROUTE = re.compile(r"Route entry (\S+) added to (\w+)|Route added\s+route=(\S+) module=(\w+)")
 _PDR = re.compile(r"PDR\(id=(\d+), F-SEID=(\d+), srcIface=(\d+), tunnelIPv4Dst=([\d.]+)/\w+, "
                   r"tunnelTEID=(\d+)/\w+, ueAddress=([\d.]+)")
-# the reason ends at a tab (SD-Core zap shape) or at the double space before fields or the code location (TossiCore)
+# the reason ends at a tab (upstream zap shape) or at the double space before fields or the code location (TossiCore)
 _REJECT = re.compile(r"error handling PFCP message type Session Establishment Request, from: ([\d.]+):\d+.*?error: (.*?)(?:\t|  )")
 _ASSOC_NO = re.compile(r"error handling PFCP message type Association Setup Request, from: ([\d.]+):\d+.*?error: (.*?)(?:\t|  )")
 _ASSOC_OK = re.compile(r"association setup done between nodes local: ([\d.]+) remote: ([\d.]+)")

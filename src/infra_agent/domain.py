@@ -1940,7 +1940,7 @@ ONTOLOGY = [
         detector=_amf_ctx_unreadable, event_type="processingErrorAlarm", probable_cause="softwareError",
         severity="critical", usecase="TS28.545 NF fault supervision",
         cause_ref="AMF log 'AMFUe Unmarshal failed' since the AMF process started",
-        root_cause="The AMF persists UE contexts it cannot read back (the omec AMF stores an empty N1N2 transfer status); "
+        root_cause="The AMF persists UE contexts it cannot read back (the AMF stores an empty N1N2 transfer status); "
                    "after a restart it loads them half-initialised and the UE's next Service Request crashes it — then "
                    "the CU's NG Setup is refused on the restart and the cell goes off air. Fix: purge the persisted "
                    "contexts (backed up; the UEs register afresh) and restart the AMF behind its readiness gate.",
@@ -1949,8 +1949,8 @@ ONTOLOGY = [
         id="smf-ue-pool-drift", name="SMF assigns UE addresses outside the configured pool (instance counter drift)",
         detector=_smf_pool_drift, event_type="processingErrorAlarm", probable_cause="softwareError",
         severity="critical", usecase="TS28.545 NF fault supervision",
-        cause_ref="omec SMF ip_allocator: 'unique id - ip <outside pool> ... smfCount N' with N > 1",
-        root_cause="omec SMF derives UE addresses from a per-instance counter in MongoDB that grows on every SMF "
+        cause_ref="SMF ip_allocator:'unique id - ip <outside pool> ... smfCount N' with N > 1",
+        root_cause="The SMF derives UE addresses from a per-instance counter in MongoDB that grows on every SMF "
                    "start; after several restarts it hands out addresses outside the UE pool, which the host "
                    "routes and NAT do not cover: 5G attaches, no internet. Fix: reset the counter, restart the SMF once.",
         attribution="core"),
@@ -1996,7 +1996,7 @@ ONTOLOGY = [
         cause_ref="pdrLookup miss for the UE's TEID; session programmed before bessd's current start",
         root_cause="bessd restarted after the UE's session was programmed and the pfcp-agent never re-programmed "
                    "it: the SMF still counts the session, the UE keeps sending, BESS drops everything. A pfcp-agent "
-                   "or bessd restart does NOT bring it back (omec: the pfcp-agent keeps no sessions, the SMF does "
+                   "or bessd restart does NOT bring it back (the pfcp-agent keeps no sessions, the SMF does "
                    "not re-send them — live 2026-10-17). Operator's fix: re-establish it — re-register the UE(s).",
         attribution="core"),
     FaultSignature(
@@ -2134,7 +2134,7 @@ RUNBOOKS = {
                                       [Step("rollout-restart", {"deploy": "upf-adapter"},
                                             verify_kpi="n4_association_stable")]),
     # operator 2026-10-21 ("whenever these problems come, let my TossiANAF fix that as soon as possible" — not by changing
-    # the omec AMF's code): a context the AMF cannot read back is purged at once and the AMF restarted behind its readiness
+    # the AMF's code): a context the AMF cannot read back is purged at once and the AMF restarted behind its readiness
     # gate (which also keeps the CU's N2 away until the AMF has its served TAIs: no refused NG Setup on a restart)
     "amf-ue-context-unreadable": Runbook("amf-ue-context-unreadable",
                                          "purge the unreadable AMF UE contexts, restart the AMF behind its readiness gate",

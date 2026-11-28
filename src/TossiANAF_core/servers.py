@@ -127,13 +127,13 @@ echo '@@PROC'; ps -eo args= 2>/dev/null | grep -v '^\[' | cut -c1-240 | sort -u
 echo '@@END'
 """
 
-# what a workload IS, from its own name / image / process (generic patterns: omec / OCUDU / srsRAN / OAI / Open5GS /
-# free5GC naming); TOSSIANAF_WORKLOAD_PATTERNS adds or overrides as "kind=regex;kind=regex"
+# what a workload IS, from its own name / image / process (generic patterns: OCUDU / srsRAN / OAI / Open5GS
+# naming); TOSSIANAF_WORKLOAD_PATTERNS adds or overrides as "kind=regex;kind=regex"
 _KINDS = [
     # image build tools (docker buildx's BuildKit builder, named after what it builds: "buildx_buildkit_tossi-ran0" was
     # taken for a TossiRAN stack on one, 2026-11-18): the platform's, never a 5G stack
     ("platform", r"moby/buildkit|\bbuildx_buildkit|\bbuildkitd\b"),
-    ("tossi-anaf", r"tossi-anaf|sdcore-agents|tossicore-(?:cp|upf)-agent|master-agent|infra-agent|cu-agent|du-agent|toolgateway|tossi-anaf-registry|orchestration"),
+    ("tossi-anaf", r"tossi-anaf|tossicore-(?:cp|upf)-agent|master-agent|infra-agent|cu-agent|du-agent|toolgateway|tossi-anaf-registry|orchestration"),
     ("upf", r"\bupf\b|upf-|bessd|bess-upf|pfcpiface|upf-adapter|\bupfd?\b"),
     ("core-cp", r"\b(amf|smf|nrf|ausf|udm|udr|pcf|nssf|nef|webui|webconsole|simapp|mongodb|metricfunc)\b|open5gs-(amf|smf|nrf)"),
     ("cu", r"\b(cu|cucp|cuup|ocu|ocucp|ocuup|srscu)\b|ocudu-cu|-cu-|cu-cp|cu-up|cu_cp|cu_up"),
@@ -165,17 +165,15 @@ def classify(*names: str) -> str:
 STACKS = [
     ("tossi-anaf", "TossiANAF", r"\btossi-anaf\b|a2a-t"),
     # only what is named TossiCore / TossiRAN is ours (tossi-core is the namespace the TOSSI deploy agent puts the core in);
-    # a core or RAN deployed some other way is the stack it is (operator 2026-11-13: SD-Core in aether-5gc on three showed
-    # as "TossiCore running")
+    # a core or RAN deployed some other way is the stack it is (operator 2026-11-13: another core in aether-5gc on three
+    # showed as "TossiCore running")
     (CORE, "TossiCore", r"tossi-?core"),
     ("tossiran", "TossiRAN", r"tossi-?ran"),
     # the SMO and the Near-RT RIC by their namespaces (a workload's text starts with its namespace): their images come
     # from our Docker Hub under plain names, and a TOSSI agent process named *smo* is not an SMO
     ("smo", "TOSSI SMO", r"^(onap|nonrtric|smo|strimzi-system|mariadb-operator) "),
     ("ric", "Near-RT RIC", r"^(ricplt|ricinfra|ricxapp) "),
-    ("sdcore", "SD-Core", r"omec-?project|aetherproject|\baether\b|\bomec\b|\bsd-?core\b"),
     ("open5gs", "Open5GS", r"open5gs"),
-    ("free5gc", "free5GC", r"free5gc"),
     ("oai", "OAI", r"oaisoftwarealliance|openairinterface|\boai\b|softmodem"),
     ("ocudu", "OCUDU", r"ocudu|\bocu(cp|up)?\b|\bodu\b"),
     ("srsran", "srsRAN", r"srsran|\bsrs(gnb|enb|epc|cu|du|ue)\b"),
@@ -202,7 +200,7 @@ def stack_of(w: dict) -> str:
 
 
 def _image(ref: str) -> str:
-    """'ghcr.io/omec-project/5gc-amf:rel-2.1.1' -> '5gc-amf:rel-2.1.1'."""
+    """'docker.io/adityagairola23/amf:3.3.2' -> 'amf:3.3.2'."""
     return (ref or "").rsplit("/", 1)[-1][:60]
 
 

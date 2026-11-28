@@ -29,7 +29,7 @@ _SUCI = re.compile(r"suci-0-(\d{3})-(\d{2,3})-\d+-\d+-\d+-(\d+)")
 _STATE = re.compile(r"current state\[(\w*)\] next state\[(\w+)\]")
 _RELIP = re.compile(r"Release IP\[([\d.]+)\]")
 _CAUSE = re.compile(r"Cause:\s*([A-Z][A-Z_]+)|(MAC verification failed)")
-# SMF path dump: gNB N3 IP + DL TEID, on its own line (SD-Core) or after the "\n" that keeps a TossiCore line one line
+# SMF path dump: gNB N3 IP + DL TEID, on its own line (upstream) or after the "\n" that keeps a TossiCore line one line
 _ANTUN = re.compile(r"(?:^|\\n)\] \{(\d{1,3}(?:\.\d{1,3}){3}) (\d+)\}\}\],")
 # the SMF refuses the establishment itself, or the UPF side refuses to program it (PFCP cause, TS 29.244: live
 # 2026-10-16 eleven "rejected with cause [72]" — no association — were never read as failed sessions)
@@ -39,9 +39,8 @@ _UDR = re.compile(r"/subscription-data/imsi-(\d+)/(?:\d+/)?(authentication-data/
                   r"provisioned-data/am-data|provisioned-data/sm-data)")
 _NRF_HB = re.compile(r"nf profile \[(\w+)\] update success")
 _WEBUI_SUB = re.compile(r"Received Post Subscriber Data.*imsi-(\d+)")
-# a Go stack frame of a TossiCore NF: most kept their upstream module path (github.com/omec-project/<nf>), the newer and
-# imported ones did not (TOSSI-Foundation/tossi-lmf, -mcx, -upf; free5gc/nef; Mragankk/sdcore-nwdaf; edgecomllc/eupf)
-_FRAME = re.compile(r"^\s*github\.com/(?:omec-project|TOSSI-Foundation|free5gc|Mragankk|edgecomllc)/(?:tossi-|sdcore-)?"
+# a Go stack frame of a TossiCore NF: every NF's module is github.com/TOSSI-Foundation/tossi-<nf>
+_FRAME = re.compile(r"^\s*github\.com/TOSSI-Foundation/(?:tossi-)?"
                     r"([\w-]+)/(.+?)\((?:0x|\.\.\.|\{|\))")
 _HANDLER_PKGS = ("producer", "gmm", "ngap", "nas", "consumer", "communication", "gsm")
 REJECT_WINDOW_S = 1800
@@ -51,7 +50,7 @@ NRF_HB_STALE_S = 300
 EXPECTED_NF_TYPES = ("AMF", "SMF", "AUSF", "UDM", "UDR", "PCF", "NSSF")
 _DATA = {"authentication-data/authentication-subscription": "auth keys", "provisioned-data/am-data": "AM data",
          "provisioned-data/sm-data": "SM data"}
-# where each kind lives in the UDR's database (omec), and what makes a record usable (the UDR looks AM / SM data up
+# where each kind lives in the UDR's database, and what makes a record usable (the UDR looks AM / SM data up
 # by IMSI AND serving PLMN: a record without it is as good as none — live 2026-10-21, empty AM-data stubs)
 _DB_OF = {"auth keys": ("subscriptionData.authenticationData.authenticationSubscription", ()),
           "AM data": ("subscriptionData.provisionedData.amData", ("servingPlmnId",)),
@@ -166,7 +165,7 @@ def _auth_record_shape(imsi: str) -> dict | None:
 
 
 def _zap(line: str):
-    """(time, level, message, fields) of an NF line in either shape (TossiCore or SD-Core zap); None otherwise."""
+    """(time, level, message, fields) of an NF line in either shape (TossiCore or upstream zap); None otherwise."""
     n = nflog.parse(line)
     if not n:
         return None
@@ -277,7 +276,7 @@ def _amf(src: Source, t: float, line: str) -> None:
     _journey("amf", t, ts, lvl, msg, c)
     if "Ran Connection is not Exist" in msg or "RadioNetwork[14]" in msg or "Ue with Guti found in DB" in msg:
         st = src.state.setdefault("stale_ctx", [])
-        g = re.search(r"Ue with Guti found in DB\s*:\s*([\w-]+)", msg)       # the GUTI in the sentence (SD-Core words)
+        g = re.search(r"Ue with Guti found in DB\s*:\s*([\w-]+)", msg)       # the GUTI in the sentence (upstream words)
         guti = g.group(1) if g else (str(c.get("guti") or "") if "Ue with Guti found in DB" in msg else "")  # or its field
         st.append((t, "db-guti" if guti else ("radio14" if "RadioNetwork[14]" in msg else "no-ran"), guti))
         del st[:-200]
@@ -293,7 +292,7 @@ def _amf(src: Source, t: float, line: str) -> None:
         src.state.pop("panic_pending", None)
     ran = c.get("ran_addr")
     if ran and ("NG Setup" in msg or "NG-Setup" in msg):
-        # SD-Core words ("handle NG Setup request", "send NG-Setup response", "NG-Setup failure: <why>") and TossiCore's
+        # upstream words ("handle NG Setup request", "send NG-Setup response", "NG-Setup failure: <why>") and TossiCore's
         # ("NG Setup request received", "NG Setup accepted", "NG Setup refused: <why>", "NG Setup failure sent ...")
         ng = src.state.setdefault("ngsetup", {})
         if "handle NG Setup request" in msg or msg.startswith("NG Setup request received"):
@@ -318,7 +317,7 @@ def _amf(src: Source, t: float, line: str) -> None:
     if not imsi:
         return
     dm, cm = _DNN_REQ.search(msg), _SMCTX_OK.search(msg)
-    # SD-Core words ("Select SMF [... dnn: X]", "create smContext[pduSessionID: N] Success") or TossiCore's, whose
+    # upstream words ("Select SMF [... dnn: X]", "create smContext[pduSessionID: N] Success") or TossiCore's, whose
     # facts are fields ("Choosing an SMF for the PDU session dnn=X", "PDU session context created at the SMF ...")
     asked = dm.group(1) if dm else (str(c.get("dnn") or "") if msg.startswith("Choosing an SMF") else "")
     made = cm.group(1) if cm else \
@@ -333,7 +332,7 @@ def _amf(src: Source, t: float, line: str) -> None:
             pd[f"{imsi}/{made}"] = dnn
             for k in list(pd)[:-500]:
                 pd.pop(k, None)
-    # SD-Core words and TossiCore's (TossiCore lines also carry the 5GMM cause themselves: cause=)
+    # upstream words and TossiCore's (TossiCore lines also carry the 5GMM cause themselves: cause=)
     if "send Registration Accept" in msg or "Handle Registration Complete" in msg or \
             msg.startswith(("Registration accepted", "UE registered")):
         ues[imsi] = {"state": "registered", "since": ts, "t": t}
@@ -361,7 +360,7 @@ def _amf(src: Source, t: float, line: str) -> None:
 
 
 class _Said:
-    """A regex match look-alike: the values a TossiCore line carries as fields, read like the SD-Core line's groups."""
+    """A regex match look-alike: the values a TossiCore line carries as fields, read like the upstream line's groups."""
 
     def __init__(self, *values):
         self.values = values
@@ -390,7 +389,7 @@ def _smf(src: Source, t: float, line: str) -> None:
     if not z:
         return
     ts, _lvl, msg, c = z
-    # TossiCore session lines name their fields sm_context / supi / pdu_session_id (SD-Core: uuid / id / pduid)
+    # TossiCore session lines name their fields sm_context / supi / pdu_session_id (upstream: uuid / id / pduid)
     c = {**c, "uuid": c.get("uuid") or c.get("sm_context"), "id": c.get("id") or c.get("supi"),
          "pduid": c.get("pduid") or c.get("pdu_session_id")}
     _journey("smf", t, ts, _lvl, msg, c)
@@ -452,7 +451,7 @@ def _udr(src: Source, t: float, line: str) -> None:
 # ERROR line just before a refusal says why ("Nil PermanentKey", "opcStr length is 30", ...)
 _UDM_GEN = re.compile(r"^/nudm-ueau/v\d+/(imsi-(\d+)|suci-0-(\d{3})-(\d{2,3})-[^-/]+-0-[^-/]+-(\d+))"
                       r"/security-information/generate-auth-data")
-_UDM_WHY = re.compile(r"\tERROR\tproducer/generate_auth_data\.go:\d+\t([^\t]+)")      # SD-Core shape
+_UDM_WHY = re.compile(r"\tERROR\tproducer/generate_auth_data\.go:\d+\t([^\t]+)")      # upstream shape
 # the UDM answering another NF for a SIM's subscription data (the SMF's session data, the AMF's AM data, ...)
 _UDM_SDM = re.compile(r"^/nudm-sdm/v\d+/imsi-(\d+)/(sm-data|am-data|smf-select-data|nssai)(\?[^\s|]*)?")
 
@@ -1113,7 +1112,7 @@ def facts() -> list[dict]:
                         **({"since": pan[0]["t"], "func": last.get("func")} if pan else {})))
 
     # persisted UE contexts the AMF cannot read back (since THIS AMF process started — the Source resets with it): the
-    # context it loads is half-initialised, and that UE's next Service Request crashes the AMF (live 2026-10-21: the omec AMF
+    # context it loads is half-initialised, and that UE's next Service Request crashes the AMF (live 2026-10-21: the AMF
     # stores customFieldsAmfUe.n1n2Msg.Status "" and cannot unmarshal it — loaded at 09:51, panic in HandleServiceRequest
     # at 10:58, the CU's NG Setup refused on restart, no service for hours)
     if not amf.error:

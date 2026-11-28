@@ -79,7 +79,7 @@ def test_only_ran_stacks_that_need_a_core_are_listed():
            {"name": "isac-replay", "rel": "isac", "needs": ["recordings"]},
            {"name": "ue-sim", "rel": "ues", "needs": ["core", "rfsim"]}]
     rels = [{"name": "gnb", "namespace": "ran", "manifest": gnb_manifest(amf="10.0.0.2")},
-            {"name": "isac", "namespace": "ran", "manifest": ""}, {"name": "sd-core", "namespace": "tossi-core"},
+            {"name": "isac", "namespace": "ran", "manifest": ""}, {"name": "tossi-core", "namespace": "tossi-core"},
             {"name": "ues", "namespace": "ran", "manifest": ""}]
     items = ranlink.ran_items("three", rels, cat, {}, [])
     assert [(i["stack"], i["ues"], i["ue_only"]) for i in items] == [("split72-gnb", False, False), ("ue-sim", True, True)]

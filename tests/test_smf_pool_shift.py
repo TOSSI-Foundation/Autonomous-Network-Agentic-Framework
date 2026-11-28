@@ -4,7 +4,7 @@
 The SMF's per-instance counter shifts UE addresses out of the pool after a core-server restart; TossiANAF fixes it the
 moment the SMF starts, before a phone attaches (operator 2026-10-21: "make the counter fix proactive").
 
-Live (five, omec 5gc-smf rel-4.1.0, pool 192.168.64.0/19): smfCount 2 -> 192.168.83.137 = pool + 1 + 5000. A restart
+Live (five, smf 4.1.0, pool 192.168.64.0/19): smfCount 2 -> 192.168.83.137 = pool + 1 + 5000. A restart
 makes it instance 3 -> 192.168.103.17, outside the pool: 5G attaches, no internet.
 """
 from __future__ import annotations

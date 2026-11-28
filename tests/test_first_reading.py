@@ -289,7 +289,7 @@ def test_the_dead_target_is_linked_to_the_store_that_holds_it_exactly():
     def where(a):
         if a["value"] == exact:
             return (f"'{exact}' appears in:\naether.Subscriptions: 28 of 78 record(s); field nfStatusNotificationUri: "
-                    f"'https://{exact}'\nnot in: aether.NfProfile, sdcore_smf.smf.data.smContext")
+                    f"'https://{exact}'\nnot in: aether.NfProfile, old_smf.smf.data.smContext")
         return WHERE
     spec = checks.CHECKS["mongo_where"]
     checks.CHECKS["mongo_where"] = (where, spec[1], spec[2], spec[3])

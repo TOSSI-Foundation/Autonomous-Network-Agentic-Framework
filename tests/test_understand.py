@@ -272,22 +272,22 @@ cell_cfg:
   plmn: "31501"
   tac: 7
 """
-FILES = {"files": [{"name": "gnb_n310_sdcore.yml", "size": 900, "mtime": 3.0, "backup": False, "hits": ["n310"]},
+FILES = {"files": [{"name": "gnb_n310_tossicore.yml", "size": 900, "mtime": 3.0, "backup": False, "hits": ["n310"]},
                    {"name": "gnb_n310_aether_ims.yml", "size": 900, "mtime": 9.0, "backup": False, "hits": ["n310"]},
                    {"name": "gnb_n310_aether_ims.yml.bak.4rx", "size": 900, "mtime": 1.0, "backup": True,
                     "hits": ["n310"]}],
-         "texts": {"gnb_n310_sdcore.yml": N310, "gnb_n310_aether_ims.yml": N310,
+         "texts": {"gnb_n310_tossicore.yml": N310, "gnb_n310_aether_ims.yml": N310,
                    "gnb_n310_aether_ims.yml.bak.4rx": N310}, "ok": True}
 ASKED = {"kind": "question", "reading": "Switch one DU to split 8 with an N310 config; which DU and which config?",
          "targets": [], "changes": [],
          "unknowns": [{"what": "which DU", "question": "Which DU: ocudu-du or ocudu-du-2?"},
                       {"what": "n310 config", "question": "What does 'n310 config' refer to?"}]}
 CONCRETE = {"kind": "change", "reading": "Switch the radio of ocudu-du from ZeroMQ to the N310 in profile "
-                                         "gnb-n310-sdcore; the split stays 8.",
+                                         "gnb-n310-tossicore; the split stays 8.",
             "targets": ["ocudu-du"],
             "changes": [{"target": "ocudu-du", "what": "radio", "from": "ZeroMQ (simulated RF)",
-                         "from_fact": "du-split:ocudu-du", "to": "profile gnb-n310-sdcore",
-                         "words": "profile:gnb-n310-sdcore"}],
+                         "from_fact": "du-split:ocudu-du", "to": "profile gnb-n310-tossicore",
+                         "words": "profile:gnb-n310-tossicore"}],
             "keep": [{"target": "ocudu-du", "what": "functional split", "value": "8", "fact": "du-split:ocudu-du"}]}
 
 
@@ -315,18 +315,18 @@ def test_a_folder_answer_becomes_a_choice_then_a_profile_then_a_concrete_change(
     rec = _wait(rec["id"], {"confirm", "failed"})
     assert seen[0][0] == "/home/three/ocudu/configs" and "n310" in seen[0][1]
     q = rec["reading"]["unknowns"][0]
-    assert q["options"] == ["gnb_n310_aether_ims.yml", "gnb_n310_sdcore.yml"]     # newest first, no backup
+    assert q["options"] == ["gnb_n310_aether_ims.yml", "gnb_n310_tossicore.yml"]     # newest first, no backup
     assert not planned                                                         # nothing planned while it asks
     bad = sa._create_intent({"reading_id": rec["id"], "_by": "nitin", "answers": {"0": "other.yml"}})
     assert not bad["ok"] and "choose one of the listed files" in bad["error"]
-    sa._create_intent({"reading_id": rec["id"], "_by": "nitin", "answers": {"0": "gnb_n310_sdcore.yml"}})
+    sa._create_intent({"reading_id": rec["id"], "_by": "nitin", "answers": {"0": "gnb_n310_tossicore.yml"}})
     rec = _wait(rec["id"], {"planned", "failed"})
     assert rec["status"] == "planned", rec.get("error")
-    assert profiles.get("gnb-n310-sdcore")["source"] == "file:/home/three/ocudu/configs/gnb_n310_sdcore.yml"
-    assert "ocudu-du" in asks.seen[-1] and "profile:gnb-n310-sdcore" in asks.seen[-1]   # read again WITH answers
+    assert profiles.get("gnb-n310-tossicore")["source"] == "file:/opt/ocudu/configs/gnb_n310_tossicore.yml"
+    assert "ocudu-du" in asks.seen[-1] and "profile:gnb-n310-tossicore" in asks.seen[-1]   # read again WITH answers
     reading, text = planned[0]
-    assert reading["reading"]["kind"] == "change" and reading["answers"]["0"] == "profile:gnb-n310-sdcore"
-    assert "ocudu-du: radio: ZeroMQ (simulated RF) -> profile gnb-n310-sdcore" in text
+    assert reading["reading"]["kind"] == "change" and reading["answers"]["0"] == "profile:gnb-n310-tossicore"
+    assert "ocudu-du: radio: ZeroMQ (simulated RF) -> profile gnb-n310-tossicore" in text
 
 
 def test_a_single_matching_file_is_taken_without_asking(monkeypatch, tmp_path):
@@ -342,29 +342,29 @@ def test_a_single_matching_file_is_taken_without_asking(monkeypatch, tmp_path):
     monkeypatch.setattr(u, "_facts_by_agent", lambda now: FACTS)
     monkeypatch.setattr(u, "cards", lambda: {})
     st = u.after_answers(rid, "x", read_ref=lambda p, w: one, ask=model(CONCRETE))
-    assert st == "ready" and u.get(rid)["answers"]["0"] == "profile:gnb-n310-sdcore"
-    assert "saved as profile gnb-n310-sdcore" in u.get(rid)["notes"][0]
+    assert st == "ready" and u.get(rid)["answers"]["0"] == "profile:gnb-n310-tossicore"
+    assert "saved as profile gnb-n310-tossicore" in u.get(rid)["notes"][0]
 
 
 def test_reading_a_folder_is_bounded_and_matches_the_operators_words():
     from TossiANAF_core.change import reference
     assert "outside the folders" in reference.allowed("/etc/shadow")
     assert "not a plain absolute path" in reference.allowed("/home/../etc")
-    listing = "gnb_n310_sdcore.yml\t900\t3\nb210_gnb.yml\t800\t2\nCMakeLists.txt\t300\t1\nbig.yml\t999999\t1\n"
-    files = {"/home/x/gnb_n310_sdcore.yml": N310, "/home/x/b210_gnb.yml": "ru_sdr: {device_args: type=b200}"}
+    listing = "gnb_n310_tossicore.yml\t900\t3\nb210_gnb.yml\t800\t2\nCMakeLists.txt\t300\t1\nbig.yml\t999999\t1\n"
+    files = {"/home/x/gnb_n310_tossicore.yml": N310, "/home/x/b210_gnb.yml": "ru_sdr: {device_args: type=b200}"}
 
     def run(cmd):
         if cmd.startswith("find "):
             return listing
         return files[cmd.split(" ", 1)[1].strip("'")]
     out = reference.read("/home/x", reference.words_of("switch my du to n310"), run=run)
-    assert [f["name"] for f in out["files"]] == ["gnb_n310_sdcore.yml"] and "n310" in out["files"][0]["hits"]
+    assert [f["name"] for f in out["files"]] == ["gnb_n310_tossicore.yml"] and "n310" in out["files"][0]["hits"]
     assert reference.path_in("take reference from /home/three/ocudu/configs/ there") == "/home/three/ocudu/configs/"
     assert reference.words_of("switch my du to n310", "take reference from /home/three/ocudu/configs/") == {"n310"}
 
 
 def test_your_answers_bind_and_a_chosen_profile_is_never_asked_for_again(monkeypatch, tmp_path):
-    """Live 2026-10-18 (second round): the operator answered ocudu-du and picked gnb_n310_sdcore.yml; the re-read aimed
+    """Live 2026-10-18 (second round): the operator answered ocudu-du and picked gnb_n310_tossicore.yml; the re-read aimed
     at ocudu-du-2 (the question it was fed had listed both) and asked for 'the specific values from the file'."""
     from master_agent import profiles
     monkeypatch.setattr(profiles, "_path", lambda: str(tmp_path / "p.json"))
@@ -375,23 +375,23 @@ def test_your_answers_bind_and_a_chosen_profile_is_never_asked_for_again(monkeyp
         + [{"id": f"du-f1c:ocudu-du", "status": "ok", "scope": "ocudu-du", "evidence": "f1"}]}
     monkeypatch.setattr(u, "_facts_by_agent", lambda now: two)
     monkeypatch.setattr(u, "cards", lambda: {})
-    wrong = {"kind": "change", "reading": "Apply profile gnb-n310-sdcore to DU ocudu-du-2.",
+    wrong = {"kind": "change", "reading": "Apply profile gnb-n310-tossicore to DU ocudu-du-2.",
              "targets": ["ocudu-du-2"],
              "changes": [{"target": "ocudu-du-2", "what": "configuration profile", "from": "split 8 over ZeroMQ",
-                          "from_fact": "du-split:ocudu-du-2", "to": "gnb-n310-sdcore profile",
-                          "words": "profile:gnb-n310-sdcore"}],
+                          "from_fact": "du-split:ocudu-du-2", "to": "gnb-n310-tossicore profile",
+                          "words": "profile:gnb-n310-tossicore"}],
              "unknowns": [{"what": "specific configuration values",
                            "question": "What are the specific configuration values (sdr radio settings, cell_cfg "
-                                       "parameters) from gnb_n310_sdcore.yml that should be applied?"}]}
+                                       "parameters) from gnb_n310_tossicore.yml that should be applied?"}]}
     asks = model(wrong)
     rid = "IR-bind"
     u._READINGS[rid] = {"id": rid, "intent": "can you switch my du to 8 split with n310 config .", "by": "x",
                         "context": {}, "status": "planning", "created": time.time(), "updated": time.time(),
                         "answered_pairs": [["the object meant", "ocudu-du"]], "answered_whats": ["the object meant"],
-                        "ref_texts": {"gnb_n310_sdcore.yml": N310}, "answers": {"0": "gnb_n310_sdcore.yml"},
+                        "ref_texts": {"gnb_n310_tossicore.yml": N310}, "answers": {"0": "gnb_n310_tossicore.yml"},
                         "reading": {"kind": "question", "reading": "x", "targets": [], "changes": [], "unknowns": [
                             {"what": "reference file in /home/three/ocudu/configs",
-                             "ref_path": "/home/three/ocudu/configs", "options": ["gnb_n310_sdcore.yml"],
+                             "ref_path": "/home/three/ocudu/configs", "options": ["gnb_n310_tossicore.yml"],
                              "question": "Which one?"}]}}
     st = u.after_answers(rid, "x", ask=asks)
     rec = u.get(rid)
@@ -440,15 +440,15 @@ def test_pending_readings_are_listed_for_any_browser():
 
 def test_the_investigation_is_told_the_namespaces_and_releases_it_works_in(monkeypatch):
     """2026-10-20: asked about the core on five, the model guessed namespace 'tossicore' / release 'tossicore-core' (five's are
-    aether-5gc / sd-core) and every look-up came back empty. The prompt carries the measured names."""
+    aether-5gc / tossi-core) and every look-up came back empty. The prompt carries the measured names."""
     import json as _json
     from TossiANAF_core.change import explore
     from TossiANAF_core.change.adapters import helm
     monkeypatch.setenv("TOSSIANAF_NAMESPACES", "aether-5gc")
-    monkeypatch.setattr(helm.Host, "helm", lambda self, args, timeout=30: (0, _json.dumps([{"name": "sd-core", "chart": "sd-core-4.1.3"}])))
+    monkeypatch.setattr(helm.Host, "helm", lambda self, args, timeout=30: (0, _json.dumps([{"name": "tossi-core", "chart": "core-chart-4.1.3"}])))
     explore._WHERE.update(at=0.0, text="")
     p = explore.prompt("how many subscribers does the core have?", "", [])
-    assert "aether-5gc" in p and "sd-core (namespace aether-5gc, chart sd-core-4.1.3)" in p and "never guess" in p
+    assert "aether-5gc" in p and "tossi-core (namespace aether-5gc, chart core-chart-4.1.3)" in p and "never guess" in p
     explore._WHERE.update(at=0.0, text="")
 
 

@@ -106,7 +106,7 @@ def test_the_master_relates_it_in_the_incident_and_gives_the_context_to_the_inve
 def test_new_upfs_are_assigned_to_the_upf_agent_and_journalled_the_first_look_is_not_a_change():
     _reset()
     inventory.event({"op": "sync", "kind": "upf", "by": "infra-agent",
-                     "instances": [{"namespace": "aether-5gc", "name": "sd-core", "ready": "1/1"}]})
+                     "instances": [{"namespace": "aether-5gc", "name": "tossi-core", "ready": "1/1"}]})
     assert not journal.recent()                                     # already running when we looked: not a change
     inventory.event({"op": "add", "kind": "upf", "namespace": "aether-upf2", "name": "upf2", "by": "infra-agent"})
     mine = inventory.for_owner("tossicore-upf-agent")
@@ -115,7 +115,7 @@ def test_new_upfs_are_assigned_to_the_upf_agent_and_journalled_the_first_look_is
     inventory.event({"op": "sync", "kind": "upf", "by": "infra-agent", "instances": []})   # a failed look
     assert len(inventory.for_owner("tossicore-upf-agent")) == 2
     inventory.event({"op": "sync", "kind": "upf", "by": "infra-agent",
-                     "instances": [{"namespace": "aether-5gc", "name": "sd-core"}]})         # upf2 is gone
+                     "instances": [{"namespace": "aether-5gc", "name": "tossi-core"}]})         # upf2 is gone
     assert [r["namespace"] for r in inventory.for_owner("tossicore-upf-agent")] == ["aether-5gc"]
     assert journal.recent()[-1]["action"] == "instance-removed"
 
@@ -145,7 +145,7 @@ def test_the_upf_agent_watches_every_upf_it_owns():
             upf._assigned_upfs)
     upf._INSTANCE_VIEW["t"] = 0
     upf._INST_LOGS.clear()
-    upf._assigned_upfs = lambda: [{"kind": "upf", "namespace": "aether-5gc", "name": "sd-core"},
+    upf._assigned_upfs = lambda: [{"kind": "upf", "namespace": "aether-5gc", "name": "tossi-core"},
                                   {"kind": "upf", "namespace": "aether-upf2", "name": "upf2"},
                                   {"kind": "upf", "namespace": "aether-upf3", "name": "upf3"}]
     tools.pods_in = lambda ns: (([{"name": "upf-0", "phase": "Running", "ready": ["bessd", "pfcp-agent"],

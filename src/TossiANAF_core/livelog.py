@@ -24,7 +24,7 @@ from TossiANAF_core.model import fact
 
 WINDOW_S = 300
 _RT = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z) ?(.*)$")
-# zap (SD-Core shape) and TossiCore level columns, glog E/F, a plain ERROR, Go panics
+# zap (the upstream JSON shape) and TossiCore level columns, glog E/F, a plain ERROR, Go panics
 _ERR = re.compile(r"\t(ERROR|FATAL|DPANIC|PANIC)\t|^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}  \S+\s+\S+\s+(ERROR|PANIC|FATAL)  |"
                   r"^[EF]\d{4} \d\d:\d\d:\d\d|\bERROR\b(?! *\|)|^panic:|\bpanic\(")
 

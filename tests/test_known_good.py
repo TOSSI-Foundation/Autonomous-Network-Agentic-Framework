@@ -36,7 +36,7 @@ def _state(mac):
                                     "values_digest": "abc"}],
                       "vfs": [{"pf": "enp175s0f1", "vfs": [{"mac": mac, "vlan": 564, "driver": "vfio-pci"}]}],
                       "ptp": [{"cmd": "ptp4l -i enp175s0f1"}]},
-            "five": {"releases": [{"name": "sd-core", "chart": "sd-core-4.1.3", "revision": "3", "values_digest": "d"}]}}
+            "five": {"releases": [{"name": "tossi-core", "chart": "core-chart-4.1.3", "revision": "3", "values_digest": "d"}]}}
 
 
 def test_a_stack_that_serves_long_enough_is_recorded_and_each_combination_is_its_own():

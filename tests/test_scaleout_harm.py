@@ -257,7 +257,7 @@ def test_a_new_upf_gets_the_primarys_images_and_its_harm_is_reported():
         assert "pfcp-agent upf-pfcp:rel-2.4.1 -> upf-pfcpiface:rel-2.2.0" in msg and "bessd" not in msg
         patch = next(c for c in cmds if "patch statefulset upf" in c)
         assert "upf-pfcpiface:rel-2.2.0" in patch and "-n aether-upf2" in patch
-        harm = scaleops._disturbed([{"name": "sd-core", "namespace": "aether-5gc"}], {"aether-5gc": {"rules": 8}},
+        harm = scaleops._disturbed([{"name": "tossi-core", "namespace": "aether-5gc"}], {"aether-5gc": {"rules": 8}},
                                    time.time() - 60)
         assert harm and "dropped its PFCP connection at 07:14:46" in harm[0] and "8 -> 0" in harm[0]
     finally:

@@ -10,11 +10,6 @@ stacks:
     roles: ["{core}-cp-agent", "{core}-upf-agent"]
     executors: ["{infra}"]
     env: {TOSSICORE_NS: "{namespace}"}
-  # SD-Core (Aether, OMEC), deployed some other way: the same agents as TossiCore (TossiCore is SD-Core based)
-  sdcore:
-    roles: ["{core}-cp-agent", "{core}-upf-agent"]
-    executors: ["{infra}"]
-    env: {TOSSICORE_NS: "{namespace}"}
   ocudu:
     roles: [cu-agent, du-agent]
     executors: ["{infra}", cu-agent, du-agent]

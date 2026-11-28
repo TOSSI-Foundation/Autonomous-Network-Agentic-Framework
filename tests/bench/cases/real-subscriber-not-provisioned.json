@@ -991,7 +991,7 @@
    "check": "mongo_collections",
    "args": {},
    "ok": true,
-   "output": "aether: ['NfProfile', 'Subscriptions', 'policyData.ues.amData', 'policyData.ues.smData', 'subscriptionData.authenticationData.authenticationStatus', 'subscriptionData.contextData.amf3gppAccess', 'subscriptionData.provisionedData.amData', 'subscriptionData.provisionedData.smData', 'subscriptionData.provisionedData.smfSelectionSubscriptionData', 'urilist', 'webconsoleData.snapshots.devGroupData', 'webconsoleData.snapshots.gnbData', 'webconsoleData.snapshots.sliceData', 'webconsoleData.snapshots.upfData']\nauthentication: ['subscriptionData.authenticationData.authenticationSubscription']\nsdcore_amf: ['amf.data.amfState', 'amfid']\nsdcore_smf: ['counter', 'fseid', 'smf.data.nodeInDB', 'smf.data.refToSeid', 'smf.data.seidSmContext', 'smf.data.smContext']"
+   "output": "aether: ['NfProfile', 'Subscriptions', 'policyData.ues.amData', 'policyData.ues.smData', 'subscriptionData.authenticationData.authenticationStatus', 'subscriptionData.contextData.amf3gppAccess', 'subscriptionData.provisionedData.amData', 'subscriptionData.provisionedData.smData', 'subscriptionData.provisionedData.smfSelectionSubscriptionData', 'urilist', 'webconsoleData.snapshots.devGroupData', 'webconsoleData.snapshots.gnbData', 'webconsoleData.snapshots.sliceData', 'webconsoleData.snapshots.upfData']\nauthentication: ['subscriptionData.authenticationData.authenticationSubscription']\nold_amf: ['amf.data.amfState', 'amfid']\nold_smf: ['counter', 'fseid', 'smf.data.nodeInDB', 'smf.data.refToSeid', 'smf.data.seidSmContext', 'smf.data.smContext']"
   },
   {
    "check": "mongo_find",
@@ -1042,7 +1042,7 @@
     "limit": 5
    },
    "ok": true,
-   "output": "0 matching document(s) in local.oplog.rs for {\"op\": \"d\", \"ns\": \"authentication.subscriptionData.authenticationData.authenticationSubscription\"} [the oplog is capped: it covers only from 2026-09-23T14:20:31Z to now; anything older is not observable] \u2014 EMPTY RESULT: it proves absence only if a control query of the same form finds a known identity. For comparison, an existing document has {\"op\": \"u\", \"ns\": \"sdcore_amf.amfid\"} (100000 documents in the collection)."
+   "output": "0 matching document(s) in local.oplog.rs for {\"op\": \"d\", \"ns\": \"authentication.subscriptionData.authenticationData.authenticationSubscription\"} [the oplog is capped: it covers only from 2026-09-23T14:20:31Z to now; anything older is not observable] \u2014 EMPTY RESULT: it proves absence only if a control query of the same form finds a known identity. For comparison, an existing document has {\"op\": \"u\", \"ns\": \"old_amf.amfid\"} (100000 documents in the collection)."
   },
   {
    "check": "configmap",

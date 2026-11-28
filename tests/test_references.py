@@ -62,8 +62,8 @@ def test_the_core_uses_the_knowledge_base_with_the_same_rules(monkeypatch):
          "text": "3GPP 29.244 v19.2.0 > 6.2.6 PFCP Association Setup Procedure\nThe CP function initiates the N4 association..."},
         {"score": 0.6, "kind": "spec_clause", "urn": "spec:3gpp/38.214/19.5.0/5.1", "text": "PDSCH resource allocation\nslots"}])
     good = {"format": "PFCP Association Setup Request to %v failed: %v", "function": "SetupPfcpAssociation",
-            "code_location": "sdcore/smf:pfcp/handler/handler.go:211"}
-    loose = {"format": "%v failed: %v", "function": "handleRequest", "code_location": "sdcore/amf:ngap/handler.go:90"}
+            "code_location": "tossicore/smf:pfcp/handler/handler.go:211"}
+    loose = {"format": "%v failed: %v", "function": "handleRequest", "code_location": "tossicore/amf:ngap/handler.go:90"}
     monkeypatch.setattr(knowledge, "explain_log",
                         lambda line, *a: {"matches": [loose, good]} if "Association" in line else {"matches": [loose]})
     refs.remember_logs("tossicore-cp-agent", {"smf": "2026-11-01T02:00:00Z ERROR PFCP Association Setup Request to 192.168.252.3 failed: timeout\n"
@@ -71,7 +71,7 @@ def test_the_core_uses_the_knowledge_base_with_the_same_rules(monkeypatch):
     f = {"id": "smf-pfcp", "status": "fail", "evidence": "no PFCP association from the SMF to the UPF (N4)"}
     rf = refs.compute(_diag(f["id"], f["evidence"]), _domain("tossicore-cp-agent", "core"), [f])
     code = [r for r in rf if r["kind"] == "code"]
-    assert len(code) == 1 and code[0]["source"] == "sdcore/smf:pfcp/handler/handler.go:211"
+    assert len(code) == 1 and code[0]["source"] == "tossicore/smf:pfcp/handler/handler.go:211"
     kb = [r for r in rf if r["kind"] == "kb"]
     assert [r["source"] for r in kb] == ["spec:3gpp/29.244/19.2.0/6.2.6"] and kb[0]["trust"] == "related"
 

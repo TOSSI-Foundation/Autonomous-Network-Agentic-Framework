@@ -165,10 +165,10 @@ def test_two_servers_reporting_upfs_never_undo_each_other(tmp_path, monkeypatch)
     monkeypatch.setattr(inventory, "_assign", lambda kind, why: "tossicore-upf-agent")
     inventory.event({"op": "sync", "kind": "upf", "by": "infra-agent", "instances": [{"namespace": "tossi-core", "name": "tossi-core"}]})
     inventory.event({"op": "sync", "kind": "upf", "by": "infra-agent-192-168-1-113",
-                     "instances": [{"namespace": "aether-5gc", "name": "sd-core"}]})
+                     "instances": [{"namespace": "aether-5gc", "name": "tossi-core"}]})
     for _ in range(3):
         inventory.event({"op": "sync", "kind": "upf", "by": "infra-agent", "instances": [{"namespace": "tossi-core", "name": "tossi-core"}]})
         inventory.event({"op": "sync", "kind": "upf", "by": "infra-agent-192-168-1-113",
-                         "instances": [{"namespace": "aether-5gc", "name": "sd-core"}]})
+                         "instances": [{"namespace": "aether-5gc", "name": "tossi-core"}]})
     assert not [c for c in changes if c[0] == "removed"]
     assert {v["namespace"] for v in inventory._STATE["instances"].values()} == {"tossi-core", "aether-5gc"}

@@ -1216,7 +1216,7 @@ def _read_reference(path: str, words: list[str]) -> dict:
 def _profile_from(fname: str, text: str, who: str, path: str, read_ref=None) -> tuple[str, str]:
     """A reference file -> a saved profile (its name, a note or '') or ('', why not). A file that is not an OCUDU
     configuration but names one (live 2026-10-18: three-n310-split8.yaml is a charm config whose header says "Values
-    follow ... /home/three/ocudu/configs/gnb_n310_sdcore.yml") is followed there, once, and the operator is told."""
+    follow ... <the OCUDU configs folder>/gnb_n310.yml") is followed there, once, and the operator is told."""
     from master_agent import profiles
     name = _slug(fname)
     have = profiles.get(name)

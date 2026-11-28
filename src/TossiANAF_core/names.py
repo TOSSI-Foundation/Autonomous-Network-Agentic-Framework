@@ -9,16 +9,13 @@ descriptors: "tossi-anaf" (TOSSIANAF_TAG overrides). One install uses one tag: a
 agents' own and is left alone (never rewritten, never disabled, never duplicated — a second PTP unit next to the
 running one would fight it for the port).
 
-The core is TossiCore (`tossicore`). Every TOSSICORE_X setting the code reads also comes from SDCORE_X when it is not
-set.
+The core is TossiCore (`tossicore`).
 """
 from __future__ import annotations
 
 import os
 
 for _k, _v in list(os.environ.items()):
-    if _k.startswith("SDCORE_"):
-        os.environ.setdefault("TOSSICORE_" + _k[len("SDCORE_"):], _v)
     # the ANAF rename (2026-11-26): a setting still under its old name (a unit, an env file, a ConfigMap of an install from
     # before) is read under the new one; one set under the new name wins
     if _k.startswith("TOSSIAN_") and not _k.startswith("TOSSIANAF_"):

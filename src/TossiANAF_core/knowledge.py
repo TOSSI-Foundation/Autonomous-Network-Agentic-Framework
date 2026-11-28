@@ -216,7 +216,7 @@ def ungrounded(answer: str, seen: str) -> list[str]:
 # ── perception: explain the log lines of a FAILING core or RAN service ─────────
 _FAPI_LINE = re.compile(r"FAPI|SCF|\bP[57]\b|TLV|CONFIG\.re|\bTTI\b|UCI\.ind|CRC\.ind|ERROR\.ind|RX_DATA|"
                         r"SLOT\.ind|\bPHY\b|\bL1\b|xFAPI|cuphy|aerial", re.I)
-# a core NF's line about its protocols and procedures (the core's own log statements are indexed: SD-Core, eUPF, ...)
+# a core NF's line about its protocols and procedures (the core's own log statements are indexed)
 _CORE_LINE = re.compile(r"\b(?:PFCP|N[2346]|N11|NGAP|NAS|GTP(?:-?U)?|SBI|PDU|QoS|QFI|QER|FAR|PDR|URR|DNN|SUPI|SUCI|GUTI|"
                         r"AMF|SMF|UPF|NRF|AUSF|UDM|UDR|PCF|NSSF|NEF)\b|session|registration|authentication", re.I)
 _LINES = {"ran": _FAPI_LINE, "core": _CORE_LINE}

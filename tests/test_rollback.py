@@ -210,11 +210,11 @@ def test_a_data_write_backup_keeps_types_and_is_restored_exactly():
     from bson import ObjectId
     oid, when = ObjectId(), datetime.datetime(2026, 9, 26, 9, 31, tzinfo=datetime.timezone.utc)
     doc = {"_id": oid, "supi": "imsi-001010100007488", "updated": when}
-    path = infra._data_backup("amf-ue-context", {"db": "sdcore_amf", "coll": "amf.data.amfState", "docs": [doc]})
+    path = infra._data_backup("amf-ue-context", {"db": "old_amf", "coll": "amf.data.amfState", "docs": [doc]})
     assert infra._data_undo(path) == {"action": "restore-data-backup", "args": {"backup": os.path.basename(path)}}
     _FakeMongo.cols.clear()
     r = infra._restore_data_backup({"backup": os.path.basename(path)}, True, False)
-    back = _FakeMongo.cols[("sdcore_amf", "amf.data.amfState")].docs[oid]
+    back = _FakeMongo.cols[("old_amf", "amf.data.amfState")].docs[oid]
     assert r.ok and isinstance(back["_id"], ObjectId) and isinstance(back["updated"], datetime.datetime)
     assert back["updated"].replace(tzinfo=datetime.timezone.utc) == when    # real types, not text (UTC, as pymongo)
     r2 = infra._restore_data_backup({"backup": os.path.basename(path)}, True, False)

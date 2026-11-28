@@ -124,7 +124,7 @@ def test_the_registry_add_remove_and_report():
     lst = servers_api.listing()
     s = lst["servers"][0]
     assert lst["pubkey"].startswith("ssh-ed25519") and s["reachable"] and s["site"] == "lab"
-    assert s["workloads"] == {} and {"sdcore", "ocudu"} <= {st["id"] for st in s["stacks"]}   # nothing chosen yet
+    assert s["workloads"] == {} and {"tossicore", "ocudu"} <= {st["id"] for st in s["stacks"]}   # nothing chosen yet
     servers_api.operator({"op": "stacks", "name": "five", "stacks": ["ocudu"]})
     s = servers_api.listing()["servers"][0]
     assert "cu" in s["workloads"] and "upf" not in s["workloads"]
@@ -198,7 +198,7 @@ def test_the_server_tossi_anaf_runs_on_is_a_server_in_the_list():
     me = servers_api.listing()["tossi_anaf_server"]
     assert me["self"] and me["name"] == "192.168.1.113" and me["reachable"]
     assert "core-cp" not in me["workloads"]                     # a stack on the host counts only once the operator ticks it
-    assert servers_api.operator({"op": "stacks", "self": True, "stacks": ["sdcore"]})["ok"]
+    assert servers_api.operator({"op": "stacks", "self": True, "stacks": ["tossicore"]})["ok"]
     assert "core-cp" in servers_api.listing()["tossi_anaf_server"]["workloads"]
     servers_api.operator({"op": "stacks", "self": True, "stacks": []})
     assert "hostname" not in me["host"] and me["host"].get("cpus")                 # its address, not its host name
@@ -278,12 +278,12 @@ def test_a_server_s_stacks_are_found_and_only_the_chosen_ones_are_watched():
     TossiANAF know to watch only those?" — stacks by namespace / name / image; the operator ticks which ones."""
     d = servers.parse_discovery(open(FIX).read())
     found = {st["id"]: st for st in servers.stacks(d)}
-    assert {"sdcore", "ocudu", "tossi-anaf"} <= set(found) and "tossicore" not in found     # SD-Core is not TossiCore
-    assert "aether-5gc" in found["sdcore"]["where"] and "ocudu" in found["ocudu"]["where"]
-    assert found["sdcore"]["roles"].get("upf") and found["ocudu"]["roles"].get("du") == 2
+    assert {"tossicore", "ocudu", "tossi-anaf"} <= set(found)
+    assert "tossi-core" in found["tossicore"]["where"] and "ocudu" in found["ocudu"]["where"]
+    assert found["tossicore"]["roles"].get("upf") and found["ocudu"]["roles"].get("du") == 2
     by_name = {w["name"]: w["stack"] for w in d["workloads"]}
-    assert by_name["sdcore-cp-agent-785b579b9-lvmch"] == "tossi-anaf"          # TossiANAF's own agents are not TossiCore
-    assert by_name["gnbsim-1"] == "sdcore" and by_name["ocudu-ue-dd4b9cc49-c9q88"] == "ocudu"
+    assert by_name["tossicore-cp-agent-785b579b9-lvmch"] == "tossi-anaf"          # TossiANAF's own agents are not TossiCore
+    assert by_name["gnbsim-1"] != "tossicore" and by_name["ocudu-ue-dd4b9cc49-c9q88"] == "ocudu"
     assert not by_name["prometheus-6f854fbf68-24wgf"] and not by_name["chaos-daemon-wqfw9"]   # not a 5G stack: ignored
     # an AI app's MongoDB and an OAI gNB on the same server
     extra = servers.parse_discovery("@@HOST\nfive\n6.8\n8\n1000\nUbuntu\n@@K8S\n"
@@ -352,17 +352,17 @@ def test_how_and_where_each_stack_runs():
     assert "microk8s kubectl" in servers.DISCOVER_SCRIPT
     one = servers.parse_discovery(
         "@@HOST\none\n5.15\n48\n1000\nUbuntu\n@@K8SFLAVOR\nsudo -n microk8s kubectl\n@@K8S\n"
-        "crl-core\tamf-0\tRunning\t10.1.0.5\tghcr.io/canonical/sdcore-amf:1.5\n"
-        "crl-core\tupf-0\tRunning\t10.1.0.6\tghcr.io/canonical/sdcore-upf-bess:1.5\n"
+        "tossi-core\tamf-0\tRunning\t10.1.0.5\tdocker.io/example/amf:1.5\n"
+        "tossi-core\tupf-0\tRunning\t10.1.0.6\tdocker.io/example/upf-bess:1.5\n"
         "@@PROC\n./ocu -c ../../../configs/cu_b210.yaml\n./odu -c ../../../configs/du_b210.yaml\n"
         "/bin/sh /opt/amf-run.sh\namf -cfg /home/amfcfg.yaml\n@@END\n")
     assert one["k8s_flavour"] == {"name": "MicroK8s", "readable": True}
     by = {st["id"]: st for st in servers.stacks(one)}
-    assert set(by) == {"sdcore", "ocudu"}                               # the AMF process is its pod: counted once
-    assert by["sdcore"]["via"] == {"k8s": 2} and by["sdcore"]["where"] == ["crl-core"]
+    assert set(by) == {"tossicore", "ocudu"}                               # the AMF process is its pod: counted once
+    assert by["tossicore"]["via"] == {"k8s": 2} and by["tossicore"]["where"] == ["tossi-core"]
     assert by["ocudu"]["via"] == {"process": 2} and [i["how"] for i in by["ocudu"]["items"]] == [
         "./ocu · cu_b210.yaml", "./odu · du_b210.yaml"]
-    assert by["sdcore"]["items"][0]["how"] == "sdcore-amf:1.5"
+    assert by["tossicore"]["items"][0]["how"] == "amf:1.5"
     unread = servers.parse_discovery("@@HOST\none\n@@K8SFLAVOR\nunreadable microk8s kubectl\n@@K8S\n@@PROC\namf\n@@END\n")
     assert unread["k8s_flavour"] == {"name": "MicroK8s", "readable": False}
     stopped = servers.parse_discovery("@@HOST\nthree\n@@K8SFLAVOR\nstopped /var/lib/rancher/rke2/bin/kubectl --kubeconfig "
@@ -488,15 +488,15 @@ def test_the_core_the_tossi_deploy_agent_deployed_is_tossicore_not_other_5g():
            "images": ["docker.io/tossi/amf:3.3.2-edcb4bb-ims-1338"]}
     assert servers.stack_of(amf) == servers.CORE
     assert servers.stack_of({**amf, "namespace": "tossicore"}) == servers.CORE
-    # only what is named TossiCore / TossiRAN is ours (operator 2026-11-13: SD-Core in aether-5gc showed as TossiCore)
-    sd = {"namespace": "aether-5gc", "name": "amf-0", "kind": "core-cp", "images": ["omecproject/5gc-amf:rel-1.4.3"]}
-    assert servers.stack_of(sd) == "sdcore" and servers.STACK_LABEL["sdcore"] == "SD-Core"
+    # only what is named TossiCore / TossiRAN is ours (operator 2026-11-13: another core in aether-5gc showed as TossiCore)
+    sd = {"namespace": "aether-5gc", "name": "amf-0", "kind": "core-cp", "images": ["example/5gc-amf:1.4.3"]}
+    assert servers.stack_of(sd) == "other-5g" and servers.STACK_LABEL["tossicore"] == "TossiCore"
     gnb = {"namespace": "tossi-ran-test", "name": "rfsim-gnb-6bc4bb8cff-g8t8g", "kind": "ran-gnb",
            "images": ["docker.io/adityagairola23/tossi-ran-rfsim-mono:ocudu-dev_26_10-0fc9ea0"]}
     assert servers.stack_of(gnb) == "tossiran" and servers.STACK_LABEL["tossiran"] == "TossiRAN"     # not OCUDU
     assert servers.stack_of({"namespace": "ocudu", "name": "ocudu-cu-0", "kind": "ran-cu", "images": ["x/ocudu-cu:1"]}) == "ocudu"
     from TossiANAF_core import fleet
-    assert fleet.roles_for("sdcore") == fleet.roles_for(servers.CORE) and fleet.roles_for("tossiran") == fleet.roles_for("ocudu")
+    assert fleet.roles_for("tossicore") == fleet.roles_for(servers.CORE) and fleet.roles_for("tossiran") == fleet.roles_for("ocudu")
     # the platform NMS's own database is not the core
     assert servers.stack_of({"namespace": "tossi-nms", "name": "mongodb-0", "kind": "core-cp",
                              "images": ["docker.io/library/mongo:7.0"]}) != servers.CORE

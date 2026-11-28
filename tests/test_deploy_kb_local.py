@@ -30,12 +30,12 @@ def test_the_deploy_agent_has_the_publishers_pack_rules_unchanged():
 
 MANIFEST = {"version": "v1", "packs": {
     "base": {"file": "tossikb-base-v1.tar.gz", "always": True, "stacks": []},
-    "core": {"file": "tossikb-core-v1.tar.gz", "stacks": ["tossicore", "sdcore"]},
+    "core": {"file": "tossikb-core-v1.tar.gz", "stacks": ["tossicore", "tossicore"]},
     "ran": {"file": "tossikb-ran-v1.tar.gz", "stacks": ["tossiran", "ocudu"]}}}
 
 
 def test_a_server_loads_base_and_the_packs_of_the_stacks_it_runs():
-    assert kb_local.wanted(MANIFEST, {"sdcore"})[0] == ["base", "core"]
+    assert kb_local.wanted(MANIFEST, {"tossicore"})[0] == ["base", "core"]
     assert kb_local.wanted(MANIFEST, {"ocudu", "tossicore"})[0] == ["base", "core", "ran"]
     names, why = kb_local.wanted(MANIFEST, set())
     assert names == ["base", "core", "ran"] and "no stack" in why            # never an empty knowledge base
@@ -87,7 +87,7 @@ def test_a_pack_whose_checksum_is_wrong_is_never_used(tmp_path, monkeypatch):
     _pack(src / "tossikb-core-v1.tar.gz", {"points.jsonl.gz": pts})
     m = {"version": "v1", "packs": {
         "base": {"file": "tossikb-base-v1.tar.gz", "sha256": sha_base, "bytes": 1, "always": True, "stacks": []},
-        "core": {"file": "tossikb-core-v1.tar.gz", "sha256": "0" * 64, "bytes": 1, "stacks": ["sdcore"]}}}
+        "core": {"file": "tossikb-core-v1.tar.gz", "sha256": "0" * 64, "bytes": 1, "stacks": ["tossicore"]}}}
 
     def fetch(url, dest, say=None):
         if dest is None:
@@ -95,7 +95,7 @@ def test_a_pack_whose_checksum_is_wrong_is_never_used(tmp_path, monkeypatch):
         open(dest, "wb").write(open(src / url.rsplit("/", 1)[1], "rb").read())
         return dest
     ran = []
-    kb = kb_local.KbLocal(lambda cmd, timeout=600: ran.append(cmd) or (0, ""), lambda: "img", lambda: {"sdcore"},
+    kb = kb_local.KbLocal(lambda cmd, timeout=600: ran.append(cmd) or (0, ""), lambda: "img", lambda: {"tossicore"},
                           fetch=fetch, data=str(tmp_path / "kb"))
     with pytest.raises(RuntimeError, match="checksum"):
         kb.apply(lambda s: None)

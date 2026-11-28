@@ -4,7 +4,7 @@
 Operator-intent scorecard (offline): an intent — any question or change — is planned, validated and RUN by the
 Orchestration Center (not a side path); every plan step answers ITS OWN instruction (never an agent's standing
 fault); a change that reaches an observe-only agent goes to the executor; the master's internal skills are safe
-when a plan calls them; the UPF scale operator finds the UPF inside the sd-core umbrella release and reads
+when a plan calls them; the UPF scale operator finds the UPF inside the core's umbrella release and reads
 "scale to N" as a total.
 Run:  python3 tests/test_intents.py   (or pytest)
 """
@@ -294,7 +294,7 @@ def _sts(*ups):
 
 
 def test_the_scale_operator_finds_the_upf_in_the_umbrella_release_and_reads_a_total():
-    ups = [("aether-5gc", "sd-core")]
+    ups = [("aether-5gc", "tossi-core")]
     real = (scaleops._sh, scaleops.scale_out_upf, scaleops.revert_last_upf)
     added, removed = [], []
     scaleops._sh = lambda cmd: _sts(*ups) if "get statefulset" in cmd else ""
@@ -306,9 +306,9 @@ def test_the_scale_operator_finds_the_upf_in_the_umbrella_release_and_reads_a_to
     real_av = taskt.available
     taskt.available = lambda: False                         # typed args path (no A2A-T SDK in this test)
     try:
-        assert scaleops._existing_upf_releases() == [{"name": "sd-core", "namespace": "aether-5gc"}]
-        assert "get values sd-core" in scaleops._base_values_cmd({"name": "sd-core", "namespace": "aether-5gc"})
-        assert "omec-user-plane" in scaleops._base_values_cmd({"name": "sd-core", "namespace": "aether-5gc"})
+        assert scaleops._existing_upf_releases() == [{"name": "tossi-core", "namespace": "aether-5gc"}]
+        assert "get values tossi-core" in scaleops._base_values_cmd({"name": "tossi-core", "namespace": "aether-5gc"})
+        assert "omec-user-plane" in scaleops._base_values_cmd({"name": "tossi-core", "namespace": "aether-5gc"})
         r = scaleops.scale_nf({"nf": "upf", "target": 2}, True, False)
         assert r.ok and added == [1] and len(ups) == 2                              # "to 2" = ONE more
         r = scaleops.scale_nf({"nf": "upf", "target": 2}, True, False)

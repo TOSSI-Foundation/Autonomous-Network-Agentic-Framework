@@ -31,7 +31,7 @@ cell_cfg:
   band: 3
   plmn: "00101"
 """
-FILES = {"/home/three/ocudu/configs/gnb_n310_sdcore.yml": N310,
+FILES = {"/opt/ocudu/configs/gnb_n310_tossicore.yml": N310,
          "/home/three/ocudu/configs/gnb_n310_aether_ims.yml": N310.replace("internal", "external")}
 FACTS = [{"id": "du-split:ocudu-du", "status": "n/a", "evidence": "split 8 over ZeroMQ (simulated RF); RU zmq",
           "du": "ocudu-du"},
@@ -77,7 +77,7 @@ STEPS = [{"thought": "what the DUs are, and which N310 files exist",
           "calls": [{"tool": "facts", "args": {"match": "du-split"}},
                     {"tool": "find_files", "args": {"name_contains": "n310"}}]},
          {"thought": "read both, check the radio answers and nothing uses it",
-          "calls": [{"tool": "read_file", "args": {"path": "/home/three/ocudu/configs/gnb_n310_sdcore.yml"}},
+          "calls": [{"tool": "read_file", "args": {"path": "/opt/ocudu/configs/gnb_n310_tossicore.yml"}},
                     {"tool": "read_file", "args": {"path": "/home/three/ocudu/configs/gnb_n310_aether_ims.yml"}},
                     {"tool": "reach", "args": {"address": "192.168.1.73"}},
                     {"tool": "processes", "args": {"match": "uhd"}}]},
@@ -96,7 +96,7 @@ def test_the_investigation_looks_itself_and_keeps_only_cited_findings():
                             on_step=seen.append)
     assert r["stopped"] == "finished" and len(r["steps"]) == 6 and len(asks.seen) == 3   # 6 look-ups, 3 rounds
     assert [s["tool"] for s in seen] == [s["tool"] for s in r["steps"]]       # each step reported as it lands
-    assert "split 8 over ZeroMQ" in r["steps"][0]["out"] and "gnb_n310_sdcore.yml" in r["steps"][1]["out"]
+    assert "split 8 over ZeroMQ" in r["steps"][0]["out"] and "gnb_n310_tossicore.yml" in r["steps"][1]["out"]
     assert [f["what"] for f in r["findings"]] == ["the DUs", "N310 management address answers"]   # 9.9.9.9 dropped
     assert r["decisions"][0]["options"] == list(FILES)
     assert set(r["files"]) == set(FILES)                                 # the files it read, kept whole
@@ -160,7 +160,7 @@ def test_the_intent_is_investigated_read_with_evidence_and_only_real_choices_are
     assert which["options"] == ["ocudu-du", "ocudu-du-2", "all of them"] and files["options"] == list(FILES)
     assert len(qs) == 2                                                      # nothing it could look up is asked
     assert rec["investigation"]["steps"][1]["tool"] == "find_files"          # the portal shows what it looked at
-    ans = {str(qs.index(which)): "ocudu-du", str(qs.index(files)): "/home/three/ocudu/configs/gnb_n310_sdcore.yml"}
+    ans = {str(qs.index(which)): "ocudu-du", str(qs.index(files)): "/opt/ocudu/configs/gnb_n310_tossicore.yml"}
     sa._create_intent({"reading_id": rid, "answers": ans, "_by": "nitin"})
     for _ in range(200):
         if u.get(rid)["status"] in ("planned", "failed", "confirm"):
@@ -168,8 +168,8 @@ def test_the_intent_is_investigated_read_with_evidence_and_only_real_choices_are
         time.sleep(0.02)
     rec = u.get(rid)
     assert rec["status"] == "planned", (rec["status"], rec.get("error"), rec["reading"].get("unknowns"))
-    assert profiles.get("gnb-n310-sdcore")["source"] == "file:/home/three/ocudu/configs/gnb_n310_sdcore.yml"
-    assert planned and planned[0][0]["answers"][str(qs.index(files))] == "profile:gnb-n310-sdcore"
+    assert profiles.get("gnb-n310-tossicore")["source"] == "file:/opt/ocudu/configs/gnb_n310_tossicore.yml"
+    assert planned and planned[0][0]["answers"][str(qs.index(files))] == "profile:gnb-n310-tossicore"
     assert "E3 = read_file" in asks.seen[-1]                                 # the re-read keeps the evidence
 
 
