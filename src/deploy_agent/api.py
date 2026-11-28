@@ -62,6 +62,57 @@ class Service:
             return self.run, self.run, self.dir
         return targets.run_for(t), self.run, os.path.join(self.dir, "targets", t["name"])
 
+    def _senf_core(self, name: str | None) -> tuple:
+        """(target, blueprint, runner, kubectl prefix) of the TossiCore a sensing test runs beside."""
+        ts = [t for t in self.linker().targets_fn() if t.get("deployed")]
+        t = next((x for x in ts if x.get("name") == name), None) if name else (ts[0] if ts else None)
+        if not t:
+            raise ValueError(f"no TossiCore deployed{' on ' + name if name else ''}: Deploy › TossiCore first")
+        bp = self._bp(None, t)
+        run, _, _ = self._where(t)
+        ns = bp.get("namespace") or ranlink.CORE_NS
+        return t, bp, run, ns, f"{bp.get('kube') or 'kubectl'} -n {ranlink._q(ns)}"
+
+    def senf_test(self, body: dict) -> tuple[int, dict]:
+        """Start a sensing test (senf_test): the test AF's Job beside the SenF, replacing an earlier one."""
+        import base64
+
+        from deploy_agent import senf_site, senf_test
+        try:
+            t, bp, run, ns, k = self._senf_core(body.get("target") or None)
+            p = senf_test.plan(body, senf_site.load(self.dir))
+        except ValueError as e:
+            return 400, {"ok": False, "why": str(e)}
+        image = str(blueprint.release_images(bp).get("senf_af") or "")
+        if not image:
+            return 400, {"ok": False, "why": "this release has no test AF image (release.yaml images.senf_af)"}
+        y = base64.b64encode(senf_test.job_yaml(p, image, ns).encode()).decode()
+        rc, out = run(f"{k} delete job {senf_test.JOB} --ignore-not-found --wait=true && echo {y} | base64 -d | {k} apply -f -", 90)
+        if rc:
+            return 200, {"ok": False, "why": f"the Job was not created: {out.strip()[-300:]}"}
+        return 200, {"ok": True, "server": t.get("name"), **p,
+                     "note": f"the AF {p['af']} asks the SenF for {p['minutes']} min; notifications show here as they come"}
+
+    def senf_test_view(self, name: str | None) -> dict:
+        """The sensing test's state and what the AF received."""
+        import json as _json
+
+        from deploy_agent import senf_test
+        try:
+            t, _, run, _, k = self._senf_core(name)
+        except ValueError as e:
+            return {"ok": False, "why": str(e), "state": "none"}
+        rc, js = run(f"{k} get job {senf_test.JOB} -o json", 30)
+        if rc:
+            return {"ok": True, "server": t.get("name"), "state": "none"}
+        try:
+            st = _json.loads(js).get("status") or {}
+        except ValueError:
+            st = {}
+        state = ("running" if st.get("active") else "done" if st.get("succeeded") else "failed" if st.get("failed") else "starting")
+        _, log = run(f"{k} logs job/{senf_test.JOB} --tail=600", 30)
+        return {"ok": True, "server": t.get("name"), "state": state, "started": st.get("startTime"), **senf_test.read_log(log)}
+
     def _bp(self, answers: dict | None, t: dict | None = None) -> dict:
         bp = blueprint.load(self.site)
         bp = questions.apply_answers(bp, answers) if answers else bp
@@ -681,6 +732,8 @@ def handler(svc: Service, token: str):
                 if query.get("light") == "1":
                     return self._send(200, svc.progress(query.get("target") or None))
                 return self._send(200, svc.status(query.get("target") or None))
+            if path == "/api/deploy/senf/test":              # the sensing test: its state and the notifications
+                return self._send(200, svc.senf_test_view(query.get("target") or None))
             if path == "/api/deploy/senf":                   # the SenF's service area and authorized AFs
                 from deploy_agent import senf_site
                 return self._send(200, senf_site.load(svc.dir))
@@ -705,6 +758,8 @@ def handler(svc: Service, token: str):
                 return
             tgt = str(body.get("target") or "") or None
             try:
+                if self.path == "/api/deploy/senf/test":       # start a sensing test (the test AF's Job)
+                    return self._send(*svc.senf_test(body))
                 if self.path == "/api/deploy/senf":
                     from deploy_agent import senf_site
                     return self._send(*senf_site.save(svc.dir, body))
