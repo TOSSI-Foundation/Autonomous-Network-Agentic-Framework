@@ -146,11 +146,26 @@ def parse_json(text: str) -> dict | None:
     i, j = t.find("{"), t.rfind("}")
     if i < 0 or j <= i:
         return None
-    try:
-        out = json.loads(t[i:j + 1])
+    body = t[i:j + 1]
+    # a model's small slips, repaired one at a time before giving up (live 2026-11-28: qwen3-coder ended an otherwise
+    # right reading with `..."]"}` — a stray quote — and the operator's intent failed "no JSON in the answer")
+    tries = [
+        body,
+        re.sub(r'([\]}])"(\s*[}\]])', r"\1\2", body),                     # a stray quote after ] or } before } or ]
+        re.sub(r",\s*([}\]])", r"\1", body),                                # trailing commas
+    ]
+    tries.append(re.sub(r",\s*([}\]])", r"\1", tries[1]))                     # both
+    for cand in tries:
+        try:
+            out = json.loads(cand)
+            return out if isinstance(out, dict) else None
+        except ValueError:
+            continue
+    try:                                                                     # text after the first whole object
+        out, _ = json.JSONDecoder().raw_decode(t[i:])
+        return out if isinstance(out, dict) else None
     except ValueError:
         return None
-    return out if isinstance(out, dict) else None
 
 
 def _ask(text: str) -> dict | None:
