@@ -6,12 +6,11 @@ from master_agent import reports
 def test_report_goes_to_that_agent_and_keeps_the_answer(monkeypatch):
     seen = {}
 
-    async def fake(agent, question, on_event=None):
+    def fake(agent, question):
         seen.update(agent=agent, question=question)
         return {"result": {"outputs": {"answer": "N3 route missing toward the gNB", "next_step": "connect the stack", "fault_id": "upf-route-to-gnb"}}}
 
-    from TossiANAF_core import psop_driver
-    monkeypatch.setattr(psop_driver, "investigate_via_a2at", fake)
+    monkeypatch.setattr(reports, "_investigate", fake)
     r = reports.submit("tossicore-upf-agent", "phones on the ISAC stack get no internet", "admin")
     assert r["ok"]
     for _ in range(50):

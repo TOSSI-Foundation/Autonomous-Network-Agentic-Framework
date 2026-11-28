@@ -19,10 +19,15 @@ _LOCK = threading.Lock()
 KEEP = 50
 
 
-def _run(rep: dict) -> None:
+def _investigate(agent: str, question: str) -> dict:
+    """The agent's own investigation over A2A-T (its 'investigate' skill)."""
     from TossiANAF_core import psop_driver
+    return asyncio.run(psop_driver.investigate_via_a2at(agent, question))
+
+
+def _run(rep: dict) -> None:
     try:
-        out = asyncio.run(psop_driver.investigate_via_a2at(rep["agent"], f"The operator reports: {rep['text']}"))
+        out = _investigate(rep["agent"], f"The operator reports: {rep['text']}")
         res = (out or {}).get("result") or out or {}
         outs = res.get("outputs") if isinstance(res, dict) else None
         o = outs if isinstance(outs, dict) else (res if isinstance(res, dict) else {})
