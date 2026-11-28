@@ -443,9 +443,9 @@ def test_vfs_on_a_port_the_upf_holds_are_read_from_its_pci_device_and_removed_af
     assert p.get("parent") == "enp101s0f0"
     does = [st["does"] for st in p["prepare"]]
     back = next(i for i, d in enumerate(does) if "come back to this server" in d)
-    rm = next(i for i, d in enumerate(does) if d == "remove 1 unused VF left on enp101s0f0")
+    rm = next(i for i, d in enumerate(does) if d.startswith("remove 1 unused VF") and d.find("enp101s0f0") > 0)
     make = next(i for i, d in enumerate(does) if d.startswith("create 2 VFs on enp101s0f0"))
-    assert back < rm < make and not p["prepare"][rm].get("auto")
+    assert back < rm < make and p["prepare"][rm].get("auto")      # proven unused: removed without a question (11-28)
 
 
 def test_a_vf_in_use_on_a_port_the_upf_holds_is_never_removed():
@@ -543,7 +543,7 @@ def test_vfs_nothing_uses_are_removed_first_and_the_port_with_link_gets_the_upf(
     assert um.leftover_vfs(next(n for n in v["nics"] if n["name"] == "f3")) == 1
     r = um.check_mode("dpdk", v)
     assert r["verdict"] == "prepare" and r["ports"] == ["f3:vf0", "f3:vf1"], r["summary"]
-    assert "remove 1 unused VF left on f3" in r["summary"]
+    assert "remove 1 unused VF an earlier setup left on f3" in r["summary"]
     assert r["summary"].index("remove 1 unused") < r["summary"].index("create 2 VFs on f3")
 
 

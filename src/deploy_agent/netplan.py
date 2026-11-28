@@ -193,7 +193,10 @@ def _reasons(v: dict, drivers: list[str]) -> str:
 def _remove_leftover_vfs(pf: str, k: int) -> dict:
     """An earlier setup's VFs nothing uses, removed before new ones are made (after a yes: they are not this deploy's
     own) — the kernel changes a VF count only from 0."""
-    return {"does": f"remove {k} unused VF{'' if k == 1 else 's'} left on {pf}",
+    # automatic: the probe proved them unused (no pod, no DPDK, no address, no socket: upf_modes.leftover_vfs), and the
+    # mode the operator chose needs the port (operator 2026-11-28: "if VFs are not created and we can create them it
+    # will do that" — a deploy never stops on a question the agent can answer; live: it stopped on this one)
+    return {"auto": True, "does": f"remove {k} unused VF{'' if k == 1 else 's'} an earlier setup left on {pf} (nothing uses them)",
             "cmds": [f"echo 0 > /sys/class/net/{pf}/device/sriov_numvfs"]}
 
 

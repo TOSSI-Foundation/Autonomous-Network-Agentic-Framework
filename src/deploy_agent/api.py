@@ -289,19 +289,16 @@ class Service:
 
             def work():
                 try:
-                    plat = self._platform()
-                    if plat is not None:
-                        plat.confirm = lambda steps: bool(prepare)      # host changes: the operator's yes, as for TossiCore
-                    due = engine.platform_due(plat)
+                    # a TossiCore deploy deploys TossiCore only (operator 2026-11-28: "why will my deploy agents be
+                    # brought up by my core? if I do not deploy my core then what?"): the NMS, the agents and every
+                    # domain's deploy agent come from ./tossi install alone; a newer release is said, never installed here
+                    try:
+                        due = engine.platform_due(self._platform())
+                    except Exception:  # noqa: BLE001 — only a note
+                        due = []
                     if due:
-                        self._say("the release changed: the NMS and the agents first (" + ", ".join(due) + ")")
-                        p = plat.apply([])
-                        if not p.get("ok"):
-                            self.last = {"ok": False, "why": "the NMS and the agents did not update to the release "
-                                                             f"({p.get('stopped_at')}: {p.get('why')}): TossiCore was "
-                                                             "not touched", "steps": p.get("steps") or []}
-                            self._say(f"stopped: {self.last['why'][:300]}")
-                            return
+                        self._say("note: the release has newer platform parts (" + ", ".join(due) + "): "
+                                  "./tossi install updates them; this deploy changes TossiCore only")
                     self.last = d.apply(sims)
                     if self.last.get("ok"):
                         ran_servers(say=self._say)       # a server that got Kubernetes now: the TossiRAN tab sees it

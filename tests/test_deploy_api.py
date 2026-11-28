@@ -290,34 +290,28 @@ def _wait(svc):
         time.sleep(0.05)
 
 
-def test_a_deploy_brings_the_nms_and_the_agents_up_to_the_release_first(svc, monkeypatch):
-    """One click updates everything the release pins: the platform's due steps run first, then TossiCore; nothing due,
-    nothing run; the check says what will update."""
+def test_a_tossicore_deploy_never_installs_the_platform(svc, monkeypatch):
+    """Operator 2026-11-28: "why will my deploy agents be brought up by my core? if I do not deploy my core then what?"
+    The NMS, the agents and every domain's deploy agent come from ./tossi install only: a TossiCore deploy deploys
+    TossiCore, and a newer release is only said (the check still lists what ./tossi install would update)."""
     from deploy_agent import engine
-    calls = []
+    calls, said = [], []
     monkeypatch.setattr(engine.Deployer, "apply", lambda self, subs: calls.append("core") or {"ok": True, "changed": True, "steps": []})
     monkeypatch.setattr(api.Service, "_platform", lambda self: FakePlatform(["nms"], calls=calls))
     st, body = call(svc, "POST", "/api/deploy/check", {"answers": {}, "target": "host"})
     assert body["platform"] == ["nms"]
+    monkeypatch.setattr(svc, "_say", lambda m: said.append(m))
     st, body = call(svc, "POST", "/api/deploy/apply", {"answers": {}, "prepare": True, "target": "host"})
     assert st == 202
     _wait(svc)
-    assert calls == ["platform", "core"] and svc.last["ok"]
+    assert calls == ["core"] and svc.last["ok"]
+    assert any("./tossi install updates them" in m for m in said)
+    # a platform that would fail to update changes nothing either: TossiCore deploys
     calls.clear()
-    monkeypatch.setattr(api.Service, "_platform", lambda self: FakePlatform([], calls=calls))
-    call(svc, "POST", "/api/deploy/apply", {"answers": {}, "prepare": True, "target": "host"})
-    _wait(svc)
-    assert calls == ["core"]
-
-
-def test_a_platform_that_does_not_update_leaves_tossicore_untouched(svc, monkeypatch):
-    from deploy_agent import engine
-    calls = []
-    monkeypatch.setattr(engine.Deployer, "apply", lambda self, subs: calls.append("core") or {"ok": True, "steps": []})
     monkeypatch.setattr(api.Service, "_platform", lambda self: FakePlatform(["nms"], ok=False, calls=calls))
     call(svc, "POST", "/api/deploy/apply", {"answers": {}, "prepare": True, "target": "host"})
     _wait(svc)
-    assert calls == ["platform"] and not svc.last["ok"] and "not touched" in svc.last["why"]
+    assert calls == ["core"] and svc.last["ok"]
 
 
 def test_a_platform_this_agent_did_not_install_is_never_touched(tmp_path):
