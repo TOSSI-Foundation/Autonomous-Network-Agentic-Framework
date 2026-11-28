@@ -76,11 +76,29 @@ def kind(url: str) -> str:
     return "local" if ip.is_private or ip.is_loopback or ip in ipaddress.ip_network("100.64.0.0/10") else "online"
 
 
+_LIVE: dict = {}
+
+
+def _live(role: str, link: dict) -> dict:
+    """Does this model answer right now (its server lists it)? Asked at most every 20 s (live 2026-11-28: the page said
+    "connected" for a model whose server was down — it showed the settings, not the model)."""
+    k = (role, link.get("url"), link.get("model"))
+    hit = _LIVE.get(k)
+    if hit and time.time() - hit[0] < 20:
+        return hit[1]
+    pr = probe(_with_key(role, dict(link)), timeout=3) if link.get("url") else {"ok": False, "why": "no address"}
+    v = {"ok": bool(pr.get("ok")), "why": pr.get("why", ""), "ms": pr.get("ms")}
+    _LIVE[k] = (time.time(), v)
+    return v
+
+
 def current() -> dict:
-    """What the agents use now: the main model and the root-cause one (None when the main one does it too)."""
+    """What the agents use now: the main model and the root-cause one (None when the main one does it too), each with
+    whether it answers right now."""
     main = {"url": config.LLM_BASE_URL, "model": config.LLM_MODEL if config.LLM_BASE_URL else ""}
     rca = {"url": config.DIAG_LLM_BASE_URL, "model": config.DIAG_LLM_MODEL} if config.DIAG_LLM_BASE_URL else None
-    return {"main": {**main, "kind": kind(main["url"])}, "rca": {**rca, "kind": kind(rca["url"])} if rca else None}
+    return {"main": {**main, "kind": kind(main["url"]), "live": _live("main", main)},
+            "rca": {**rca, "kind": kind(rca["url"]), "live": _live("rca", rca)} if rca else None}
 
 
 def probe(link: dict, timeout: float = 8) -> dict:
