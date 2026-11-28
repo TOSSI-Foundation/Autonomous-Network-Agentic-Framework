@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import re
 import os
 import threading
 import time
@@ -675,6 +676,9 @@ def handler(svc: Service, token: str):
                 if query.get("light") == "1":
                     return self._send(200, svc.progress(query.get("target") or None))
                 return self._send(200, svc.status(query.get("target") or None))
+            if path == "/api/deploy/agents":                 # every agent and TOSSI service here, running or why not
+                from deploy_agent import agent_control
+                return self._send(200, agent_control.listing())
             if path == "/api/deploy/workloads":
                 return self._send(200, svc.workloads(query.get("target") or None))
             if path == "/api/deploy/links":
@@ -693,6 +697,10 @@ def handler(svc: Service, token: str):
                 return
             tgt = str(body.get("target") or "") or None
             try:
+                m_ac = re.fullmatch(r"/api/deploy/agents/([a-z0-9.-]+)/(start|stop|restart)", self.path)
+                if m_ac:                                     # start / stop / restart one agent (operator 2026-11-28)
+                    from deploy_agent import agent_control
+                    return self._send(*agent_control.act(m_ac.group(1), m_ac.group(2)))
                 if self.path == "/api/deploy/check":
                     return self._send(200, svc.check(body.get("answers") or {}, tgt))
                 if self.path == "/api/deploy/apply":
