@@ -88,6 +88,11 @@ def act(name: str, action: str) -> tuple[int, dict]:
     if action not in ACTIONS or not _NAME.match(name or ""):
         return 400, {"ok": False, "why": "unknown action or name"}
     now = listing()
+    # idempotent (operator 2026-11-28: "it doesn't do anything if the agent is already running"): a start of what runs
+    # changes nothing — never scales an agent that runs 2 replicas down to 1, never restarts a running service
+    cur = next((x for x in now["agents"] + now["services"] if x["name"] == name), None)
+    if action == "start" and cur and (cur.get("wanted", 0) > 0 if cur.get("kind") == "deployment" else cur.get("active") == "active"):
+        return 200, {"ok": True, "name": name, "action": action, "said": "already running: nothing changed", "changed": False}
     if any(a["name"] == name for a in now["agents"]):
         k = _kube()
         argv = ([*k, "-n", NAMESPACE, "rollout", "restart", f"deployment/{name}"] if action == "restart" else

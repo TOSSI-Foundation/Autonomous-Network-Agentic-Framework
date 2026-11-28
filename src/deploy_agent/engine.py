@@ -448,6 +448,26 @@ class Deployer:
             self._record(st, run, subs or [], tag)
             return self._end(st, run, True, None, "")
 
+    def remove_step(self, name: str) -> dict:
+        """One step taken away alone, by its own undo (TossiCore MCX turned off on the NMS, operator 2026-11-28): the rest
+        of the core is not touched. -> {ok, changed, why}."""
+        s = next((x for x in self.bp.get("steps") or [] if x.get("name") == name), None)
+        if s is None or not s.get("undo"):
+            return {"ok": False, "changed": False, "why": f"this core has no way to remove {name}"}
+        with self._lock():
+            st = self.state()
+            title = s.get("title") or name
+            self.say(f"  {title}: removing …")
+            rc, out = self._sh(s["undo"], f"remove-{name}.log", on=s.get("run_on"))
+            if rc != 0:
+                last = next((x.strip() for x in reversed((out or "").splitlines()) if x.strip()), f"exit {rc}")
+                self.say(f"  {title}: not removed ({last[:200]})")
+                return {"ok": False, "changed": False, "why": last[:300]}
+            st.setdefault("steps", {}).pop(name, None)
+            self._save(st)
+            self.say(f"  {title}: removed")
+            return {"ok": True, "changed": True, "why": ""}
+
     def apply_step(self, name: str) -> dict:
         """One step of the blueprint alone (the SenF after its settings change on the NMS, operator 2026-11-28: "why do
         I deploy my core again, by hand?"): checked, applied when it is not in place, recorded. No host check, no other

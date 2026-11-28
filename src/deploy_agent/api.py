@@ -62,6 +62,109 @@ class Service:
             return self.run, self.run, self.dir
         return targets.run_for(t), self.run, os.path.join(self.dir, "targets", t["name"])
 
+    mcx_job: dict = {"state": "none"}
+
+    def _mcx_core(self, name: str | None) -> tuple:
+        t, bp, run, ns, k = self._senf_core(name)
+        p = ((bp.get("network") or {}).get("plmn") or {})
+        mcc, mnc = str(p.get("mcc") or "001"), str(p.get("mnc") or "01")
+        return t, bp, run, ns, k, mcc, mnc
+
+    def mcx_view(self, name: str | None) -> dict:
+        """TossiCore MCX for the NMS: on or off, running or not, where phones reach it, its users (never a password)."""
+        from deploy_agent import mcx_site
+        try:
+            t, bp, run, ns, k, mcc, mnc = self._mcx_core(name)
+        except ValueError as e:
+            return {"ok": False, "why": str(e), "enabled": False, "running": False, "users": []}
+        out = {"ok": True, "server": t.get("name"), "enabled": bool((bp.get("mcx") or {}).get("enabled")), "running": False,
+               "job": Service.mcx_job, "users": [], "access": None}
+        rc, js = run(f"{k} get pod -l app=mcx -o json", 30)
+        try:
+            pods = json.loads(js).get("items") or [] if rc == 0 else []
+        except ValueError:
+            pods = []
+        ready = [p for p in pods if all(c.get("ready") for c in (p.get("status") or {}).get("containerStatuses") or [{}])]
+        if ready:
+            out["running"] = True
+            addr = str((bp.get("mcx") or {}).get("address") or (ready[0].get("status") or {}).get("hostIP") or "")
+            out["access"] = mcx_site.access(addr, mcc, mnc)
+            rc, txt = run(f"{k} exec deploy/mcx -c mcx -- mcx-users -file /var/lib/tossi-mcx/users.yaml list", 30)
+            out["users"] = mcx_site.parse_list(txt) if rc == 0 else []
+        return out
+
+    def mcx_set(self, body: dict) -> tuple[int, dict]:
+        """Turn TossiCore MCX on (its step alone) or off (its own undo; its data stays for the next start)."""
+        from deploy_agent import mcx_site
+        on = bool(body.get("enabled"))
+        if self.running and self.running.is_alive():
+            return 409, {"ok": False, "why": "a deploy is running: try again when it has finished"}
+        if Service.mcx_job.get("state") == "running":
+            return 409, {"ok": False, "why": "MCX is being started or stopped already"}
+        try:
+            t, _, _, _, _, _, _ = self._mcx_core(body.get("target") or None)
+        except ValueError as e:
+            return 400, {"ok": False, "why": str(e)}
+        mcx_site.save(self.dir, on)
+
+        def work():
+            Service.mcx_job = {"state": "running", "want": "on" if on else "off", "at": time.time()}
+            try:
+                st = self._state(t)
+                a = self._deployed_answers(t, st)
+                d = self._deployer(self._bp(a, t), False, t, answers=a)
+                r = d.apply_step("mcx") if on else d.remove_step("mcx")
+            except Exception as e:  # noqa: BLE001 — said, never a stack trace
+                r = {"ok": False, "why": type(e).__name__}
+            Service.mcx_job = {"state": "done" if r.get("ok") else "failed", "want": "on" if on else "off",
+                               "at": time.time(), "why": r.get("why", "")}
+        threading.Thread(target=work, daemon=True).start()
+        return 202, {"ok": True, "note": "MCX starts now (about a minute)" if on else "MCX stops now; its users and data stay for the next start"}
+
+    def mcx_users(self, body: dict) -> tuple[int, dict]:
+        """Add a user for a SIM, give a user a new password, or remove one: through the running MCX's own mcx-users.
+        A new password is made here and returned once; it is never kept."""
+        import shlex
+
+        from deploy_agent import mcx_site
+        try:
+            t, bp, run, ns, k, mcc, mnc = self._mcx_core(body.get("target") or None)
+            action = str(body.get("action") or "")
+            user = mcx_site.check_user(body.get("username"))
+            f = "-file /var/lib/tossi-mcx/users.yaml"
+            if action == "add":
+                cmd = f"add {shlex.quote(user)} {shlex.quote(mcx_site.mcptt_id(body.get('imsi'), mcc, mnc))}"
+            elif action == "passwd":
+                cmd = f"passwd {shlex.quote(user)}"
+            elif action == "remove":
+                cmd = f"remove {shlex.quote(user)}"
+            else:
+                raise ValueError("action is add, passwd or remove")
+        except ValueError as e:
+            return 400, {"ok": False, "why": str(e)}
+        pw = mcx_site.new_password() if action in ("add", "passwd") else ""
+        # the password never in a process list: on this host through a file only root reads (removed at once); to another
+        # server inside the command, which the SSH runner sends on stdin
+        tmp = ""
+        if pw and isinstance(run, runner.Local) and not isinstance(run, runner.Ssh):
+            import tempfile
+            fd, tmp = tempfile.mkstemp(prefix="mcx-", dir=self.dir)
+            with os.fdopen(fd, "w") as fh:
+                fh.write(pw + "\n")
+            feed = f"cat {shlex.quote(tmp)} | "
+        else:
+            feed = f"printf '%s\\n' {shlex.quote(pw)} | " if pw else ""
+        try:
+            rc, out = run(f"{feed}{k} exec -i deploy/mcx -c mcx -- mcx-users {f} {cmd}", 30)
+        finally:
+            if tmp:
+                os.remove(tmp)
+        if rc != 0:
+            last = next((x.strip() for x in reversed((out or "").splitlines()) if x.strip()), f"exit {rc}")
+            return 200, {"ok": False, "why": last[:300]}
+        return 200, {"ok": True, "username": user, **({"password": pw} if pw else {}),
+                     "note": "the password is shown this once: give it to the user now" if pw else f"{user} removed"}
+
     senf_rolled: dict = {"state": "none"}
 
     def senf_roll(self) -> dict:
@@ -159,6 +262,13 @@ class Service:
             gnbs = []
         if gnbs:
             bp.setdefault("upf", {})["ran_n3"] = gnbs
+        # TossiCore MCX: on when the operator turned it on (TOSSI Core > MCX); without a choice, on only where it runs
+        from deploy_agent import mcx_site
+        try:
+            ran = "mcx" in (self._state(t).get("steps") or {})
+        except Exception:  # noqa: BLE001 — unknown: kept as the blueprint says
+            ran = bool((bp.get("mcx") or {}).get("enabled"))
+        bp.setdefault("mcx", {})["enabled"] = mcx_site.enabled(self.dir, ran)
         # the SenF's service area and authorized AFs, as the operator set them in the NMS (Sensing page)
         from deploy_agent import senf_site
         sv = senf_site.load(self.dir)
@@ -760,6 +870,8 @@ def handler(svc: Service, token: str):
                 if query.get("light") == "1":
                     return self._send(200, svc.progress(query.get("target") or None))
                 return self._send(200, svc.status(query.get("target") or None))
+            if path == "/api/deploy/mcx":                     # TossiCore MCX: on/off, where to reach it, its users
+                return self._send(200, svc.mcx_view(query.get("target") or None))
             if path == "/api/deploy/senf/test":              # the sensing test: its state and the notifications
                 return self._send(200, svc.senf_test_view(query.get("target") or None))
             if path == "/api/deploy/senf":                   # the SenF's service area and authorized AFs
@@ -786,6 +898,10 @@ def handler(svc: Service, token: str):
                 return
             tgt = str(body.get("target") or "") or None
             try:
+                if self.path == "/api/deploy/mcx":              # turn TossiCore MCX on or off
+                    return self._send(*svc.mcx_set(body))
+                if self.path == "/api/deploy/mcx/users":        # add a user, a new password, remove a user
+                    return self._send(*svc.mcx_users(body))
                 if self.path == "/api/deploy/senf/test":       # start a sensing test (the test AF's Job)
                     return self._send(*svc.senf_test(body))
                 if self.path == "/api/deploy/senf":

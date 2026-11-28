@@ -43,3 +43,14 @@ def test_refusals(monkeypatch):
     assert ac.act("tossi-deploy.service", "stop")[0] == 400
     assert ac.act("kube-apiserver", "stop")[0] == 404
     assert ac.act("cu-agent", "delete")[0] == 400
+
+
+def test_start_of_what_runs_changes_nothing(monkeypatch):
+    """idempotent (2026-11-28): a running agent is never scaled (2 replicas stay 2), a running service never restarted"""
+    calls = []
+    monkeypatch.setattr(ac, "_run", fake(calls))
+    code, out = ac.act("master-agent", "start")
+    assert code == 200 and out["changed"] is False and not any("scale" in c for c in calls)
+    code, out = ac.act("tossi-deploy.service", "start")
+    assert code == 200 and out["changed"] is False and not any(c[:2] == ["systemctl", "start"] for c in calls)
+    assert ac.act("tossi-smo-deploy.service", "start")[0] == 200 and calls[-1] == ["systemctl", "start", "tossi-smo-deploy.service"]
