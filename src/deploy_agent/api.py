@@ -697,6 +697,14 @@ def handler(svc: Service, token: str):
                 return
             tgt = str(body.get("target") or "") or None
             try:
+                if self.path == "/api/deploy/change":           # a structured change: set-image / undo (no model)
+                    from deploy_agent import change
+                    rdir, sdir = str((blueprint.load(svc.site).get("release") or {}).get("dir") or ""), svc.dir
+                    if body.get("kind") == "undo":
+                        return self._send(*change.undo(rdir, sdir))
+                    if body.get("kind") == "set-image":
+                        return self._send(*change.set_image(rdir, sdir, body.get("nf"), body.get("image"), bool(body.get("apply"))))
+                    return self._send(400, {"ok": False, "why": "kind is set-image or undo"})
                 m_ac = re.fullmatch(r"/api/deploy/agents/([a-z0-9.-]+)/(start|stop|restart)", self.path)
                 if m_ac:                                     # start / stop / restart one agent (operator 2026-11-28)
                     from deploy_agent import agent_control
