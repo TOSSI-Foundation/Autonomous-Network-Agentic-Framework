@@ -42,7 +42,8 @@ def test_the_log_read_back():
 DELETE -> 204"""
     r = senf_test.read_log(log)
     assert r["subscribed"] is True and len(r["notifications"]) == 2 and r["notifications"][0]["objects"] == 1
-    assert r["notifications"][0]["positions"][0] == {"obj": "0a1b2c3d", "lat": 28.61, "lon": 77.23, "alt": 120.0}
+    assert r["notifications"][0]["positions"][0] == {"obj": "0a1b2c3d", "lat": 28.61, "lon": 77.23, "alt": 120.0,
+                                                     "speed_kmh": 40.0, "heading_deg": 90, "vspeed_kmh": 0.0, "vdir": "LEVEL"}
     assert r["ended"].startswith("unsubscribed")
     refused = senf_test.read_log('POST subscriptions -> 403  (HTTP/2.0)\n{"cause":"AF_NOT_AUTHORIZED"}')
     assert refused["subscribed"] is False and "AF_NOT_AUTHORIZED" in refused["errors"][0]

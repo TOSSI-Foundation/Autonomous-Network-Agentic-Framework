@@ -84,7 +84,9 @@ spec:
 
 
 _NOTE = re.compile(r"^(\d\d:\d\d:\d\d)\.\d+ notification \(([^)]*)\) corr=\S*( TERMINATED cause=\"([^\"]*)\")?(?: report=(\S+) objects=(\d+))?")
-_OBJ = re.compile(r"^\s+(\w{8})\s+lat ([-\d.]+) lon ([-\d.]+) alt\s+([-\d.]+) m")
+# "   0a1b2c3d  lat 28.610000 lon 77.230000 alt  120.0 m  +-5.0/3.0 m (95%)   40.0 km/h @090 deg  vert  0.0 km/h LEVEL"
+_OBJ = re.compile(r"^\s+(\w{8})\s+lat ([-\d.]+) lon ([-\d.]+) alt\s+([-\d.]+) m"
+                  r"(?:.*?\s([-\d.]+) km/h @(\d+) deg\s+vert\s+([-\d.]+) km/h\s*(\w*))?")
 
 
 def read_log(text: str) -> dict:
@@ -99,8 +101,11 @@ def read_log(text: str) -> dict:
             out["notifications"].append({"at": m.group(1), "objects": int(m.group(6) or 0), "report": m.group(5) or "",
                                          "terminated": m.group(4) if m.group(3) else None, "positions": []})
         elif (m := _OBJ.match(line)) and out["notifications"]:
-            out["notifications"][-1]["positions"].append({"obj": m.group(1), "lat": float(m.group(2)), "lon": float(m.group(3)),
-                                                          "alt": float(m.group(4))})
+            pos = {"obj": m.group(1), "lat": float(m.group(2)), "lon": float(m.group(3)), "alt": float(m.group(4))}
+            if m.group(5):                         # its speed (km/h), heading (degrees from north), vertical speed
+                pos.update(speed_kmh=float(m.group(5)), heading_deg=int(m.group(6)), vspeed_kmh=float(m.group(7)),
+                           vdir=m.group(8) or "")
+            out["notifications"][-1]["positions"].append(pos)
         elif line.startswith("DELETE"):
             out["ended"] = "unsubscribed: " + line
         elif line.startswith("subscription ended by the SenF"):
