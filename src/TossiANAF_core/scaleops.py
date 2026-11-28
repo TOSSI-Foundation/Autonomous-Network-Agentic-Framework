@@ -79,8 +79,8 @@ def _existing_upf_releases() -> list[dict]:
 
 def _base_values_cmd(primary: dict) -> str:
     """Host command that writes the primary UPF's helm values as a bess-upf values file: the release's own
-    values, or its omec-user-plane subtree when the UPF is part of the sd-core umbrella chart."""
-    py = ("import json,sys; d=json.load(sys.stdin); d=d.get('omec-user-plane',d); d.pop('enable',None); "
+    values, or its tossi-user-plane subtree when the UPF is part of the tossi-core umbrella chart."""
+    py = ("import json,sys; d=json.load(sys.stdin); d=d.get('tossi-user-plane',d); d.pop('enable',None); "
           "print(json.dumps(d))")
     return (f"{HELM} -n {primary['namespace']} get values {primary['name']} --all -o json 2>/dev/null "
             f"| python3 -c \"{py}\" > /tmp/upf_base_values.yaml")

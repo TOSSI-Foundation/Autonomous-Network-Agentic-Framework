@@ -308,7 +308,7 @@ def test_the_scale_operator_finds_the_upf_in_the_umbrella_release_and_reads_a_to
     try:
         assert scaleops._existing_upf_releases() == [{"name": "tossi-core", "namespace": "aether-5gc"}]
         assert "get values tossi-core" in scaleops._base_values_cmd({"name": "tossi-core", "namespace": "aether-5gc"})
-        assert "omec-user-plane" in scaleops._base_values_cmd({"name": "tossi-core", "namespace": "aether-5gc"})
+        assert "tossi-user-plane" in scaleops._base_values_cmd({"name": "tossi-core", "namespace": "aether-5gc"})
         r = scaleops.scale_nf({"nf": "upf", "target": 2}, True, False)
         assert r.ok and added == [1] and len(ups) == 2                              # "to 2" = ONE more
         r = scaleops.scale_nf({"nf": "upf", "target": 2}, True, False)
