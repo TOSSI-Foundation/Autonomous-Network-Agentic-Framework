@@ -77,6 +77,11 @@ class Service:
             gnbs = []
         if gnbs:
             bp.setdefault("upf", {})["ran_n3"] = gnbs
+        # the SenF's service area and authorized AFs, as the operator set them in the NMS (Sensing page)
+        from deploy_agent import senf_site
+        sv = senf_site.load(self.dir)
+        if sv["service_area"] or sv["afs"]:
+            bp.setdefault("senf", {}).update(sv)
         # the LMF's cells and NTN satellites read from the gNBs connected to this core (sync_lmf): its next Helm deploy
         # renders the same LMF config instead of undoing them
         d = self.dir if t.get("host") else os.path.join(self.dir, "targets", str(t.get("name") or ""))
@@ -676,6 +681,9 @@ def handler(svc: Service, token: str):
                 if query.get("light") == "1":
                     return self._send(200, svc.progress(query.get("target") or None))
                 return self._send(200, svc.status(query.get("target") or None))
+            if path == "/api/deploy/senf":                   # the SenF's service area and authorized AFs
+                from deploy_agent import senf_site
+                return self._send(200, senf_site.load(svc.dir))
             if path == "/api/deploy/agents":                 # every agent and TOSSI service here, running or why not
                 from deploy_agent import agent_control
                 return self._send(200, agent_control.listing())
@@ -697,6 +705,9 @@ def handler(svc: Service, token: str):
                 return
             tgt = str(body.get("target") or "") or None
             try:
+                if self.path == "/api/deploy/senf":
+                    from deploy_agent import senf_site
+                    return self._send(*senf_site.save(svc.dir, body))
                 if self.path == "/api/deploy/change":           # a structured change: set-image / undo (no model)
                     from deploy_agent import change
                     rdir, sdir = str((blueprint.load(svc.site).get("release") or {}).get("dir") or ""), svc.dir
