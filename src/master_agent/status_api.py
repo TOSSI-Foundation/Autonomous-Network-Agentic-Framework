@@ -960,6 +960,11 @@ class _Handler(BaseHTTPRequestHandler):
                 one = next((f for f in fs if f.get("root") == p.split("/api/v1/agents/findings/", 1)[1]), None)
                 return self._send(200 if one else 404, one or {"error": "no finding for that root"})
             return self._send(200, {"findings": fs})
+        if p == "/api/v1/agents/reports":                # what the operator reported to each agent, and its answer
+            from master_agent import reports
+            from urllib.parse import parse_qs, urlparse
+            agent = (parse_qs(urlparse(self.path).query).get("agent") or [""])[0]
+            return self._send(200, {"reports": reports.listing(agent)})
         if p == "/api/v1/agents/kpis":
             return self._send(200, {"kpis": shown_kpis()})
         if p == "/api/v1/agents/llm/v1/models":            # what the model proxy serves (its name only)
@@ -1145,6 +1150,9 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(400, {"ok": False, "error": "op must be test or save"})
         if p == "/api/v1/agents/remediate":
             return self._send(200, _remediate(body))
+        if p == "/api/v1/agents/report":                 # {agent, text}: the operator tells one agent a problem
+            from master_agent import reports
+            return self._send(200, reports.submit(body.get("agent"), body.get("text"), body.get("_by") or "operator"))
         if p == "/api/v1/agents/execute":
             if body.get("action") == "continue-research":       # 'investigate deeper': the root gets model time again
                 from master_agent import incidents
@@ -1210,7 +1218,7 @@ _CHANGE_OPS = "/api/v1/agents/change-records/"   # POST <id>/<op>: the operator'
 _PROFILE_OPS = "/api/v1/agents/profiles"         # POST: add / replace / delete a profile (operator token)
 _TMF_BASE = "/tmf-api/intentManagement/v5/intent"     # TMF921 Intent Management API (and the same under the NMS proxy)
 _TMF_PATHS = {_TMF_BASE, "/api/v1/agents" + _TMF_BASE}
-_OPERATOR_ROUTES = {"/api/v1/agents/intent", "/api/v1/agents/remediate", "/api/v1/agents/execute",
+_OPERATOR_ROUTES = {"/api/v1/agents/intent", "/api/v1/agents/report", "/api/v1/agents/remediate", "/api/v1/agents/execute",
                     "/api/v1/agents/reject", "/api/v1/agents/servers", "/api/v1/agents/models",
                     "/api/v1/agents/kb"} | _TMF_PATHS
 
