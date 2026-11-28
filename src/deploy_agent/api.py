@@ -105,6 +105,10 @@ class Service:
         import base64
 
         from deploy_agent import senf_site, senf_test
+        if (Service.senf_rolled or {}).get("state") == "running":
+            # a test started during a SenF restart subscribes to the pod that is going away, and its subscription goes
+            # with it (live 2026-11-28: 201, then nothing): wait for the restart
+            return 409, {"ok": False, "why": "the SenF is restarting with the settings just saved: run the test when it is back (about 15 s)"}
         try:
             t, bp, run, ns, k = self._senf_core(body.get("target") or None)
             p = senf_test.plan(body, senf_site.load(self.dir))

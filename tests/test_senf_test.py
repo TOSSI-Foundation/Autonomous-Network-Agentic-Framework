@@ -51,3 +51,15 @@ DELETE -> 204"""
 def test_no_area_anywhere_senses_where_the_gnb_does():
     p = senf_test.plan({"gnb_lat": 28.6129409, "gnb_lon": 77.2290487, "gnb_radius_m": 3000}, {"afs": SITE["afs"]})
     assert (p["lat"], p["lon"], p["radius"]) == (28.6129409, 77.2290487, 3000.0)
+
+
+def test_no_test_while_the_senf_restarts():
+    """live 2026-11-28: a test started during the SenF's restart got 201 from the old pod, then nothing"""
+    from deploy_agent import api
+    svc = object.__new__(api.Service)
+    api.Service.senf_rolled = {"state": "running"}
+    try:
+        code, out = api.Service.senf_test(svc, {})
+        assert code == 409 and "restarting" in out["why"]
+    finally:
+        api.Service.senf_rolled = {"state": "none"}
