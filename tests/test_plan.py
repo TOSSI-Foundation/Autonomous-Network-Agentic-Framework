@@ -96,6 +96,18 @@ def test_edited_ran_settings_are_saved_and_a_running_stack_redeployed(tmp_path):
     assert any("settings saved (BAND)" in line for line in r.job["lines"])
 
 
+def test_e2_and_a1_default_to_this_deploy_and_take_our_other_stacks():
+    p, _ = pl.validate(base(ric={}, smo={}))
+    assert p["ric"]["e2"] == [{"stack": "here", "server": "here"}] and p["smo"]["a1"] == ["here"]
+    p, errs = pl.validate(base(ric={"e2": [{"stack": "isac-live-sim", "server": "192-168-1-11"}]}, smo={"a1": ["tossi-nrt-ric-five"]}))
+    assert errs == [] and [s["title"] for s in pl.steps(p) if s["id"] in ("e2", "a1")] == \
+        ["E2 to that RIC: isac-live-sim on 192-168-1-11", "A1 from the SMO: tossi-nrt-ric-five"]
+    p, _ = pl.validate(base(ric={"e2": []}, smo={"a1": []}))
+    assert "e2" not in [s["id"] for s in pl.steps(p)] and "a1" not in [s["id"] for s in pl.steps(p)]
+    _, errs = pl.validate(base(smo={"a1": ["here"]}))
+    assert any("A1 to the RIC of this deploy" in e for e in errs)
+
+
 def test_mcx_is_a_step_only_when_picked(tmp_path):
     p, _ = pl.validate(base())
     assert "mcx" not in [s["id"] for s in pl.steps(p)]
@@ -162,6 +174,10 @@ class FakeAgent:
         if path == "/e2" and method == "GET":
             return {"rics": [{"name": "ric-host", "context": "host", "addr": "10.0.0.5", "port": 36422}],
                     "stacks": [{"stack": "sim-ues", "connected_to": "ric-host" if self.phase == "healthy" else None}]}
+        if path == "/a1" and method == "GET":
+            return {"rics": [{"name": "tossi-nrt-ric", "server": "host", "chosen": False}]}
+        if path == "/a1" and method == "POST":
+            return {"id": "smo-a1", "state": "running"}
         if path.startswith("/xapps?"):
             return {"xapps": list(self.xapps)}
         if method == "POST" and (path.endswith("/deploy") or path.endswith("/install") or path == "/pms/sync"):
@@ -202,7 +218,7 @@ def test_a_whole_network_in_order(tmp_path):
     assert j["state"] == "ok", j["lines"]
     assert [s["state"] for s in j["steps"]] == ["ok"] * len(j["steps"])
     assert ("core-apply", "host") in calls and ("prepare", "host", "host", "sim-ues") in calls
-    order = [c for c in calls if c[1:3] in (("POST", "/stacks/sim-ues/deploy"), ("POST", "/deploy"), ("POST", "/pms/sync"),
+    order = [c for c in calls if c[1:3] in (("POST", "/stacks/sim-ues/deploy"), ("POST", "/deploy"), ("POST", "/a1"),
                                             ("POST", "/xapps/kpimon/install"))]
     assert [c[0] for c in order] == ["ran", "ric", "smo", "smo", "xapp"]
     assert ("ran", "POST", "/e2") in calls
