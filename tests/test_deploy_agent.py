@@ -682,7 +682,7 @@ def test_a_core_on_another_server_is_refused_until_the_nms_is_reachable_from_the
 
 def test_the_platform_installs_nms_and_agents_with_no_user_plane_checks():
     bp = blueprint.load(kind="platform")
-    assert [s["name"] for s in bp["steps"]] == ["target", "kubernetes", "images", "nms", "monitoring", "learning", "agents", "ran-agent",
+    assert [s["name"] for s in bp["steps"]] == ["target", "kubernetes", "images", "switch", "nms", "monitoring", "learning", "agents", "ran-agent",
                                                "ran-services", "smo-agent", "smo-ops-agent", "ric-agent", "o1-agent", "nms-address"]
     from deploy_agent import preflight
     names = [c["name"] for c in preflight.run(bp, Server())]
