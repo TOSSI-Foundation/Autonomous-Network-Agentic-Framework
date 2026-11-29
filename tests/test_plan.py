@@ -76,6 +76,26 @@ def test_unms_needs_its_password_and_it_is_never_kept(tmp_path):
     assert r.job["lines"][0].startswith("[1/") and "done in" in r.job["lines"][-1]
 
 
+def test_core_configs_are_checked_by_the_cores_rules():
+    _, errs = pl.validate({**base(), "core": {"server": "host", "answers": {"tac": 0}}})
+    assert any("TAC" in e or "tracking" in e.lower() for e in errs), errs
+    _, errs = pl.validate({**base(), "core": {"server": "host", "answers": {"tac": 7}}})
+    assert errs == []
+
+
+def test_edited_ran_settings_are_saved_and_a_running_stack_redeployed(tmp_path):
+    calls, ctl = [], []
+    ran = FakeAgent("ran", calls, running=[{"stack": "sim-ues", "server": "host", "state": "running"}])
+    orig = ran.call
+    ran.call = lambda m, path, body=None, timeout=60: ({"settings": {"BAND": "78"}} if path.endswith("/configs") else orig(m, path, body))
+    r = runner(tmp_path, {"ran": ran}, Svc(calls), ctl)
+    r.start({**base(), "ran": {"server": "host", "stack": "sim-ues", "settings": {"BAND": "n41"}}})
+    assert r.job["state"] == "ok", r.job["lines"]
+    said = {s["id"]: s["said"] for s in r.job["steps"]}
+    assert "deployed" in said["ran"] and "kept" not in said["ran"]
+    assert any("settings saved (BAND)" in line for line in r.job["lines"])
+
+
 def test_mcx_is_a_step_only_when_picked(tmp_path):
     p, _ = pl.validate(base())
     assert "mcx" not in [s["id"] for s in pl.steps(p)]

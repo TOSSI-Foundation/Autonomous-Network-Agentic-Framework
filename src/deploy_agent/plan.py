@@ -65,7 +65,8 @@ def validate(plan: dict) -> tuple[dict, list[str]]:
         errs.append("the core's answers must be a set of answers (or none, to keep the core that runs)")
         answers = None
     out = {"core": {"server": _server(core), "answers": answers, "mcx": bool(core.get("mcx"))},
-           "ran": {"server": _server(ran), "stack": str(ran.get("stack") or "")},
+           "ran": {"server": _server(ran), "stack": str(ran.get("stack") or ""),
+                   "settings": {str(k): str(v) for k, v in (ran.get("settings") or {}).items()} if isinstance(ran.get("settings"), dict) else {}},
            "ric": {"server": _server(p["ric"])} if isinstance(p.get("ric"), dict) else None,
            "smo": ({"server": _server(p["smo"]), "components": dict(p["smo"].get("components") or {}),
                     "unms": bool(p["smo"].get("unms")), "unms_password": str(p["smo"].get("unms_password") or "")}
@@ -82,6 +83,13 @@ def validate(plan: dict) -> tuple[dict, list[str]]:
         errs.append("xApp names are lowercase letters, digits and '-': " + ", ".join(bad[:3]))
     if out["smo"] and out["smo"]["unms"] and len(out["smo"]["unms_password"]) < 8:
         errs.append("UNMS needs its admin password (8 characters or more)")
+    # the core's answers edited on the page (its Configs): checked by the core's own rules now, not at its deploy
+    if answers:
+        from . import questions
+        errs += questions.validate({**questions.defaults(), **answers})
+    bad_keys = [k for k in out["ran"]["settings"] if not re.match(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$", k)]
+    if bad_keys:
+        errs.append("a RAN setting's name is not valid: " + ", ".join(bad_keys[:3]))
     if out["xapps"] and not out["ric"]:
         errs.append("xApps run on a Near-RT RIC: add the RIC to the plan")
     if len(set(out["xapps"])) != len(out["xapps"]):
@@ -470,10 +478,20 @@ class Runner:
     def _ran(self, r: dict) -> str:
         a = self._agent("ran")
         run = (a.call("GET", "/running") or {}).get("running") or []
-        if any(x.get("stack") == r["stack"] and x.get("server") == r["server"] and x.get("state") == "running" for x in run):
-            return f"{r['stack']} already runs on {r['server']}: kept"
         before = (a.call("GET", "/targets") or {}).get("selected")
         a.call("POST", "/targets", {"name": r["server"]})
+        changed = False
+        if r.get("settings"):                          # the stack's settings edited on the page (its Configs)
+            have = (a.call("GET", f"/stacks/{r['stack']}/configs") or {}).get("settings") or {}
+            new = {**have, **r["settings"]}
+            if new != have:
+                a.call("PUT", f"/stacks/{r['stack']}/settings", {"settings": new})
+                self._say(f"      {r['stack']}: settings saved ({', '.join(sorted(k for k in r['settings'] if have.get(k) != r['settings'][k]))})")
+                changed = True
+        if not changed and any(x.get("stack") == r["stack"] and x.get("server") == r["server"] and x.get("state") == "running" for x in run):
+            if before and before != r["server"]:
+                a.call("POST", "/targets", {"name": before})
+            return f"{r['stack']} already runs on {r['server']}: kept"
         try:
             a.wait(a.call("POST", f"/stacks/{r['stack']}/deploy", {"user": "tossi-plan"}), self._say, self.sleep, self.clock)
         finally:
