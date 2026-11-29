@@ -50,6 +50,7 @@ class Service:
         self._read_back: dict[tuple, dict | None] = {}
         self._linker: ranlink.Linker | None = None
         self._kb = None                                     # TossiKB on this server (kb_local), made on first use
+        self._plan = None                              # the network builder's plan runner (plan.py), made on first use
         self._links_seen: tuple[float, dict] | None = None   # the last read of the cores and RAN stacks (20 s)
         self._lmf_notes: set[str] = set()                    # why a cell is not placed: said once (sync_lmf)
 
@@ -576,6 +577,13 @@ class Service:
             self._kb = kb_local.KbLocal(self.run, image, stacks)
         return self._kb
 
+    def plan(self):
+        """The network builder (Q104): one plan -> TossiCore, the RAN, RIC, SMO and xApps, each by its own deploy agent."""
+        if self._plan is None:
+            from deploy_agent import plan as plan_mod
+            self._plan = plan_mod.Runner(self, self.dir)
+        return self._plan
+
     def links(self, fresh: bool = False) -> dict:
         """What runs where and whether it is connected; read again at most every 20 s (it asks every server's helm)."""
         lk = self.linker()
@@ -877,6 +885,8 @@ def handler(svc: Service, token: str):
             if path == "/api/deploy/senf":                   # the SenF's service area and authorized AFs
                 from deploy_agent import senf_site
                 return self._send(200, {**senf_site.load(svc.dir), "roll": svc.senf_rolled})
+            if path == "/api/deploy/plan":                   # the network builder's plan job: its steps and what was said
+                return self._send(200, svc.plan().view())
             if path == "/api/deploy/agents":                 # every agent and TOSSI service here, running or why not
                 from deploy_agent import agent_control
                 return self._send(200, agent_control.listing())
@@ -898,6 +908,10 @@ def handler(svc: Service, token: str):
                 return
             tgt = str(body.get("target") or "") or None
             try:
+                if self.path == "/api/deploy/plan/check":       # a whole-network plan checked: its problems, its steps
+                    return self._send(*svc.plan().check(body.get("plan")))
+                if self.path == "/api/deploy/plan":             # a whole-network plan started (one at a time)
+                    return self._send(*svc.plan().start(body.get("plan"), str(body.get("user") or "admin")))
                 if self.path == "/api/deploy/mcx":              # turn TossiCore MCX on or off
                     return self._send(*svc.mcx_set(body))
                 if self.path == "/api/deploy/mcx/users":        # add a user, a new password, remove a user

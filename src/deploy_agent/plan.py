@@ -1,0 +1,378 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+"""
+plan.py — the network builder (Q104, operator 2026-11-29): ONE plan from the NMS Deploy page -> the whole network.
+
+A plan names what the operator wants and where:
+  core   required  {"server": "host", "answers": {...} | None}   None = keep the TossiCore that runs (deploy defaults if none)
+  ran    required  {"server": "host", "stack": "<RAN stack>"}
+  ric    optional  {"server": ...}                              the Near-RT RIC
+  smo    optional  {"server": ..., "components": {...}}         the SMO (UNMS is one of its components)
+  xapps  optional  ["<xApp>", ...]                              on the plan's RIC
+  install_kubernetes  bool (default True): a server without Kubernetes gets it from the domain's own deploy
+
+Every part is deployed by its OWN deploy agent (they keep owning their domain); this module only runs them in order:
+  1 the deploy agents the plan needs are started (agent control)   2 TossiCore
+  3 the RAN stack set up for that core (ranlink.prepare: AMF route, N3 route, SIMs, its core settings)
+  4 the RAN stack deployed (RAN deploy agent)   5 Near-RT RIC   6 SMO   7 the RIC in the SMO's A1 (PMS) configuration
+  8 each xApp on the RIC   9 a last look at every part
+The links are made because the operator chose both ends in the plan (never to something nobody chose). Running the same
+plan again skips what is already right; a failing optional part never undoes the core and the RAN (the job says what
+failed and the operator runs the plan again). The job is kept on disk: an agent restart mid-plan says so.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+import time
+import urllib.error
+import urllib.request
+
+PLAN_FILE = "plan-job.json"
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
+DONE = ("ok", "failed", "cancelled")
+
+# each domain's deploy agent: its env file (address + token, root only), the names read from it, its API prefix, its unit
+AGENTS = {
+    "ran": ("/etc/tossi/ran-deploy.env", "TOSSI_RAN_AGENT_ADDR", "TOSSI_RAN_DEPLOY_TOKEN", "/api/deploy", "tossi-ran-deploy.service"),
+    "ric": ("/etc/tossi/ric-deploy.env", "TOSSI_RIC_AGENT_ADDR", "TOSSI_RIC_DEPLOY_TOKEN", "/api/ric", "tossi-ric-deploy.service"),
+    "smo": ("/etc/tossi/smo-deploy.env", "TOSSI_SMO_AGENT_ADDR", "TOSSI_SMO_DEPLOY_TOKEN", "/api/smo", "tossi-smo-deploy.service"),
+    "xapp": ("/etc/tossi/xapp-deploy.env", "TOSSI_XAPP_AGENT_ADDR", "TOSSI_XAPP_DEPLOY_TOKEN", "/api/xapp", "tossi-xapp-deploy.service"),
+}
+
+
+# ---- the plan: checked and turned into steps (pure) ---------------------------------------------------------------------
+
+def _server(part: dict | None) -> str:
+    return str((part or {}).get("server") or "host")
+
+
+def validate(plan: dict) -> tuple[dict, list[str]]:
+    """The plan cleaned (servers default to this one), and every problem in plain words."""
+    p = plan if isinstance(plan, dict) else {}
+    errs: list[str] = []
+    core, ran = p.get("core"), p.get("ran")
+    if not isinstance(core, dict):
+        errs.append("TossiCore is part of every network: the plan has no core")
+        core = {}
+    if not isinstance(ran, dict) or not ran.get("stack"):
+        errs.append("TossiRAN is part of every network: the plan names no RAN stack")
+        ran = ran if isinstance(ran, dict) else {}
+    answers = core.get("answers")
+    if answers is not None and not isinstance(answers, dict):
+        errs.append("the core's answers must be a set of answers (or none, to keep the core that runs)")
+        answers = None
+    out = {"core": {"server": _server(core), "answers": answers},
+           "ran": {"server": _server(ran), "stack": str(ran.get("stack") or "")},
+           "ric": {"server": _server(p["ric"])} if isinstance(p.get("ric"), dict) else None,
+           "smo": ({"server": _server(p["smo"]), "components": dict(p["smo"].get("components") or {})}
+                   if isinstance(p.get("smo"), dict) else None),
+           "xapps": [str(x) for x in (p.get("xapps") or [])],
+           "install_kubernetes": bool(p.get("install_kubernetes", True))}
+    for what, part in (("core", out["core"]), ("RAN", out["ran"]), ("RIC", out["ric"]), ("SMO", out["smo"])):
+        if part and not NAME.match(part["server"]):
+            errs.append(f"the {what}'s server name is not valid")
+    if out["ran"]["stack"] and not NAME.match(out["ran"]["stack"]):
+        errs.append("the RAN stack's name is not valid")
+    bad = [x for x in out["xapps"] if not re.match(r"^[a-z0-9-]{1,40}$", x)]
+    if bad:
+        errs.append("xApp names are lowercase letters, digits and '-': " + ", ".join(bad[:3]))
+    if out["xapps"] and not out["ric"]:
+        errs.append("xApps run on a Near-RT RIC: add the RIC to the plan")
+    if len(set(out["xapps"])) != len(out["xapps"]):
+        errs.append("an xApp is named twice")
+    return out, errs
+
+
+def steps(plan: dict) -> list[dict]:
+    """The steps of a (validated) plan, in order: {id, title}."""
+    c, r = plan["core"], plan["ran"]
+    out = [{"id": "agents", "title": "the deploy agents this plan needs are running"},
+           {"id": "core", "title": f"TossiCore on {c['server']}"},
+           {"id": "ran-link", "title": f"{r['stack']} set up for that core (AMF, N3 route, SIMs)"},
+           {"id": "ran", "title": f"{r['stack']} on {r['server']}"}]
+    if plan.get("ric"):
+        out.append({"id": "ric", "title": f"Near-RT RIC on {plan['ric']['server']}"})
+    if plan.get("smo"):
+        out.append({"id": "smo", "title": f"SMO on {plan['smo']['server']}"})
+    if plan.get("ric") and plan.get("smo"):
+        out.append({"id": "a1", "title": "the RIC in the SMO's A1 configuration"})
+    out += [{"id": f"xapp:{x}", "title": f"xApp {x} on the RIC"} for x in plan.get("xapps") or []]
+    out.append({"id": "check", "title": "every part checked"})
+    return out
+
+
+def units(plan: dict) -> list[str]:
+    """The deploy agents (systemd units) this plan needs."""
+    need = ["ran"] + (["ric"] if plan.get("ric") else []) + (["smo"] if plan.get("smo") else []) \
+        + (["xapp"] if plan.get("xapps") else [])
+    return [AGENTS[n][4] for n in need]
+
+
+# ---- a domain's deploy agent ---------------------------------------------------------------------------------------------
+
+def agent_env(path: str, names: tuple[str, ...]) -> dict:
+    """Only the named values from an agent's env file."""
+    out = {}
+    try:
+        with open(path) as fh:
+            for line in fh:
+                k, _, v = line.strip().partition("=")
+                if k in names:
+                    out[k] = v.strip().strip('"')
+    except OSError:
+        pass
+    return out
+
+
+class Agent:
+    """One domain's deploy agent API, as the plan calls it (address and token from its own env file)."""
+
+    def __init__(self, name: str, url: str, token: str, prefix: str, opener=urllib.request.urlopen):
+        self.name, self.url, self.token, self.prefix, self.opener = name, url.rstrip("/"), token, prefix, opener
+
+    @classmethod
+    def of(cls, name: str) -> "Agent | None":
+        env, addr, tok, prefix, _ = AGENTS[name]
+        e = agent_env(env, (addr, tok))
+        return cls(name, f"http://{e[addr]}", e.get(tok, ""), prefix) if e.get(addr) else None
+
+    def call(self, method: str, path: str, body: dict | None = None, timeout: int = 60):
+        req = urllib.request.Request(f"{self.url}{self.prefix}{path}", None if body is None else json.dumps(body).encode(),
+                                     {"Content-Type": "application/json",
+                                      **({"Authorization": f"Bearer {self.token}"} if self.token else {})}, method=method)
+        try:
+            with self.opener(req, timeout=timeout) as r:
+                return json.loads(r.read() or b"null")
+        except urllib.error.HTTPError as e:
+            try:
+                why = json.loads(e.read() or b"{}")
+                why = why.get("detail") or why.get("why") if isinstance(why, dict) else None
+            except ValueError:
+                why = None
+            raise RuntimeError(f"the {self.name} deploy agent answered {e.code}: {why or e.reason}") from None
+        except (urllib.error.URLError, OSError) as e:
+            raise RuntimeError(f"the {self.name} deploy agent cannot be reached ({getattr(e, 'reason', e)})") from None
+
+    def wait(self, job: dict, say, sleep=time.sleep, clock=time.time, timeout_s: int = 3600) -> None:
+        """Until the job ends; a job that did not end well raises with the last lines of its log."""
+        jid = (job or {}).get("id")
+        if not jid:
+            raise RuntimeError(f"the {self.name} deploy agent started no job: {str(job)[:200]}")
+        end, said = clock() + timeout_s, ""
+        while True:
+            j = self.call("GET", f"/jobs/{jid}?offset=0") or {}
+            st = j.get("state")
+            cur = next((s.get("label") for s in reversed(j.get("steps") or []) if s.get("state") == "current"), "")
+            if cur and cur != said:
+                say(f"   {self.name}: {cur}")
+                said = cur
+            if st == "ok":
+                return
+            if st in ("failed", "cancelled"):
+                tail = " | ".join(str(j.get("log") or "").strip().splitlines()[-4:])
+                raise RuntimeError(f"the {self.name} job {st}: {tail[-400:]}")
+            if clock() > end:
+                raise RuntimeError(f"the {self.name} job did not end in {timeout_s // 60} minutes")
+            sleep(5)
+
+
+# ---- the runner ------------------------------------------------------------------------------------------------------------
+
+class Runner:
+    """Runs one plan at a time in a thread; the job (steps, their state, the lines said) is saved after every step.
+
+    svc: the deploy agent's Service (TossiCore: apply / status / running / last; the RAN link: linker()).
+    agent_for(name) -> Agent | None; control(unit, action) -> (code, body) (agent_control.act)."""
+
+    def __init__(self, svc, state_dir: str, agent_for=Agent.of, control=None, sleep=time.sleep, clock=time.time,
+                 thread=threading.Thread):
+        self.svc, self.dir, self.agent_for, self.sleep, self.clock, self.thread = svc, state_dir, agent_for, sleep, clock, thread
+        if control is None:
+            from . import agent_control
+            control = agent_control.act
+        self.control = control
+        self.lock = threading.Lock()
+        self.job: dict | None = self._load()
+
+    # -- the job on disk --
+    def _path(self) -> str:
+        return os.path.join(self.dir, PLAN_FILE)
+
+    def _load(self) -> dict | None:
+        try:
+            with open(self._path()) as fh:
+                j = json.load(fh)
+        except (OSError, ValueError):
+            return None
+        if j.get("state") == "running":                # the agent restarted mid-plan: nothing runs it any more
+            j["state"] = "interrupted"
+            j["lines"] = [*j.get("lines", []), "the deploy agent restarted during this plan: run it again "
+                                               "(what is already right is skipped)"]
+            for s in j.get("steps", []):
+                if s.get("state") == "running":
+                    s["state"] = "interrupted"
+        return j
+
+    def _save(self) -> None:
+        try:
+            os.makedirs(self.dir, exist_ok=True)
+            tmp = self._path() + ".tmp"
+            with open(tmp, "w") as fh:
+                json.dump(self.job, fh)
+            os.replace(tmp, self._path())
+        except OSError:
+            pass                                       # the job still runs; only the restart note is lost
+
+    def _say(self, line: str) -> None:
+        self.job["lines"] = [*self.job["lines"], line][-400:]
+
+    def view(self) -> dict:
+        return {"job": self.job}
+
+    # -- start --
+    def check(self, plan: dict) -> tuple[int, dict]:
+        p, errs = validate(plan)
+        return (200 if not errs else 400), {"ok": not errs, "problems": errs, "plan": p, "steps": steps(p) if not errs else []}
+
+    def start(self, plan: dict, user: str = "admin") -> tuple[int, dict]:
+        p, errs = validate(plan)
+        if errs:
+            return 400, {"ok": False, "problems": errs}
+        with self.lock:
+            if self.job and self.job.get("state") == "running":
+                return 409, {"ok": False, "why": "a plan is already running", "job": self.job}
+            if self.svc.running and self.svc.running.is_alive():
+                return 409, {"ok": False, "why": "a TossiCore deploy is running: start the plan when it has finished"}
+            self.job = {"id": time.strftime("%Y%m%d-%H%M%S", time.gmtime(self.clock())), "user": user, "plan": p,
+                        "state": "running", "started": self.clock(), "ended": None, "lines": [],
+                        "steps": [{**s, "state": "waiting", "said": ""} for s in steps(p)]}
+            self._save()
+            self.thread(target=self._run, daemon=True).start()
+        return 202, {"ok": True, "job": self.job}
+
+    # -- run --
+    def _run(self) -> None:
+        p, failed_core = self.job["plan"], False
+        for s in self.job["steps"]:
+            if failed_core and s["id"] != "check":
+                s.update(state="skipped", said="TossiCore or the RAN did not come up")
+                continue
+            s["state"] = "running"
+            self._save()
+            self._say(f"== {s['title']}")
+            try:
+                said = self._step(s["id"], p) or "done"
+                s.update(state="ok", said=said)
+                self._say(f"   {said}")
+            except Exception as e:  # noqa: BLE001 — said in words; a key never travels in an exception here
+                s.update(state="failed", said=str(e)[:500])
+                self._say(f"   failed: {str(e)[:500]}")
+                if s["id"] in ("agents", "core", "ran-link", "ran"):
+                    failed_core = True                 # the optional parts need the core and the RAN
+            self._save()
+        bad = [s for s in self.job["steps"] if s["state"] == "failed"]
+        self.job.update(state="failed" if bad else "ok", ended=self.clock())
+        self._say("the plan stopped: " + "; ".join(s["title"] for s in bad) if bad else "the network is deployed")
+        self._save()
+
+    def _agent(self, name: str) -> Agent:
+        a = self.agent_for(name)
+        if a is None:
+            raise RuntimeError(f"the {name} deploy agent is not installed on this server (./tossi install installs it)")
+        return a
+
+    def _step(self, sid: str, p: dict) -> str:
+        if sid == "agents":
+            started = []
+            for u in units(p):
+                code, body = self.control(u, "start")
+                if code != 200 or body.get("ok") is False:
+                    raise RuntimeError(f"{u} could not be started: {body.get('why') or body.get('said') or code}")
+                if body.get("changed") is not False:
+                    started.append(u.replace(".service", ""))
+            if started:
+                self.sleep(5)                          # its API answers a few seconds after the start
+            return f"started {', '.join(started)}" if started else "all were running"
+        if sid == "core":
+            return self._core(p["core"])
+        if sid == "ran-link":
+            self.svc.linker().prepare(p["core"]["server"], p["ran"]["server"], p["ran"]["stack"], say=self._say)
+            return "the RAN takes this core's AMF, network code, tracking area and slice"
+        if sid == "ran":
+            return self._ran(p["ran"])
+        if sid in ("ric", "smo"):
+            return self._domain(sid, p[sid], p["install_kubernetes"])
+        if sid == "a1":
+            a = self._agent("smo")
+            a.wait(a.call("POST", "/pms/sync", {}), self._say, self.sleep, self.clock, 900)
+            return "the SMO's A1 (PMS) configuration names the RIC"
+        if sid.startswith("xapp:"):
+            return self._xapp(sid.split(":", 1)[1], p["ric"]["server"])
+        if sid == "check":
+            return self._check(p)
+        raise RuntimeError(f"unknown step {sid}")
+
+    def _core(self, c: dict) -> str:
+        st = self.svc.status(c["server"])
+        if c["answers"] is None and st.get("deployed"):
+            return "TossiCore already runs there: kept as it is"
+        code, body = self.svc.apply(c["answers"] or {}, False, c["server"])
+        if code != 202:
+            raise RuntimeError("; ".join(body.get("problems") or []) or body.get("why") or f"refused ({code})")
+        while self.svc.running and self.svc.running.is_alive():
+            self.sleep(5)
+        last = self.svc.last or {}
+        if not last.get("ok"):
+            raise RuntimeError(f"the TossiCore deploy stopped: {last.get('why', '')}")
+        return "TossiCore deployed"
+
+    def _ran(self, r: dict) -> str:
+        a = self._agent("ran")
+        run = (a.call("GET", "/running") or {}).get("running") or []
+        if any(x.get("stack") == r["stack"] and x.get("server") == r["server"] and x.get("state") == "running" for x in run):
+            return f"{r['stack']} already runs on {r['server']}: kept"
+        before = (a.call("GET", "/targets") or {}).get("selected")
+        a.call("POST", "/targets", {"name": r["server"]})
+        try:
+            a.wait(a.call("POST", f"/stacks/{r['stack']}/deploy", {"user": "tossi-plan"}), self._say, self.sleep, self.clock)
+        finally:
+            if before and before != r["server"]:
+                a.call("POST", "/targets", {"name": before})
+        return f"{r['stack']} deployed"
+
+    def _domain(self, name: str, part: dict, k8s: bool) -> str:
+        a = self._agent(name)
+        a.call("POST", "/targets", {"name": part["server"]})
+        st = a.call("GET", "/status") or {}
+        if st.get("phase") in ("healthy", "degraded") and (st.get("installed", True)):
+            return f"already runs on {part['server']} ({st.get('phase')}): kept"
+        body = {"install_kubernetes": k8s, **({"components": part["components"]} if part.get("components") else {})}
+        a.wait(a.call("POST", "/deploy", body), self._say, self.sleep, self.clock, 7200)
+        return f"deployed on {part['server']}"
+
+    def _xapp(self, name: str, server: str) -> str:
+        a = self._agent("xapp")
+        have = next((x for x in (a.call("GET", f"/xapps?target={server}") or {}).get("xapps") or [] if x.get("name") == name), None)
+        if have is None:
+            raise RuntimeError(f"no xApp named {name} is known to the xApp deploy agent")
+        if have.get("installed"):
+            return f"{name} already runs: kept"
+        a.wait(a.call("POST", f"/xapps/{name}/install", {"target": server}), self._say, self.sleep, self.clock, 1800)
+        return f"{name} installed"
+
+    def _check(self, p: dict) -> str:
+        out = []
+        st = self.svc.status(p["core"]["server"])
+        out.append("TossiCore " + ("deployed" if st.get("deployed") else "NOT deployed"))
+        for name in ("ric", "smo"):
+            if p.get(name):
+                try:
+                    a = self._agent(name)
+                    a.call("POST", "/targets", {"name": p[name]["server"]})
+                    out.append(f"{name.upper()} {(a.call('GET', '/status') or {}).get('phase', '?')}")
+                except RuntimeError as e:
+                    out.append(f"{name.upper()} not read ({e})")
+        return "; ".join(out)
