@@ -14,8 +14,8 @@ A plan names what the operator wants and where:
 Every part is deployed by its OWN deploy agent (they keep owning their domain); this module only runs them in order:
   1 the deploy agents the plan needs are started (agent control)   2 TossiCore
   3 the RAN stack set up for that core (ranlink.prepare: AMF route, N3 route, SIMs, its core settings)
-  4 the RAN stack deployed (RAN deploy agent)   5 Near-RT RIC   6 SMO   7 the RIC in the SMO's A1 (PMS) configuration
-  8 each xApp on the RIC   9 a last look at every part
+  4 the RAN stack deployed (RAN deploy agent)   5 Near-RT RIC   6 E2: the RAN stack to that RIC (RAN deploy agent's E2)
+  7 SMO   8 the RIC in the SMO's A1 (PMS) configuration   9 each xApp on the RIC   10 a last look at every part
 The links are made because the operator chose both ends in the plan (never to something nobody chose). Running the same
 plan again skips what is already right; a failing optional part never undoes the core and the RAN (the job says what
 failed and the operator runs the plan again). The job is kept on disk: an agent restart mid-plan says so.
@@ -95,6 +95,7 @@ def steps(plan: dict) -> list[dict]:
            {"id": "ran", "title": f"{r['stack']} on {r['server']}"}]
     if plan.get("ric"):
         out.append({"id": "ric", "title": f"Near-RT RIC on {plan['ric']['server']}"})
+        out.append({"id": "e2", "title": f"E2: {r['stack']} to that RIC"})
     if plan.get("smo"):
         out.append({"id": "smo", "title": f"SMO on {plan['smo']['server']}"})
     if plan.get("ric") and plan.get("smo"):
@@ -305,6 +306,8 @@ class Runner:
             return self._ran(p["ran"])
         if sid in ("ric", "smo"):
             return self._domain(sid, p[sid], p["install_kubernetes"])
+        if sid == "e2":
+            return self._e2(p["ran"]["stack"], p["ric"]["server"])
         if sid == "a1":
             a = self._agent("smo")
             a.wait(a.call("POST", "/pms/sync", {}), self._say, self.sleep, self.clock, 900)
@@ -352,6 +355,23 @@ class Runner:
         body = {"install_kubernetes": k8s, **({"components": part["components"]} if part.get("components") else {})}
         a.wait(a.call("POST", "/deploy", body), self._say, self.sleep, self.clock, 7200)
         return f"deployed on {part['server']}"
+
+    def _e2(self, stack: str, server: str) -> str:
+        """The RAN stack connected to the plan's RIC over E2 (the RAN deploy agent's E2 choice; it redeploys the stack)."""
+        a = self._agent("ran")
+        v = a.call("GET", "/e2") or {}
+        rics = v.get("rics") or []
+        ric = next((x for x in rics if x.get("context") == server), None) or (rics[0] if len(rics) == 1 else None)
+        if ric is None:
+            raise RuntimeError(f"the RAN deploy agent sees no Near-RT RIC on {server} "
+                               f"({', '.join(x.get('context', '?') for x in rics) or 'none found'})")
+        st = next((x for x in v.get("stacks") or [] if x.get("stack") == stack), {})
+        if st.get("connected_to") == ric.get("name"):
+            return f"{stack} is already connected to {ric.get('name')}: kept"
+        r = a.call("POST", "/e2", {"stack": stack, "e2": ric.get("name"), "apply": True}) or {}
+        if r.get("id"):
+            a.wait(r, self._say, self.sleep, self.clock, 1800)
+        return f"{stack} connects to {ric.get('name')} ({ric.get('addr')}:{ric.get('port')})"
 
     def _xapp(self, name: str, server: str) -> str:
         a = self._agent("xapp")

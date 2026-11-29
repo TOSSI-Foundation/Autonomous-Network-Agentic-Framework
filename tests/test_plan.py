@@ -27,7 +27,7 @@ def test_steps_follow_the_order_and_only_what_was_chosen():
     p, _ = pl.validate(base())
     assert [s["id"] for s in pl.steps(p)] == ["agents", "core", "ran-link", "ran", "check"]
     p, _ = pl.validate(base(ric={"server": "two"}, smo={}, xapps=["kpimon", "hw-go"]))
-    assert [s["id"] for s in pl.steps(p)] == ["agents", "core", "ran-link", "ran", "ric", "smo", "a1",
+    assert [s["id"] for s in pl.steps(p)] == ["agents", "core", "ran-link", "ran", "ric", "e2", "smo", "a1",
                                              "xapp:kpimon", "xapp:hw-go", "check"]
     assert pl.units(p) == ["tossi-ran-deploy.service", "tossi-ric-deploy.service", "tossi-smo-deploy.service",
                            "tossi-xapp-deploy.service"]
@@ -79,6 +79,9 @@ class FakeAgent:
             return {"selected": "host"}
         if path == "/status":
             return {"phase": self.phase}
+        if path == "/e2" and method == "GET":
+            return {"rics": [{"name": "ric-host", "context": "host", "addr": "10.0.0.5", "port": 36422}],
+                    "stacks": [{"stack": "sim-ues", "connected_to": "ric-host" if self.phase == "healthy" else None}]}
         if path.startswith("/xapps?"):
             return {"xapps": list(self.xapps)}
         if method == "POST" and (path.endswith("/deploy") or path.endswith("/install") or path == "/pms/sync"):
@@ -111,6 +114,7 @@ def test_a_whole_network_in_order(tmp_path):
     order = [c for c in calls if c[1:3] in (("POST", "/stacks/sim-ues/deploy"), ("POST", "/deploy"), ("POST", "/pms/sync"),
                                             ("POST", "/xapps/kpimon/install"))]
     assert [c[0] for c in order] == ["ran", "ric", "smo", "smo", "xapp"]
+    assert ("ran", "POST", "/e2") in calls
     assert ("tossi-xapp-deploy.service", "start") in ctl
     saved = json.load(open(tmp_path / pl.PLAN_FILE))
     assert saved["state"] == "ok"
