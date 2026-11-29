@@ -67,7 +67,8 @@ def validate(plan: dict) -> tuple[dict, list[str]]:
     out = {"core": {"server": _server(core), "answers": answers},
            "ran": {"server": _server(ran), "stack": str(ran.get("stack") or "")},
            "ric": {"server": _server(p["ric"])} if isinstance(p.get("ric"), dict) else None,
-           "smo": ({"server": _server(p["smo"]), "components": dict(p["smo"].get("components") or {})}
+           "smo": ({"server": _server(p["smo"]), "components": dict(p["smo"].get("components") or {}),
+                    "unms": bool(p["smo"].get("unms"))}
                    if isinstance(p.get("smo"), dict) else None),
            "xapps": [str(x) for x in (p.get("xapps") or [])],
            "install_kubernetes": bool(p.get("install_kubernetes", True))}
@@ -352,7 +353,8 @@ class Runner:
         st = a.call("GET", "/status") or {}
         if st.get("phase") in ("healthy", "degraded") and (st.get("installed", True)):
             return f"already runs on {part['server']} ({st.get('phase')}): kept"
-        body = {"install_kubernetes": k8s, **({"components": part["components"]} if part.get("components") else {})}
+        body = {"install_kubernetes": k8s, **({"components": part["components"]} if part.get("components") else {}),
+                **({"unms": {"aif": True}} if part.get("unms") else {})}
         a.wait(a.call("POST", "/deploy", body), self._say, self.sleep, self.clock, 7200)
         return f"deployed on {part['server']}"
 
