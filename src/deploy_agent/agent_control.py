@@ -100,7 +100,8 @@ def act(name: str, action: str) -> tuple[int, dict]:
     elif any(s["name"] == name for s in now["services"]):
         if name == SELF_UNIT and action != "restart":
             return 400, {"ok": False, "why": "the deploy agent is not stopped from the NMS: nothing could start it again"}
-        argv = ["systemctl", action, name]
+        # its own restart is queued (--no-block): a waiting systemctl would be stopped with this process, the NMS no answer
+        argv = ["systemctl", "--no-block", action, name] if name == SELF_UNIT else ["systemctl", action, name]
     else:
         return 404, {"ok": False, "why": f"no agent or TOSSI service named {name} on this server"}
     rc, txt = _run(argv, 60)

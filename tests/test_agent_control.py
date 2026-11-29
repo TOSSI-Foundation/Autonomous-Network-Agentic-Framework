@@ -45,6 +45,15 @@ def test_refusals(monkeypatch):
     assert ac.act("cu-agent", "delete")[0] == 400
 
 
+def test_the_deploy_agent_restarts_itself_without_waiting(monkeypatch):
+    """Q73 (2026-11-29): the core tile restarts the deploy agent; systemctl must not wait for the end of its caller"""
+    calls = []
+    monkeypatch.setattr(ac, "_run", fake(calls))
+    assert ac.act("tossi-deploy.service", "restart")[0] == 200
+    assert calls[-1] == ["systemctl", "--no-block", "restart", "tossi-deploy.service"]
+    assert ac.act("tossi-smo-deploy.service", "restart")[0] == 200 and calls[-1] == ["systemctl", "restart", "tossi-smo-deploy.service"]
+
+
 def test_start_of_what_runs_changes_nothing(monkeypatch):
     """idempotent (2026-11-28): a running agent is never scaled (2 replicas stay 2), a running service never restarted"""
     calls = []
