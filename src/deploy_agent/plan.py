@@ -64,7 +64,7 @@ def validate(plan: dict) -> tuple[dict, list[str]]:
     if answers is not None and not isinstance(answers, dict):
         errs.append("the core's answers must be a set of answers (or none, to keep the core that runs)")
         answers = None
-    out = {"core": {"server": _server(core), "answers": answers},
+    out = {"core": {"server": _server(core), "answers": answers, "mcx": bool(core.get("mcx"))},
            "ran": {"server": _server(ran), "stack": str(ran.get("stack") or "")},
            "ric": {"server": _server(p["ric"])} if isinstance(p.get("ric"), dict) else None,
            "smo": ({"server": _server(p["smo"]), "components": dict(p["smo"].get("components") or {}),
@@ -92,6 +92,7 @@ def steps(plan: dict) -> list[dict]:
     c, r = plan["core"], plan["ran"]
     out = [{"id": "agents", "title": "the deploy agents this plan needs are running"},
            {"id": "core", "title": f"TossiCore on {c['server']}"},
+           *([{"id": "mcx", "title": "MCX on that core"}] if c.get("mcx") else []),
            {"id": "ran-link", "title": f"{r['stack']} set up for that core (AMF, N3 route, SIMs)"},
            {"id": "ran", "title": f"{r['stack']} on {r['server']}"}]
     if plan.get("ric"):
@@ -397,6 +398,8 @@ class Runner:
             return f"started {', '.join(started)}" if started else "all were running"
         if sid == "core":
             return self._core(p["core"])
+        if sid == "mcx":
+            return self._mcx(p["core"]["server"])
         if sid == "ran-link":
             self.svc.linker().prepare(p["core"]["server"], p["ran"]["server"], p["ran"]["stack"], say=self._say)
             return "the RAN takes this core's AMF, network code, tracking area and slice"
@@ -429,6 +432,24 @@ class Runner:
         if not last.get("ok"):
             raise RuntimeError(f"the TossiCore deploy stopped: {last.get('why', '')}")
         return "TossiCore deployed"
+
+    def _mcx(self, server: str) -> str:
+        """TossiCore MCX turned on (its own step on the core, as the MCX page does), waited for."""
+        if (self.svc.mcx_view(server) or {}).get("running"):
+            return "MCX already runs there: kept"
+        code, body = self.svc.mcx_set({"enabled": True, "target": server})
+        if code != 202:
+            raise RuntimeError(body.get("why") or f"refused ({code})")
+        end = self.clock() + 900
+        self.sleep(1)                                  # its job starts in a thread
+        while (getattr(self.svc, "mcx_job", None) or {}).get("state") == "running":
+            if self.clock() > end:
+                raise RuntimeError("MCX did not start in 15 minutes")
+            self.sleep(5)
+        job = getattr(self.svc, "mcx_job", None) or {}
+        if job.get("state") == "failed":
+            raise RuntimeError(f"MCX did not start: {job.get('why', '')}")
+        return "MCX runs (phones sign in with users from the MCX page)"
 
     def _ran(self, r: dict) -> str:
         a = self._agent("ran")

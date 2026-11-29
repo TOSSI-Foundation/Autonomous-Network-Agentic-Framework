@@ -61,6 +61,13 @@ def test_facts_are_read_from_the_three_lines():
     assert pl.parse_facts("sudo: no tty\n") is None
 
 
+def test_mcx_is_a_step_only_when_picked(tmp_path):
+    p, _ = pl.validate(base())
+    assert "mcx" not in [s["id"] for s in pl.steps(p)]
+    p, _ = pl.validate({**base(), "core": {"server": "host", "answers": None, "mcx": True}})
+    assert [s["id"] for s in pl.steps(p)][:3] == ["agents", "core", "mcx"]
+
+
 # ---- the runner, with fakes ----
 
 class Thread:                                  # runs the target at once: the test reads the job when it has ended
@@ -93,6 +100,16 @@ class Svc:
 
     def linker(self):
         return Linker(self.calls)
+
+    mcx_job = {"state": "none"}
+
+    def mcx_view(self, target):
+        return {"running": False}
+
+    def mcx_set(self, body):
+        self.calls.append(("mcx", body["target"], body["enabled"]))
+        self.mcx_job = {"state": "done"}
+        return 202, {"ok": True}
 
 
 class FakeAgent:
@@ -198,6 +215,14 @@ def test_a_missing_agent_is_said_in_words(tmp_path):
     r.start(base())
     ran = next(s for s in r.job["steps"] if s["id"] == "ran")
     assert ran["state"] == "failed" and "not installed" in ran["said"]
+
+
+def test_mcx_is_turned_on_after_the_core(tmp_path):
+    calls, ctl = [], []
+    r = runner(tmp_path, {"ran": FakeAgent("ran", calls)}, Svc(calls), ctl)
+    r.start({**base(), "core": {"server": "host", "answers": None, "mcx": True}})
+    assert r.job["state"] == "ok", r.job["lines"]
+    assert ("mcx", "host", True) in calls
 
 
 def test_a_restart_mid_plan_is_said(tmp_path):
