@@ -33,6 +33,34 @@ def test_steps_follow_the_order_and_only_what_was_chosen():
                            "tossi-xapp-deploy.service"]
 
 
+def test_fit_counts_every_part_on_a_server():
+    p, _ = pl.validate(base(ric={}, smo={"server": "two"}, xapps=["kpimon", "hw-go"]))
+    big = {"cpus": 48, "mem_gb": 156, "disk_free_gb": 260}
+    rows = {r["server"]: r for r in pl.fit(p, {"host": big, "two": {"cpus": 8, "mem_gb": 20, "disk_free_gb": 40}})}
+    assert rows["host"]["parts"] == ["core", "ran", "ric", "xapp", "xapp"] and rows["host"]["level"] == "ok"
+    assert rows["two"]["level"] == "low" and "GB RAM: 20 of 32 recommended" in rows["two"]["says"]
+    rows = {r["server"]: r for r in pl.fit(p, {"host": big, "two": {"cpus": 8, "mem_gb": 8, "disk_free_gb": 40}})}
+    assert rows["two"]["level"] == "no" and "GB RAM: 8 of 16 needed" in rows["two"]["says"]
+    rows = {r["server"]: r for r in pl.fit(p, {"host": big, "two": None})}
+    assert rows["two"]["level"] == "unknown"
+
+
+def test_core_and_ran_fit_the_operators_disk_guide():
+    p, _ = pl.validate(base())
+    (r,) = pl.fit(p, {"host": {"cpus": 8, "mem_gb": 16, "disk_free_gb": 30}})
+    assert r["min"][2] == 30 and r["level"] != "no"                    # core + RAN on 20-30 GB disk
+    p, _ = pl.validate(base(ric={}, smo={}, xapps=["kpimon"]))
+    (r,) = pl.fit(p, {"host": {"cpus": 48, "mem_gb": 156, "disk_free_gb": 60}})
+    assert 50 <= r["min"][2] <= 60 and r["level"] != "no"              # everything on 50-60 GB
+    (r,) = pl.fit(p, {"host": {"cpus": 48, "mem_gb": 156, "disk_free_gb": 10}}, kept={"core"})
+    assert r["min"][2] == 36                                           # a core that runs uses no more disk
+
+
+def test_facts_are_read_from_the_three_lines():
+    assert pl.parse_facts("48\n156\n261\n") == {"cpus": 48, "mem_gb": 156, "disk_free_gb": 261}
+    assert pl.parse_facts("sudo: no tty\n") is None
+
+
 # ---- the runner, with fakes ----
 
 class Thread:                                  # runs the target at once: the test reads the job when it has ended
@@ -97,8 +125,19 @@ def runner(tmp_path, agents, svc, control_calls):
     def control(unit, action):
         control_calls.append((unit, action))
         return 200, {"ok": True, "changed": False}
-    return pl.Runner(svc, str(tmp_path), agent_for=lambda n: agents.get(n), control=control,
-                     sleep=lambda s: None, thread=Thread)
+    r = pl.Runner(svc, str(tmp_path), agent_for=lambda n: agents.get(n), control=control,
+                  sleep=lambda s: None, thread=Thread)
+    r.facts = lambda servers: {s: {"cpus": 48, "mem_gb": 156, "disk_free_gb": 260} for s in servers}
+    return r
+
+
+def test_a_server_that_cannot_run_the_plan_is_refused_and_low_is_not(tmp_path):
+    r = pl.Runner(Svc([]), str(tmp_path), agent_for=lambda n: None, control=lambda u, a: (200, {}), thread=Thread)
+    r.facts = lambda servers: {s: {"cpus": 2, "mem_gb": 4, "disk_free_gb": 10} for s in servers}
+    code, body = r.start(base())
+    assert code == 400 and "cannot run there" in body["problems"][0]
+    code, body = r.check(base())
+    assert code == 200 and body["fit"][0]["level"] == "no"
 
 
 def test_a_whole_network_in_order(tmp_path):
@@ -170,6 +209,7 @@ def test_a_restart_mid_plan_is_said(tmp_path):
 
 def test_one_plan_at_a_time_and_problems_refused(tmp_path):
     r = pl.Runner(Svc([]), str(tmp_path), agent_for=lambda n: None, control=lambda u, a: (200, {}), thread=Thread)
+    r.facts = lambda servers: {s: {"cpus": 48, "mem_gb": 156, "disk_free_gb": 260} for s in servers}
     assert r.start({})[0] == 400
     r.job = {"state": "running"}
     assert r.start(base())[0] == 409

@@ -113,6 +113,78 @@ def units(plan: dict) -> list[str]:
     return [AGENTS[n][4] for n in need]
 
 
+# ---- does each server fit what is placed on it (pure) ----------------------------------------------------------------------
+# (cpu cores, RAM GB, disk GB) each part needs: "min" = it runs, "rec" = comfortable. MEASURED on a running install
+# 2026-11-29 (crictl stats, image sizes): core+NMS+Kubernetes 4.6 GiB / 2 cores / 2.5 GB images; SMO (ONAP parts, Kafka)
+# 24.6 GiB / 10.4 GB images; RIC 0.7 GiB / 1.3 GB; an xApp 0.05 GiB / 0.1 GB. RAN: an estimate until a stack is measured.
+# Operator 2026-11-29: core+RAN fits 20-30 GB disk, everything 50-60 GB; never refuse "low", red only when it cannot run.
+NEEDS = {
+    "core": {"min": (4, 8, 20), "rec": (8, 16, 30)},
+    "ran": {"min": (4, 4, 10), "rec": (8, 8, 15)},
+    "ric": {"min": (2, 4, 5), "rec": (4, 8, 10)},
+    "smo": {"min": (4, 16, 20), "rec": (8, 32, 30)},
+    "xapp": {"min": (0.5, 0.5, 1), "rec": (1, 1, 2)},
+}
+ESTIMATED = {"ran"}
+
+
+def placed(plan: dict, kept: set[str] = frozenset()) -> dict[str, list[str]]:
+    """Which parts go on which server. kept: parts that already run (their disk is already used: not counted again)."""
+    out: dict[str, list[str]] = {}
+    for part in ("core", "ran", "ric", "smo"):
+        if plan.get(part):
+            out.setdefault(plan[part]["server"], []).append(part)
+    for _ in plan.get("xapps") or []:
+        out.setdefault(plan["ric"]["server"], []).append("xapp")
+    return out
+
+
+def fit(plan: dict, facts: dict[str, dict | None], kept: set[str] = frozenset()) -> list[dict]:
+    """Per server: what is placed there, its facts, and a level: ok (>= recommended), low (runs; between minimum and
+    recommended), no (below the minimum: it cannot run) or unknown (the server could not be read)."""
+    out = []
+    for server, parts in placed(plan).items():
+        f = facts.get(server)
+        need = {k: [0.0, 0.0, 0.0] for k in ("min", "rec")}
+        for p in parts:
+            for k in need:
+                c, m, d = NEEDS[p][k]
+                need[k][0] += c
+                need[k][1] += m
+                need[k][2] += 0 if p in kept else d
+        row = {"server": server, "parts": parts, "facts": f, "min": need["min"], "rec": need["rec"],
+               "estimate": any(p in ESTIMATED for p in parts)}
+        if not f:
+            row.update(level="unknown", says=f"{server} could not be read: its fit is not known")
+        else:
+            have = (f.get("cpus") or 0, f.get("mem_gb") or 0, f.get("disk_free_gb") or 0)
+            names = ("CPU cores", "GB RAM", "GB free disk")
+            short_min = [f"{names[i]}: {have[i]:g} of {need['min'][i]:g} needed" for i in range(3) if have[i] < need["min"][i]]
+            short_rec = [f"{names[i]}: {have[i]:g} of {need['rec'][i]:g} recommended" for i in range(3) if have[i] < need["rec"][i]]
+            if short_min:
+                row.update(level="no", says="cannot run there: " + "; ".join(short_min))
+            elif short_rec:
+                row.update(level="low", says="runs, may be slow: " + "; ".join(short_rec))
+            else:
+                row.update(level="ok", says="fits")
+        out.append(row)
+    return out
+
+
+FACTS_CMD = ("nproc; awk '/MemTotal/ {print int($2/1048576+0.5)}' /proc/meminfo; "
+             "df -BG --output=avail / | tail -1 | tr -dc 0-9; echo")
+
+
+def parse_facts(out: str) -> dict | None:
+    """nproc, RAM GB, free disk GB (FACTS_CMD's three lines) -> facts, or None when the answer is not that."""
+    nums = [x.strip() for x in (out or "").strip().splitlines()]
+    try:
+        cpus, mem, disk = (int(x) for x in nums[-3:])
+    except ValueError:
+        return None
+    return {"cpus": cpus, "mem_gb": mem, "disk_free_gb": disk}
+
+
 # ---- a domain's deploy agent ---------------------------------------------------------------------------------------------
 
 def agent_env(path: str, names: tuple[str, ...]) -> dict:
@@ -235,14 +307,39 @@ class Runner:
         return {"job": self.job}
 
     # -- start --
+    def facts(self, servers: list[str]) -> dict[str, dict | None]:
+        """Each server's CPU cores, RAM and free disk, read over the deploy agent's own access (kept 60 s)."""
+        cache = getattr(self, "_facts", {})
+        out = {}
+        for s in servers:
+            at, f = cache.get(s, (0, None))
+            if self.clock() - at > 60:
+                try:
+                    t = self.svc._target(s)
+                    rc, txt = self.svc._where(t)[0](FACTS_CMD, 20)
+                    f = parse_facts(txt) if rc == 0 else None
+                except Exception:  # noqa: BLE001 — a server not read is "unknown", never a failed check
+                    f = None
+                cache[s] = (self.clock(), f)
+            out[s] = f
+        self._facts = cache
+        return out
+
     def check(self, plan: dict) -> tuple[int, dict]:
         p, errs = validate(plan)
-        return (200 if not errs else 400), {"ok": not errs, "problems": errs, "plan": p, "steps": steps(p) if not errs else []}
+        if errs:
+            return 400, {"ok": False, "problems": errs, "plan": p, "steps": [], "fit": []}
+        kept = {"core"} if p["core"]["answers"] is None and self.svc.status(p["core"]["server"]).get("deployed") else set()
+        f = fit(p, self.facts(list(placed(p))), kept)
+        return 200, {"ok": True, "problems": [], "plan": p, "steps": steps(p), "fit": f}
 
     def start(self, plan: dict, user: str = "admin") -> tuple[int, dict]:
         p, errs = validate(plan)
         if errs:
             return 400, {"ok": False, "problems": errs}
+        no = [r["says"] for r in fit(p, self.facts(list(placed(p))))  if r["level"] == "no"]
+        if no:                                         # only what truly cannot run is refused; "low" is said, never refused
+            return 400, {"ok": False, "problems": no}
         with self.lock:
             if self.job and self.job.get("state") == "running":
                 return 409, {"ok": False, "why": "a plan is already running", "job": self.job}
