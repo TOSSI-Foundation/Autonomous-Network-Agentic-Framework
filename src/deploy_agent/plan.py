@@ -68,7 +68,7 @@ def validate(plan: dict) -> tuple[dict, list[str]]:
            "ran": {"server": _server(ran), "stack": str(ran.get("stack") or "")},
            "ric": {"server": _server(p["ric"])} if isinstance(p.get("ric"), dict) else None,
            "smo": ({"server": _server(p["smo"]), "components": dict(p["smo"].get("components") or {}),
-                    "unms": bool(p["smo"].get("unms"))}
+                    "unms": bool(p["smo"].get("unms")), "unms_password": str(p["smo"].get("unms_password") or "")}
                    if isinstance(p.get("smo"), dict) else None),
            "xapps": [str(x) for x in (p.get("xapps") or [])],
            "install_kubernetes": bool(p.get("install_kubernetes", True))}
@@ -80,6 +80,8 @@ def validate(plan: dict) -> tuple[dict, list[str]]:
     bad = [x for x in out["xapps"] if not re.match(r"^[a-z0-9-]{1,40}$", x)]
     if bad:
         errs.append("xApp names are lowercase letters, digits and '-': " + ", ".join(bad[:3]))
+    if out["smo"] and out["smo"]["unms"] and len(out["smo"]["unms_password"]) < 8:
+        errs.append("UNMS needs its admin password (8 characters or more)")
     if out["xapps"] and not out["ric"]:
         errs.append("xApps run on a Near-RT RIC: add the RIC to the plan")
     if len(set(out["xapps"])) != len(out["xapps"]):
@@ -346,7 +348,10 @@ class Runner:
                 return 409, {"ok": False, "why": "a plan is already running", "job": self.job}
             if self.svc.running and self.svc.running.is_alive():
                 return 409, {"ok": False, "why": "a TossiCore deploy is running: start the plan when it has finished"}
-            self.job = {"id": time.strftime("%Y%m%d-%H%M%S", time.gmtime(self.clock())), "user": user, "plan": p,
+            # a password given for this deploy is used, never kept: the job on disk and on the page shows it as hidden
+            self._secret = {"unms_password": (p.get("smo") or {}).get("unms_password", "")}
+            shown = {**p, "smo": {**p["smo"], "unms_password": "hidden" if p["smo"]["unms_password"] else ""}} if p.get("smo") else p
+            self.job = {"id": time.strftime("%Y%m%d-%H%M%S", time.gmtime(self.clock())), "user": user, "plan": shown,
                         "state": "running", "started": self.clock(), "ended": None, "lines": [],
                         "steps": [{**s, "state": "waiting", "said": ""} for s in steps(p)]}
             self._save()
@@ -356,27 +361,38 @@ class Runner:
     # -- run --
     def _run(self) -> None:
         p, failed_core = self.job["plan"], False
-        for s in self.job["steps"]:
+        if p.get("smo"):
+            p = {**p, "smo": {**p["smo"], "unms_password": getattr(self, "_secret", {}).get("unms_password", "")}}
+        n = len(self.job["steps"])
+        for i, s in enumerate(self.job["steps"], 1):
             if failed_core and s["id"] != "check":
                 s.update(state="skipped", said="TossiCore or the RAN did not come up")
+                self._say(f"[{i}/{n}] {s['title']}: skipped (TossiCore or the RAN did not come up)")
                 continue
             s["state"] = "running"
             self._save()
-            self._say(f"== {s['title']}")
+            t0 = self.clock()
+            self._say(f"[{i}/{n}] {s['title']}")
             try:
                 said = self._step(s["id"], p) or "done"
                 s.update(state="ok", said=said)
-                self._say(f"   {said}")
+                self._say(f"      ok in {self._took(t0)}: {said}")
             except Exception as e:  # noqa: BLE001 — said in words; a key never travels in an exception here
                 s.update(state="failed", said=str(e)[:500])
-                self._say(f"   failed: {str(e)[:500]}")
+                self._say(f"      FAILED after {self._took(t0)}: {str(e)[:500]}")
                 if s["id"] in ("agents", "core", "ran-link", "ran"):
                     failed_core = True                 # the optional parts need the core and the RAN
             self._save()
+        self._secret = {}
         bad = [s for s in self.job["steps"] if s["state"] == "failed"]
         self.job.update(state="failed" if bad else "ok", ended=self.clock())
-        self._say("the plan stopped: " + "; ".join(s["title"] for s in bad) if bad else "the network is deployed")
+        self._say(f"== done in {self._took(self.job['started'])}: " +
+                  ("these did not come up: " + "; ".join(s["title"] for s in bad) if bad else "the network is deployed"))
         self._save()
+
+    def _took(self, t0: float) -> str:
+        s = int(self.clock() - t0)
+        return f"{s // 60} min {s % 60} s" if s >= 60 else f"{s} s"
 
     def _agent(self, name: str) -> Agent:
         a = self.agent_for(name)
@@ -472,7 +488,7 @@ class Runner:
         if st.get("phase") in ("healthy", "degraded") and (st.get("installed", True)):
             return f"already runs on {part['server']} ({st.get('phase')}): kept"
         body = {"install_kubernetes": k8s, **({"components": part["components"]} if part.get("components") else {}),
-                **({"unms": {"aif": True}} if part.get("unms") else {})}
+                **({"unms": {"aif": True, "password": part.get("unms_password", "")}} if part.get("unms") else {})}
         a.wait(a.call("POST", "/deploy", body), self._say, self.sleep, self.clock, 7200)
         return f"deployed on {part['server']}"
 

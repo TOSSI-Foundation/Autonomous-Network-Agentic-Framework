@@ -61,6 +61,21 @@ def test_facts_are_read_from_the_three_lines():
     assert pl.parse_facts("sudo: no tty\n") is None
 
 
+def test_unms_needs_its_password_and_it_is_never_kept(tmp_path):
+    _, errs = pl.validate(base(smo={"unms": True}))
+    assert any("UNMS needs its admin password" in e for e in errs)
+    calls, ctl = [], []
+    agents = {n: FakeAgent(n, calls) for n in ("ran", "smo")}
+    seen = []
+    agents["smo"].call = (lambda orig: (lambda m, path, body=None, timeout=60: (seen.append(body), orig(m, path, body))[1]))(agents["smo"].call)
+    r = runner(tmp_path, agents, Svc(calls), ctl)
+    r.start(base(smo={"unms": True, "unms_password": "s3cret-pass"}))
+    assert r.job["state"] == "ok", r.job["lines"]
+    assert {"aif": True, "password": "s3cret-pass"} in [b.get("unms") for b in seen if isinstance(b, dict)]
+    assert "s3cret-pass" not in (tmp_path / pl.PLAN_FILE).read_text() and r.job["plan"]["smo"]["unms_password"] == "hidden"
+    assert r.job["lines"][0].startswith("[1/") and "done in" in r.job["lines"][-1]
+
+
 def test_mcx_is_a_step_only_when_picked(tmp_path):
     p, _ = pl.validate(base())
     assert "mcx" not in [s["id"] for s in pl.steps(p)]
