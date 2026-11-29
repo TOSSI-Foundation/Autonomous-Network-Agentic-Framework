@@ -101,7 +101,9 @@ def act(name: str, action: str) -> tuple[int, dict]:
         if name == SELF_UNIT and action != "restart":
             return 400, {"ok": False, "why": "the deploy agent is not stopped from the NMS: nothing could start it again"}
         # its own restart is queued (--no-block): a waiting systemctl would be stopped with this process, the NMS no answer
-        argv = ["systemctl", "--no-block", action, name] if name == SELF_UNIT else ["systemctl", action, name]
+        # turned on / off from the NMS stays so after a reboot (Q125): start = enable --now, stop = disable --now
+        verb = {"start": ["enable", "--now"], "stop": ["disable", "--now"]}.get(action, [action])
+        argv = ["systemctl", "--no-block", action, name] if name == SELF_UNIT else ["systemctl", *verb, name]
     else:
         return 404, {"ok": False, "why": f"no agent or TOSSI service named {name} on this server"}
     rc, txt = _run(argv, 60)

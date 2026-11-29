@@ -35,7 +35,7 @@ def test_actions(monkeypatch):
     monkeypatch.setattr(ac, "_run", fake(calls))
     assert ac.act("cu-agent", "stop")[0] == 200 and calls[-1][-1] == "--replicas=0"
     assert ac.act("master-agent", "restart")[0] == 200 and "rollout" in calls[-1]
-    assert ac.act("tossi-smo-deploy.service", "start")[0] == 200 and calls[-1] == ["systemctl", "start", "tossi-smo-deploy.service"]
+    assert ac.act("tossi-smo-deploy.service", "start")[0] == 200 and calls[-1] == ["systemctl", "enable", "--now", "tossi-smo-deploy.service"]
 
 
 def test_refusals(monkeypatch):
@@ -61,5 +61,13 @@ def test_start_of_what_runs_changes_nothing(monkeypatch):
     code, out = ac.act("master-agent", "start")
     assert code == 200 and out["changed"] is False and not any("scale" in c for c in calls)
     code, out = ac.act("tossi-deploy.service", "start")
-    assert code == 200 and out["changed"] is False and not any(c[:2] == ["systemctl", "start"] for c in calls)
-    assert ac.act("tossi-smo-deploy.service", "start")[0] == 200 and calls[-1] == ["systemctl", "start", "tossi-smo-deploy.service"]
+    assert code == 200 and out["changed"] is False and not any(c[:2] in (["systemctl", "start"], ["systemctl", "enable"]) for c in calls)
+    assert ac.act("tossi-smo-deploy.service", "start")[0] == 200 and calls[-1] == ["systemctl", "enable", "--now", "tossi-smo-deploy.service"]
+
+
+def test_on_and_off_from_the_nms_stay_after_a_reboot(monkeypatch):
+    """Q125: an agent turned off in the NMS is disabled too (a reboot does not bring it back), one turned on is enabled"""
+    calls = []
+    monkeypatch.setattr(ac, "_run", fake(calls))
+    assert ac.act("tossi-smo-deploy.service", "stop")[0] == 200
+    assert calls[-1] == ["systemctl", "disable", "--now", "tossi-smo-deploy.service"]
