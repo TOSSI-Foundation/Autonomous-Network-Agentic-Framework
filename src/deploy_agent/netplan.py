@@ -28,6 +28,41 @@ DEFAULT_ADDR = {"access": {"subnet": "192.168.252.0/24", "upf": 3, "gw": 1},
                 "core": {"subnet": "192.168.250.0/24", "upf": 3, "gw": 1}}
 
 
+# the subnets the UPF's sides may use, in order (Q194, live 2026-11-30: every server took 192.168.250.0/24 and
+# 192.168.252.0/24; on one LAN, another server's gateway answered for 192.168.250.1 and the UEs' internet went there).
+# The first subnet whose gateway address no OTHER machine on this server's network answers for is taken.
+CANDIDATES = {"access": ["192.168.252.0/24", "192.168.242.0/24", "192.168.232.0/24"],
+              "core": ["192.168.250.0/24", "192.168.240.0/24", "192.168.230.0/24"]}
+
+
+def candidate_ips() -> list[str]:
+    """every candidate gateway address (what the host probe asks the network about)"""
+    return [str(ipaddress.ip_network(x).network_address + 1) for side in CANDIDATES for x in CANDIDATES[side]]
+
+
+def choose_addressing(v: dict, bp: dict) -> tuple[dict, str]:
+    """(addressing, what was said): the UPF's subnets for this server. An addressing the operator set is kept as it is;
+    without the probe's answers, the defaults as before. A gateway address answered by a MAC that is not this server's
+    is another machine's: that subnet is skipped."""
+    cur = (bp.get("upf") or {}).get("addressing") or {}
+    if cur and not cur.get("_chosen"):
+        return {}, ""
+    claims, mine = v.get("claims"), {m.lower() for m in v.get("my_macs") or []}
+    if claims is None:
+        return {}, ""
+    out, said = {"_chosen": True}, []
+    for side, subs in CANDIDATES.items():
+        gw = lambda x: str(ipaddress.ip_network(x).network_address + 1)  # noqa: E731
+        free = [x for x in subs if not [m for m in claims.get(gw(x), []) if m.lower() not in mine]]
+        pick = free[0] if free else subs[0]
+        if not free:
+            said.append(f"every {side} subnet's gateway is answered by another machine: {subs[0]} kept")
+        elif pick != subs[0]:
+            said.append(f"{side}: {gw(subs[0])} is another machine's on this network, so {pick}")
+        out[side] = {"subnet": pick, "upf": 3, "gw": 1}
+    return out, "; ".join(said)
+
+
 def _ip(subnet: str, host: int) -> str:
     n = ipaddress.ip_network(subnet)
     return f"{n.network_address + host}/{n.prefixlen}"
@@ -321,6 +356,9 @@ def plan(mode: str, v: dict, bp: dict, answers: dict | None = None) -> dict:
     ch = choose_ports(mode, {**v, "upf_type": _upf_type(bp)}, named)
     if ch.get("why"):
         return {"ok": False, "why": ch["why"]}
+    chosen, chose_said = choose_addressing(v, bp)
+    if chosen:
+        bp = {**bp, "upf": {**(bp.get("upf") or {}), "addressing": chosen}}
     addr = _addressing(bp)
     upf_ip = {k: _ip(addr[k]["subnet"], addr[k]["upf"]) for k in addr}
     gw_ip = gateway_addresses(bp)
@@ -329,6 +367,7 @@ def plan(mode: str, v: dict, bp: dict, answers: dict | None = None) -> dict:
     pool = pools[0]
     wan = v.get("default_nic") or ""
     out = {"ok": True, "kind": ch["kind"], "ports": ch["ports"], "parent": ch.get("parent"), "upf_addresses": upf_ip,
+           **({"addressing": chosen, "addressing_said": chose_said} if chosen else {}),
            "drivers": {x: n["driver"] for n in v.get("nics") or [] for x in ch["ports"] if n["name"] == x},
            **({"vfs_on": ch["vfs_on"]} if ch.get("vfs_on") else {}),
            "prepare": list(ch.get("prepare") or []), "warn": ch.get("warn", ""),

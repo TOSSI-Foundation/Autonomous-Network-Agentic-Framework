@@ -546,6 +546,8 @@ class Deployer:
         the UPF's ports, and on whole ports the gateways' MAC its pod pins (a plan in place changed nothing on the host,
         so the step before skipped this — live 2026-11-11: a redeploy in AF_XDP left the UPF without it)."""
         u = self.bp.setdefault("upf", {})
+        if p.get("addressing"):                        # Q194: the subnets this server's network leaves free
+            u["addressing"] = p["addressing"]
         if p.get("ports"):
             u["ports"] = ",".join(p["ports"])
         if p.get("upf_gateway_mac"):
@@ -614,9 +616,17 @@ class Deployer:
         if bad:
             return f"the UPF's host network is not in place after setting it up: {bad[0]}"
         st.setdefault("steps", {})["upf-network"] = {"at": self.clock(), "by": "deploy-agent", "script_sha": sha}
+        prev_host = ((st.get("netplan") or {}).get("host") or {})
         st["netplan"] = {k: p.get(k) for k in ("kind", "ports", "parent", "upf_addresses", "host", "routes", "nat",
                                                "forward", "mss", "neighbours", "vfs_on", "upf_core_gateway", "warn",
-                                               "drivers", "upf_gateway_mac")}
+                                               "drivers", "upf_gateway_mac", "addressing")}
+        # a gateway address of the plan before that this plan no longer has (its subnet moved, Q194): taken off the host
+        now = {(h or {}).get("ip") for h in (p.get("host") or {}).values()} if isinstance(p.get("host"), dict) else set()
+        for h in (prev_host.values() if isinstance(prev_host, dict) else []):
+            if isinstance(h, dict) and h.get("ip") and h["ip"] not in now and h.get("on"):
+                self._sh(f"ip addr del {h['ip']} dev {h['on']} 2>/dev/null || true", f"{tag}-upf-network.log", 30)
+        if p.get("addressing_said"):
+            self.say(f"  {'upf-network':16} {p['addressing_said']}")
         self._give_core(p)                             # what the core step is given: ports, the gateways' MAC
         run["steps"].append({"step": "upf-network", "result": "applied"})
         self.say(f"  {'upf-network':16} {p['kind']} on {', '.join(p['ports'])} — gateways, route, NAT; kept at boot")

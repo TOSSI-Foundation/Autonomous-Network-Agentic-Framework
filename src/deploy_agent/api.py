@@ -274,6 +274,14 @@ class Service:
             gnbs = []
         if gnbs:
             bp.setdefault("upf", {})["ran_n3"] = gnbs
+        # the UPF subnets the network step chose free on this server (Q194): the core, routes and ranlink all use them
+        try:
+            chosen = ((self._state(t).get("netplan") or {}).get("addressing"))
+        except Exception:  # noqa: BLE001 - no record yet: the defaults
+            chosen = None
+        cur = (bp.get("upf") or {}).get("addressing")
+        if isinstance(chosen, dict) and chosen.get("_chosen") and (not cur or cur.get("_chosen")):
+            bp.setdefault("upf", {})["addressing"] = chosen
         # TossiCore MCX: on when the operator turned it on (TOSSI Core > MCX); without a choice, on only where it runs
         from deploy_agent import mcx_site
         try:

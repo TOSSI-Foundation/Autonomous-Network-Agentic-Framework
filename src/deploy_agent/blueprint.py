@@ -182,6 +182,11 @@ def release_vars(bp: dict) -> dict:
     DNN and QoS are not here: the deploy agent writes them into the NMS, which configures the network functions."""
     upf = {**release_upf(bp["upf"]), "default_upf": {"ue_ip_pool": str(bp["network"]["ue_pool"])},
            "ue_pools": ue_pools(bp)}                    # every data network's pool (the eUPF routes each one out)
+    # the UPF's subnets this deploy uses (Q194: chosen free on this server's network), never the release's fixed ones
+    from deploy_agent import netplan as _np
+    _a = _np._addressing(bp)
+    upf["access_subnet"], upf["core_subnet"] = _np._ip(_a["access"]["subnet"], _a["access"]["gw"]), _np._ip(_a["core"]["subnet"], _a["core"]["gw"])
+    upf["default_upf"]["ip"] = {k: _np._ip(_a[k]["subnet"], _a[k]["upf"]).split("/")[0] for k in ("access", "core")}
     # the ports the host plan gave the UPF (the engine keeps them as "a,b"): read from this server, never assumed
     raw = (bp.get("upf") or {}).get("ports") or []
     ports = [x for x in (raw.split(",") if isinstance(raw, str) else [str(x) for x in raw]) if x]

@@ -599,7 +599,10 @@ def test_the_core_gets_the_answers_in_the_releases_own_settings():
     bp = blueprint.load()
     bp["network"]["ue_pool"], bp["upf"]["mode"] = "172.250.0.0/16", "af_xdp"
     core = blueprint.release_vars(bp)["core"]
-    assert core["upf"] == {"type": "eupf", "eupf": {"attach": "native"}, "default_upf": {"ue_ip_pool": "172.250.0.0/16"},
+    assert core["upf"] == {"type": "eupf", "eupf": {"attach": "native"},
+                           "default_upf": {"ue_ip_pool": "172.250.0.0/16",
+                                           "ip": {"access": "192.168.252.3", "core": "192.168.250.3"}},
+                           "access_subnet": "192.168.252.1/24", "core_subnet": "192.168.250.1/24",
                            "ue_pools": ["172.250.0.0/16"]}
     sl = bp["network"]["slice"]
     assert core["nwdaf"] == {"slices": [{"sst": sl["sst"], "sd": str(sl["sd"]).lower(), "capacity": 65534}],
@@ -609,7 +612,10 @@ def test_the_core_gets_the_answers_in_the_releases_own_settings():
     bp["upf"].update(mode="dpdk", nic="enp1s0f0")
     core = blueprint.release_vars(bp)["core"]
     pl = bp["network"]["plmn"]
-    assert core["upf"] == {"type": "bess", "mode": "dpdk", "default_upf": {"ue_ip_pool": "172.250.0.0/16"},
+    assert core["upf"] == {"type": "bess", "mode": "dpdk",
+                           "default_upf": {"ue_ip_pool": "172.250.0.0/16",
+                                           "ip": {"access": "192.168.252.3", "core": "192.168.250.3"}},
+                           "access_subnet": "192.168.252.1/24", "core_subnet": "192.168.250.1/24",
                            "ue_pools": ["172.250.0.0/16"],
                            # NRF registration + Nupf_EventExposure (the NWDAF's user-plane usage): always on
                            "nrf": {"enable": True, "plmns": [{"mcc": str(pl["mcc"]), "mnc": str(pl["mnc"])}],

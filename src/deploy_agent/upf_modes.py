@@ -113,8 +113,36 @@ rm -rf "$l2"
 '''
 
 
+def _claim_probe() -> str:
+    """Q194: this server's own MACs, and who on its network answers (ARP, from 0.0.0.0: no one's table changes) for each
+    candidate gateway address of the UPF's subnets: an address another machine holds is never taken."""
+    from deploy_agent import netplan
+    return r'''
+for n in /sys/class/net/*; do echo "@@MYMAC $(cat $n/address 2>/dev/null)"; done
+dn=$(ip -o route show default | awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1); exit}}')
+echo "@@CLAIMS_ASKED"
+[ -n "$dn" ] && timeout 8 python3 -c '
+import socket, sys, time
+iface, ips = sys.argv[1], sys.argv[2].split()
+s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)); s.bind((iface, 0)); s.settimeout(0.3)
+me = s.getsockname()[4][:6]
+for ip in ips:
+    s.send(b"\xff" * 6 + me + b"\x08\x06" + b"\x00\x01\x08\x00\x06\x04\x00\x01" + me + b"\x00" * 4 + b"\x00" * 6 + socket.inet_aton(ip) + b"\x00" * 18)
+seen, end = set(), time.time() + 3
+while time.time() < end:
+    try:
+        f, a = s.recvfrom(64)
+    except socket.timeout:
+        continue
+    if a[2] != 4 and len(f) >= 42 and f[12:14] == b"\x08\x06" and f[20:22] == b"\x00\x02" and f[32:38] == me:
+        seen.add((socket.inet_ntoa(f[28:32]), f[22:28].hex(":")))
+for ip, mac in sorted(seen):
+    print("@@CLAIM", ip, mac)' "$dn" "''' + " ".join(netplan.candidate_ips()) + '''"
+'''
+
+
 def probe(run) -> dict:
-    rc, out = run(_PROBE)                                  # the runner runs it with bash -c
+    rc, out = run(_PROBE + _claim_probe())                 # the runner runs it with bash -c
     v: dict = {"hp": {}, "nics": [], "ifaces": [], "flags": set()}
     if "@@ARCH" not in (out or ""):
         # no answer from the server (SSH refused, sudo asked a password, it is down): said as that, never read as a server
@@ -149,6 +177,14 @@ def probe(run) -> dict:
             v["default_nic"] = rest.strip()
         elif tag == "@@DEFAULT6":
             v["default6"] = rest.strip()
+        elif tag == "@@MYMAC" and rest.strip():
+            v.setdefault("my_macs", []).append(rest.strip().lower())
+        elif tag == "@@CLAIMS_ASKED":
+            v.setdefault("claims", {})                     # asked: no answer = every candidate is free
+        elif tag == "@@CLAIM":
+            p = rest.split()
+            if len(p) == 2:
+                v.setdefault("claims", {}).setdefault(p[0], []).append(p[1].lower())
         elif tag == "@@IF":
             p = rest.split()
             if len(p) >= 5:
