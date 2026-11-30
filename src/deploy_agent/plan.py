@@ -368,8 +368,17 @@ class Agent:
         jid = (job or {}).get("id")
         if not jid:
             raise RuntimeError(f"the {self.name} deploy agent started no job: {str(job)[:200]}")
-        end, said = clock() + timeout_s, ""
+        end, said, asked = clock() + timeout_s, "", False
         while True:
+            # the plan was cancelled (Q182): the agent's own job is cancelled too, once; its end is still waited for
+            stop = getattr(self, "should_stop", None)
+            if stop and stop() and not asked:
+                asked = True
+                say(f"   {self.name}: cancelling its job")
+                try:
+                    self.call("POST", f"/jobs/{jid}/cancel", {})
+                except Exception:  # noqa: BLE001 — an agent that cannot cancel finishes its job; the plan stops after it
+                    pass
             j = self.call("GET", f"/jobs/{jid}?offset=0") or {}
             st = j.get("state")
             cur = next((s.get("label") for s in reversed(j.get("steps") or []) if s.get("state") == "current"), "")
@@ -401,7 +410,7 @@ class Runner:
             from . import agent_control
             control = agent_control.act
         self.control = control
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()                   # a cancel can come from the run itself (Q182)
         self.job: dict | None = self._load()
 
     # -- the job on disk --
@@ -631,7 +640,11 @@ class Runner:
         if "core_answers" in secret:                   # the real answers (keys included), never the shown copy
             p = {**p, "core": {**p["core"], "answers": secret["core_answers"]}}
         n = len(self.job["steps"])
+        self._cancel = False
         for i, s in enumerate(self.job["steps"], 1):
+            if self._cancel:
+                s.update(state="skipped", said="cancelled")
+                continue
             if failed_core and s["id"] != "check":
                 s.update(state="skipped", said="TossiCore or the RAN did not come up")
                 self._tag = ""
@@ -654,10 +667,39 @@ class Runner:
             self._save()
         self._secret = {}
         self._tag = ""
+        if self._cancel:
+            self._take_back(p)
+            return
         bad = [s for s in self.job["steps"] if s["state"] == "failed"]
         self.job.update(state="failed" if bad else "ok", ended=self.clock())
         self._say("")
         self._say(final_line(self.job["steps"], self._took(self.job["started"])))
+        self._save()
+
+    def _take_back(self, p: dict) -> None:
+        """After a cancel: what this deploy made, taken down in reverse (the Destroy steps), said under the job."""
+        undo = undo_steps({**self.job, "state": "ok", "kind": "deploy"})
+        self._say("")
+        self._say(f"=== CANCELLED: taking down what this deploy made ({len(undo)} part{'s' if len(undo) != 1 else ''})")
+        bad = []
+        for k, u in enumerate(undo, 1):
+            u = {**u, "part": part_of(u["id"])}
+            self._head(k, len(undo), u)
+            t0 = self.clock()
+            try:
+                said = self._undo(u["id"], p) or "done"
+                self._end(u, True, self._took(t0), said)
+            except Exception as e:  # noqa: BLE001 — said; the next parts are still taken down
+                bad.append(u)
+                self._end(u, False, self._took(t0), str(e)[:400])
+            self._save()
+        self._tag = ""
+        self.job.update(state="cancelled", ended=self.clock(), undone=not bad)
+        self._say("")
+        self._say(f"=== CANCELLED after {self._took(self.job['started'])}: " +
+                  ("still there: " + "; ".join(f"{u['part']} ({u['title']})" for u in bad) if bad
+                   else "everything this deploy made is taken down" if undo else "it had made nothing yet"))
+        self._cancel = False
         self._save()
 
     def _real(self, name: str) -> str:
@@ -675,7 +717,26 @@ class Runner:
         a = self.agent_for(name)
         if a is None:
             raise RuntimeError(f"the {name} deploy agent is not installed on this server (./tossi install installs it)")
+        a.should_stop = lambda: getattr(self, "_cancel", False)
         return a
+
+    def cancel(self, confirm: str, user: str = "admin") -> tuple[int, dict]:
+        """Stop the running deploy (Q182, operator 2026-11-30): the step that runs ends first (a deploy agent's job is
+        cancelled; TossiCore's deploy cannot stop half-way), no further step starts, then what this deploy made is taken
+        down in reverse, each part by its own agent. {} = what it would do; confirm "cancel" = do it."""
+        with self.lock:
+            j = self.job
+            if not j or j.get("state") != "running" or j.get("kind") == "destroy":
+                return 409, {"ok": False, "why": "no deploy is running"}
+            if confirm != "cancel":
+                return 200, {"ok": True, "running": next((s["title"] for s in j["steps"] if s.get("state") == "running"), "")}
+            if getattr(self, "_cancel", False):
+                return 200, {"ok": True, "said": "already cancelling"}
+            self._cancel = True
+            self._cancel_by = user
+        self._say("")
+        self._say(f"=== CANCEL asked by {user}: the running step ends first, then what this deploy made is taken down")
+        return 202, {"ok": True}
 
     def _step(self, sid: str, p: dict) -> str:
         if sid == "agents":

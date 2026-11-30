@@ -429,3 +429,25 @@ def test_the_core_step_says_the_core_deploys_own_steps_not_their_details(tmp_pat
     assert core == ["  TOSSI CORE | TossiCore network functions \u2026", "  TOSSI CORE | helm upgrade core",
                     "  TOSSI CORE | TossiCore network functions: done"], r.job["lines"]
     assert all(s.get("started") for s in r.job["steps"] if s["state"] in ("ok", "failed"))
+
+
+def test_a_cancel_stops_after_the_running_step_and_takes_down_what_was_made(tmp_path):
+    # Q182: Cancel mid-deploy: no new step starts, the running agent job is cancelled, what was made is taken down
+    calls, ctl = [], []
+    agents = {n: FakeAgent(n, calls) for n in ("ran", "ric", "smo")}
+    r = runner(tmp_path, agents, Svc(calls, deployed=True), ctl)
+    real_step = r._step
+
+    def step(sid, p):
+        out = real_step(sid, p)
+        if sid == "ran":                                   # the operator presses Cancel while the RAN deploys
+            assert r.cancel("")[1]["ok"] and r.cancel("cancel")[0] == 202
+        return out
+    r._step = step
+    r.start(base(ric={}, smo={}))
+    assert r.job["state"] == "cancelled", r.job["lines"]
+    st = {s["id"]: s["state"] for s in r.job["steps"]}
+    assert st["ran"] == "ok" and st["ric"] == "skipped" and st["smo"] == "skipped"
+    assert ("ran", "POST", "/stacks/sim-ues/stop") in calls          # what it made (the RAN) is taken down
+    assert any("CANCELLED after" in x for x in r.job["lines"])
+    assert r.cancel("cancel")[0] == 409                                # nothing runs any more
