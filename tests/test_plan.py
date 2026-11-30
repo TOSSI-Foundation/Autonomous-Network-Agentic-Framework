@@ -131,6 +131,14 @@ def test_the_sensing_page_keeps_the_on_off_choice(tmp_path):
     assert senf_site.load(str(tmp_path))["enabled"] is False          # the area/AF save did not turn SenF back on
 
 
+def test_host_is_this_servers_real_name_for_the_link(tmp_path):
+    """Q9 live 11-30: the link was asked for a core named host and found none"""
+    calls, ctl = [], []
+    r = runner(tmp_path, {"ran": FakeAgent("ran", calls)}, Svc(calls), ctl)
+    r.start(base())
+    assert ("prepare", "192-168-1-111", "host", "sim-ues") in calls
+
+
 def test_mcx_is_a_step_only_when_picked(tmp_path):
     p, _ = pl.validate(base())
     assert "mcx" not in [s["id"] for s in pl.steps(p)]
@@ -170,6 +178,9 @@ class Svc:
 
     def linker(self):
         return Linker(self.calls)
+
+    def targets(self):
+        return {"targets": [{"name": "192-168-1-111", "host": True}, {"name": "three", "host": False}]}
 
     mcx_job = {"state": "none"}
     dir = "/nonexistent-plan-test"
@@ -245,7 +256,7 @@ def test_a_whole_network_in_order(tmp_path):
     j = r.job
     assert j["state"] == "ok", j["lines"]
     assert [s["state"] for s in j["steps"]] == ["ok"] * len(j["steps"])
-    assert ("core-apply", "host") in calls and ("prepare", "host", "host", "sim-ues") in calls
+    assert ("core-apply", "host") in calls and ("prepare", "192-168-1-111", "host", "sim-ues") in calls
     order = [c for c in calls if c[1:3] in (("POST", "/stacks/sim-ues/deploy"), ("POST", "/deploy"), ("POST", "/a1"),
                                             ("POST", "/xapps/kpimon/install"))]
     assert [c[0] for c in order] == ["ran", "ric", "smo", "smo", "xapp"]

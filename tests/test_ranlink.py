@@ -160,6 +160,8 @@ class FakeAgent:
             return {"selected": self.selected}
         if path.startswith("/jobs?"):
             return []
+        if path == "/stacks":                       # the agent's own list: its -dapp variants too
+            return {"stacks": [{"name": "split72-gnb-dapp", "group": "Radio & RAN", "knobs": ["DAPP_MODE"]}]}
         if path.endswith("/configs"):
             return {"settings": dict(self.saved.get(path.split("/")[2], {"NODE": "n1"}))}
         if path.endswith("/settings"):
@@ -427,6 +429,15 @@ def test_setting_a_stack_up_before_its_deploy_saves_the_cores_settings_and_deplo
     assert said[-1].startswith("ready: deploy split72-gnb on three")
     assert json.load(open(tmp_path / "links.json"))["one->three/split72-gnb"]["stack"] == "split72-gnb"
     assert lk.prepare_view("split72-gnb", "three")["cores"][0]["matches"]                # said as set up now
+
+
+def test_a_stack_the_ran_agent_makes_itself_is_set_up_too(tmp_path):
+    """Q9 live 11-30: rfsim-cu-du-dapp (a variant the RAN deploy agent makes) was unknown to the release catalogue"""
+    run, _ = ran_server()
+    agent = FakeAgent()
+    lk = linker(tmp_path, run, agent, lambda: {})
+    lk.prepare("one", "three", "split72-gnb-dapp", lambda s: None)
+    assert agent.saved["split72-gnb-dapp"]["AMF"] == "10.0.0.2"
 
 
 def test_a_stack_is_not_set_up_on_a_server_holding_the_upfs_address(tmp_path):

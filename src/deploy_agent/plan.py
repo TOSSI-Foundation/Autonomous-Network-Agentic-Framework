@@ -421,6 +421,13 @@ class Runner:
                   ("these did not come up: " + "; ".join(s["title"] for s in bad) if bad else "the network is deployed"))
         self._save()
 
+    def _real(self, name: str) -> str:
+        """"host" -> this server's own name in the deploy agent's targets (any other name is kept)."""
+        if name != "host":
+            return name
+        t = next((x for x in (self.svc.targets() or {}).get("targets") or [] if x.get("host")), None)
+        return str(t.get("name")) if t and t.get("name") else name
+
     def _took(self, t0: float) -> str:
         s = int(self.clock() - t0)
         return f"{s // 60} min {s % 60} s" if s >= 60 else f"{s} s"
@@ -453,7 +460,9 @@ class Runner:
         if sid == "mcx":
             return self._mcx(p["core"]["server"])
         if sid == "ran-link":
-            self.svc.linker().prepare(p["core"]["server"], p["ran"]["server"], p["ran"]["stack"], say=self._say)
+            # the link looks servers up by their own names: "host" (the page's name for this server) is its real name there
+            # (Q9 live test 11-30: "no TossiCore server named host")
+            self.svc.linker().prepare(self._real(p["core"]["server"]), p["ran"]["server"], p["ran"]["stack"], say=self._say)
             return "the RAN takes this core's AMF, network code, tracking area and slice"
         if sid == "ran":
             return self._ran(p["ran"])

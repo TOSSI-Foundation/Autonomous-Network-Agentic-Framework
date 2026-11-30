@@ -928,6 +928,14 @@ class Linker:
         settings = core_settings(core)
         catalog, knobs = self.catalog(self.bp_for(hostt or ct))
         spec = next((c for c in catalog if c.get("name") == stack), None)
+        if spec is None and self.agent_fn():
+            # a stack the RAN deploy agent makes itself (its -dapp and AI variants): its own list is the authority
+            # (Q9 live test 11-30: rfsim-cu-du-dapp was unknown to the release catalogue)
+            try:
+                listed = (self.agent_fn().call("GET", "/stacks") or {}).get("stacks") or []
+            except RuntimeError:
+                listed = []
+            spec = next((c for c in listed if isinstance(c, dict) and c.get("name") == stack), None)
         if spec is None:
             raise RuntimeError(f"the RAN deploy agent has no stack named {stack}")
         if has_ues(spec, knobs):
