@@ -27,8 +27,9 @@ def test_steps_follow_the_order_and_only_what_was_chosen():
     p, _ = pl.validate(base())
     assert [s["id"] for s in pl.steps(p)] == ["agents", "core", "ran-link", "ran", "check"]
     p, _ = pl.validate(base(ric={"server": "two"}, smo={}, xapps=["kpimon", "hw-go"]))
-    assert [s["id"] for s in pl.steps(p)] == ["agents", "core", "ran-link", "ran", "ric", "e2", "smo", "a1",
-                                             "xapp:kpimon", "xapp:hw-go", "check"]
+    # Q186: the RIC lane (RIC, E2, xApps) and the SMO lane run at the same time; A1 after both
+    assert [s["id"] for s in pl.steps(p)] == ["agents", "core", "ran-link", "ran", "ric", "e2", "xapp:kpimon", "xapp:hw-go",
+                                             "smo", "a1", "check"]
     assert pl.units(p) == ["tossi-ran-deploy.service", "tossi-ric-deploy.service", "tossi-smo-deploy.service",
                            "tossi-xapp-deploy.service"]
 
@@ -71,7 +72,9 @@ def test_unms_needs_its_password_and_it_is_never_kept(tmp_path):
     r = runner(tmp_path, agents, Svc(calls), ctl)
     r.start(base(smo={"unms": True, "unms_password": "s3cret-pass"}))
     assert r.job["state"] == "ok", r.job["lines"]
-    assert {"aif": True, "password": "s3cret-pass"} in [b.get("unms") for b in seen if isinstance(b, dict)]
+    # Q186: UNMS (+ AIF) is its own background step after A1, through the SMO agent's /unms/deploy
+    assert {"password": "s3cret-pass", "aif": True} in seen and not any(isinstance(b, dict) and "unms" in b for b in seen)
+    assert [s["id"] for s in r.job["steps"]][-2:] == ["unms", "check"] and r.job["steps"][-2]["state"] == "ok"
     assert "s3cret-pass" not in (tmp_path / pl.PLAN_FILE).read_text() and r.job["plan"]["smo"]["unms_password"] == "hidden"
     assert r.job["lines"][0].startswith("=== [1/") and r.job["lines"][-1].startswith("=== DONE in") and "TOSSI RAN" in r.job["lines"][-1]
 
@@ -306,7 +309,7 @@ def test_a_whole_network_in_order(tmp_path):
     assert ("core-apply", "host") in calls and ("prepare", "192-168-1-111", "host", "sim-ues") in calls
     order = [c for c in calls if c[1:3] in (("POST", "/stacks/sim-ues/deploy"), ("POST", "/deploy"), ("POST", "/a1"),
                                             ("POST", "/xapps/kpimon/install"))]
-    assert [c[0] for c in order] == ["ran", "ric", "smo", "smo", "xapp"]
+    assert [c[0] for c in order] == ["ran", "ric", "xapp", "smo", "smo"]        # RIC lane, SMO lane, then A1
     assert ("ran", "POST", "/e2") in calls
     assert ("tossi-xapp-deploy.service", "start") in ctl
     saved = json.load(open(tmp_path / pl.PLAN_FILE))
@@ -334,7 +337,7 @@ def test_a_failing_optional_part_keeps_core_and_ran(tmp_path):
     st = {s["id"]: s["state"] for s in r.job["steps"]}
     assert r.job["state"] == "failed"
     assert st["core"] == st["ran"] == st["ric"] == "ok" and st["smo"] == "failed"
-    assert st["a1"] == "failed" or st["a1"] == "ok"          # the A1 step runs on its own: the SMO may be up partly
+    assert st["a1"] == "skipped"                                # Q186: A1 needs the SMO: said, not tried
 
 
 def test_a_failing_ran_skips_the_rest(tmp_path):
@@ -477,3 +480,39 @@ def test_an_agent_jobs_new_progress_lines_are_said_as_they_come():
     a.wait({"id": "j1"}, said.append, lambda s: None, lambda: t[0])
     assert "      [INFO] Installing on peer0" in said and "      [SUCCESS] Network is up" in said
     assert not any("raw output" in x for x in said)
+
+
+def test_the_ric_and_smo_lanes_run_at_once_with_real_threads(tmp_path):
+    # Q186 with real threads: both lanes run together, the job ends, every lane line keeps its own part tag
+    import threading as th
+    import time as tm
+    calls, ctl = [], []
+    agents = {n: FakeAgent(n, calls, xapps=[{"name": "kpimon", "installed": False}]) for n in ("ran", "ric", "smo", "xapp")}
+    for a in agents.values():                       # each agent job takes a moment, so the lanes overlap
+        orig = a.wait
+        a.wait = (lambda o: (lambda *x, **k: (tm.sleep(0.05), o(*x, **k))[1]))(orig)
+    r = pl.Runner(Svc(calls), str(tmp_path), agent_for=lambda n: agents.get(n),
+                  control=lambda u, a: (200, {"ok": True, "changed": False}), sleep=lambda s: None, thread=th.Thread)
+    r.facts = lambda servers: {s: {"cpus": 48, "mem_gb": 156, "disk_free_gb": 260} for s in servers}
+    assert r.start(base(ric={}, smo={}, xapps=["kpimon"]))[0] == 202
+    for _ in range(200):
+        if r.job["state"] != "running":
+            break
+        tm.sleep(0.05)
+    assert r.job["state"] == "ok", r.job["lines"]
+    heads = [x for x in r.job["lines"] if x.startswith("=== [")]
+    assert any("TOSSI NRT RIC" in h for h in heads) and any("TOSSI SMO" in h for h in heads)
+    for x in r.job["lines"]:                        # a lane's own lines carry that lane's tag, never the other's
+        if x.startswith("  TOSSI SMO |"):
+            assert "ric" not in x.lower().split("|", 1)[1][:6]
+
+
+
+def test_a_failed_xapp_does_not_stop_a1(tmp_path):
+    # A1 needs the RIC and the SMO, not every xApp (found with real threads 11-30)
+    calls, ctl = [], []
+    agents = {n: FakeAgent(n, calls) for n in ("ran", "ric", "smo", "xapp")}     # kpimon unknown: its step fails
+    r = runner(tmp_path, agents, Svc(calls), ctl)
+    r.start(base(ric={}, smo={}, xapps=["kpimon"]))
+    st = {s["id"]: s["state"] for s in r.job["steps"]}
+    assert st["xapp:kpimon"] == "failed" and st["a1"] == "ok"

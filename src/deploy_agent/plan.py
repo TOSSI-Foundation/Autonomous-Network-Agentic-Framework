@@ -153,7 +153,7 @@ def hide_keys(answers):
 # 2026-11-30: "I can't tell which step is running, TossiCore or TossiRAN; if something fails, in which part")
 PARTS = {"agents": "DEPLOY AGENTS", "core": "TOSSI CORE", "mcx": "TOSSI CORE MCX", "senf": "TOSSI CORE SENSING",
          "ran-link": "CORE-RAN LINK", "ran": "TOSSI RAN", "ric": "TOSSI NRT RIC", "e2": "E2 RAN-RIC", "smo": "TOSSI SMO",
-         "a1": "A1 SMO-RIC", "a1-ric": "A1 SMO-RIC", "check": "FINAL CHECK"}
+         "a1": "A1 SMO-RIC", "a1-ric": "A1 SMO-RIC", "unms": "TOSSI SMO UNMS", "check": "FINAL CHECK"}
 
 
 def part_of(sid: str) -> str:
@@ -197,12 +197,14 @@ def steps(plan: dict) -> list[dict]:
     f = (plan.get("ric") or {}).get("a1_from") or ""
     if f and f != "here":
         out.append({"id": "a1-ric", "title": f"A1: the SMO on {f} controls this Near-RT RIC"})
+    out += [{"id": f"xapp:{x}", "title": f"xApp {x} on the RIC"} for x in plan.get("xapps") or []]
     if plan.get("smo"):
         out.append({"id": "smo", "title": f"SMO on {plan['smo']['server']}"})
         a1 = ["the RIC of this deploy" if x == "here" else x for x in plan["smo"].get("a1") or []]
         if a1:
             out.append({"id": "a1", "title": "A1 from the SMO: " + ", ".join(a1)})
-    out += [{"id": f"xapp:{x}", "title": f"xApp {x} on the RIC"} for x in plan.get("xapps") or []]
+        if plan["smo"].get("unms"):                    # Q186: after A1 (one SMO agent job at a time), in the background
+            out.append({"id": "unms", "title": "UNMS + AIF on that SMO (in the background)"})
     out.append({"id": "check", "title": "every part checked"})
     return _parted(out)
 
@@ -225,6 +227,8 @@ def undo_steps(job: dict | None) -> list[dict]:
         out.append({"id": "undo-a1-ric", "title": f"the SMO on {p['ric'].get('a1_from')} releases this Near-RT RIC"})
     if "a1" in made and "smo" not in made:
         out.append({"id": "undo-a1", "title": "the SMO releases the RICs this deploy gave it over A1"})
+    if "unms" in made:
+        out.append({"id": "undo-unms", "title": f"UNMS (+ AIF) on {p['smo']['server']} removed"})
     if "smo" in made:
         out.append({"id": "undo-smo", "title": f"SMO on {p['smo']['server']} stopped"})
     if "e2" in made and "ran" not in made:
@@ -430,6 +434,8 @@ class Runner:
             from . import agent_control
             control = agent_control.act
         self.control = control
+        self._tl = threading.local()                    # each lane's own tag (Q186)
+        self._io = threading.RLock()                    # the job's lines and file, written by one lane at a time
         self.lock = threading.RLock()                   # a cancel can come from the run itself (Q182)
         self.job: dict | None = self._load()
 
@@ -453,6 +459,10 @@ class Runner:
         return j
 
     def _save(self) -> None:
+        with self._io:
+            self._save_now()
+
+    def _save_now(self) -> None:
         try:
             os.makedirs(self.dir, exist_ok=True)
             tmp = self._path() + ".tmp"
@@ -482,9 +492,18 @@ class Runner:
         except (OSError, ValueError):
             return 404, {"ok": False, "why": f"no plan job {job_id} is kept (the newest {KEEP_JOBS} are)"}
 
+    @property
+    def _tag(self) -> str:
+        return getattr(self._tl, "tag", "")
+
+    @_tag.setter
+    def _tag(self, v: str) -> None:
+        self._tl.tag = v
+
     def _say(self, line: str) -> None:
-        tag = getattr(self, "_tag", "")
-        self.job["lines"] = [*self.job["lines"], f"  {tag} | {line.strip()}" if tag else line][-400:]
+        tag = self._tag
+        with self._io:
+            self.job["lines"] = [*self.job["lines"], f"  {tag} | {line.strip()}" if tag else line][-400:]
 
     def _head(self, i: int, n: int, s: dict) -> None:
         """the line a step starts with: which part, which step of how many (a blank line before it, between parts)"""
@@ -563,6 +582,11 @@ class Runner:
                     a.wait(a.call("POST", "/a1", {"ric": r["name"], "on": False}), self._say, self.sleep, self.clock, 900)
                     gone.append(r["name"])
             return "released " + ", ".join(gone) if gone else "nothing to release"
+        if sid == "undo-unms":
+            a = self._agent("smo")
+            a.call("POST", "/targets", {"name": p["smo"]["server"]})
+            a.wait(a.call("POST", "/unms/destroy", {"confirm": "destroy", "aif": True}), self._say, self.sleep, self.clock, 1800)
+            return "removed"
         if sid in ("undo-smo", "undo-ric"):
             name = sid[5:]
             a = self._agent(name)
@@ -659,32 +683,70 @@ class Runner:
             p = {**p, "smo": {**p["smo"], "unms_password": secret.get("unms_password", "")}}
         if "core_answers" in secret:                   # the real answers (keys included), never the shown copy
             p = {**p, "core": {**p["core"], "answers": secret["core_answers"]}}
-        n = len(self.job["steps"])
-        self._cancel = False
-        for i, s in enumerate(self.job["steps"], 1):
-            if self._cancel:
-                s.update(state="skipped", said="cancelled")
-                continue
-            if failed_core and s["id"] != "check":
-                s.update(state="skipped", said="TossiCore or the RAN did not come up")
+        steps, n = self.job["steps"], len(self.job["steps"])
+        self._cancel, self._bg, state = False, None, {"core": False}
+        num = {s_["id"]: k for k, s_ in enumerate(steps, 1)}
+
+        def one(s_: dict, skip: str = "") -> bool:
+            """one step; False when it failed or was skipped"""
+            i = num[s_["id"]]
+            if self._cancel or skip:
+                s_.update(state="skipped", said="cancelled" if self._cancel else skip)
                 self._tag = ""
-                self._say(f"--- [{i}/{n}] {s.get('part') or part_of(s['id'])}: skipped (TossiCore or the RAN did not come up)")
-                continue
-            s["state"] = "running"
-            s["started"] = self.clock()                # the page times the step (Q179)
+                self._say(f"--- [{i}/{n}] {s_.get('part') or part_of(s_['id'])}: skipped ({s_['said']})")
+                return False
+            s_["state"], s_["started"] = "running", self.clock()          # the page times the step (Q179)
             self._save()
             t0 = self.clock()
-            self._head(i, n, s)
+            self._head(i, n, s_)
             try:
-                said = self._step(s["id"], p) or "done"
-                s.update(state="ok", said=said)
-                self._end(s, True, self._took(t0), said)
+                said = self._step(s_["id"], p) or "done"
+                s_.update(state="ok", said=said)
+                self._end(s_, True, self._took(t0), said)
+                return True
             except Exception as e:  # noqa: BLE001 — said in words; a key never travels in an exception here
-                s.update(state="failed", said=str(e)[:500])
-                self._end(s, False, self._took(t0), str(e)[:500])
-                if s["id"] in ("agents", "core", "ran-link", "ran"):
-                    failed_core = True                 # the optional parts need the core and the RAN
-            self._save()
+                s_.update(state="failed", said=str(e)[:500])
+                self._end(s_, False, self._took(t0), str(e)[:500])
+                return False
+            finally:
+                s_["ended"] = self.clock()             # the page shows how long each step took (Q187)
+                self._save()
+
+        def lane(ids: list[dict], why: str) -> None:
+            """steps that need the one before (RIC > E2 > xApps): after a failure the rest says why it did not run"""
+            ok = True
+            for s_ in ids:
+                ok = one(s_, "" if ok else why) and ok
+            state[why] = ok
+
+        a_ids = [x for x in steps if x["id"] in ("ric", "e2") or x["id"].startswith("xapp:")]
+        b_ids = [x for x in steps if x["id"] == "smo"]
+        first = min([num[x["id"]] for x in a_ids + b_ids] or [n + 1])
+        for s_ in steps[:first - 1]:                    # the core, its add-ons, the core-RAN link, the RAN: in order
+            if state["core"] and s_["id"] != "check":
+                one(s_, "TossiCore or the RAN did not come up")
+                continue
+            if not one(s_) and s_["id"] in ("agents", "core", "ran-link", "ran"):
+                state["core"] = True                   # the other parts need the core and the RAN
+        rest = [x for x in steps[first - 1:] if x not in a_ids and x not in b_ids]
+        if state["core"]:
+            for s_ in a_ids + b_ids + rest:
+                one(s_, "" if s_["id"] == "check" else "TossiCore or the RAN did not come up")
+        else:
+            # Q186 (operator 2026-11-30): the RIC lane and the SMO lane at the same time; A1, UNMS and the check after both
+            t = self.thread(target=lambda: lane(a_ids, "the Near-RT RIC did not come up"), daemon=True)
+            t.start()
+            lane(b_ids, "the SMO did not come up")
+            getattr(t, "join", lambda: None)()
+            # what each later step needs is the RIC / the SMO step itself, not its whole lane (a failed xApp leaves A1 alone)
+            st = {x["id"]: x["state"] for x in steps}
+            for s_ in rest:
+                need = {"a1": (("ric", "the Near-RT RIC did not come up"), ("smo", "the SMO did not come up")),
+                        "unms": (("smo", "the SMO did not come up"),)}.get(s_["id"], ())
+                why = next((w for sid, w in need if sid in st and st[sid] != "ok"), "")
+                if s_["id"] == "check" and self._bg:
+                    self._unms_wait(steps)
+                one(s_, why)
         self._secret = {}
         self._tag = ""
         if self._cancel:
@@ -796,6 +858,8 @@ class Runner:
             return "; ".join(said)
         if sid == "a1":
             return self._a1(p)
+        if sid == "unms":
+            return self._unms_start(p["smo"])
         if sid == "a1-ric":
             return self._a1_ric(p, True)
         if sid.startswith("xapp:"):
@@ -889,8 +953,8 @@ class Runner:
         st = a.call("GET", "/status") or {}
         if st.get("phase") in ("healthy", "degraded") and (st.get("installed", True)):
             return f"already runs on {part['server']} ({st.get('phase')}): kept"
-        body = {"install_kubernetes": k8s, **({"components": part["components"]} if part.get("components") else {}),
-                **({"unms": {"aif": part.get("unms_aif", True), "password": part.get("unms_password", "")}} if part.get("unms") else {})}
+        # UNMS (+ AIF) is its own step after A1 (Q186): the SMO alone here
+        body = {"install_kubernetes": k8s, **({"components": part["components"]} if part.get("components") else {})}
         a.wait(a.call("POST", "/deploy", body), self._say, self.sleep, self.clock, 7200)
         return f"deployed on {part['server']}"
 
@@ -916,6 +980,36 @@ class Runner:
             a.wait(a.call("POST", "/a1", {"ric": r["name"], "on": True}), self._say, self.sleep, self.clock, 900)
             said.append(f"{r['name']}: controlled over A1")
         return "; ".join(said)
+
+    def _unms_start(self, smo: dict) -> str:
+        """UNMS (+ AIF) on the plan's SMO, as a background job of the SMO agent (Q186: the AIF's chaincode builds take
+        many minutes); the final check waits for it. Started after A1: the SMO agent runs one job at a time."""
+        a = self._agent("smo")
+        a.call("POST", "/targets", {"name": smo["server"]})
+        if (a.call("GET", "/unms") or {}).get("installed"):
+            return "UNMS already runs there: kept"
+        job = a.call("POST", "/unms/deploy", {"password": smo.get("unms_password", ""), "aif": smo.get("unms_aif", True)})
+        if not (job or {}).get("id"):
+            raise RuntimeError(f"the SMO agent did not start UNMS: {str(job)[:200]}")
+        self._bg = (a, job)
+        return f"installing in the background (job {job['id']}): the final check waits for it"
+
+    def _unms_wait(self, steps: list[dict]) -> None:
+        """The background UNMS (+ AIF) job's end, said under its own step (its state set from the job's)."""
+        a, job = self._bg
+        u = next(x for x in steps if x["id"] == "unms")
+        self._tag = "TOSSI SMO UNMS"
+        self._say("waiting for UNMS + AIF (the background job) ...")
+        t0 = self.clock()
+        try:
+            a.wait(job, self._say, self.sleep, self.clock, 5400)
+            u.update(state="ok", said="UNMS + AIF installed")
+            self._end(u, True, self._took(t0), "UNMS + AIF installed")
+        except Exception as e:  # noqa: BLE001
+            u.update(state="failed", said=str(e)[:400])
+            self._end(u, False, self._took(t0), str(e)[:400])
+        self._bg = None
+        self._save()
 
     def _a1_ric(self, p: dict, on: bool) -> str:
         """The SMO that runs on ric.a1_from takes (or releases) this plan's Near-RT RIC over A1 (the SMO agent's own choice)."""
