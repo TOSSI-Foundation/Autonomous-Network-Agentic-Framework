@@ -73,7 +73,7 @@ def test_unms_needs_its_password_and_it_is_never_kept(tmp_path):
     assert r.job["state"] == "ok", r.job["lines"]
     assert {"aif": True, "password": "s3cret-pass"} in [b.get("unms") for b in seen if isinstance(b, dict)]
     assert "s3cret-pass" not in (tmp_path / pl.PLAN_FILE).read_text() and r.job["plan"]["smo"]["unms_password"] == "hidden"
-    assert r.job["lines"][0].startswith("[1/") and "done in" in r.job["lines"][-1]
+    assert r.job["lines"][0].startswith("=== [1/") and r.job["lines"][-1].startswith("=== DONE in") and "TOSSI RAN" in r.job["lines"][-1]
 
 
 def test_core_configs_are_checked_by_the_cores_rules():
@@ -371,3 +371,15 @@ def test_one_plan_at_a_time_and_problems_refused(tmp_path):
     assert r.start({})[0] == 400
     r.job = {"state": "running"}
     assert r.start(base())[0] == 409
+
+
+def test_log_says_the_part_of_every_line_and_the_failed_part():
+    assert pl.part_of("ran") == "TOSSI RAN" and pl.part_of("undo-ric") == "TOSSI NRT RIC" and pl.part_of("xapp:kpimon") == "XAPP kpimon"
+    st = [{"id": "agents", "title": "a", "state": "ok"}, {"id": "core", "title": "TossiCore on host", "state": "ok"},
+          {"id": "ran", "title": "sim on host", "state": "failed"}, {"id": "ric", "title": "RIC", "state": "skipped"},
+          {"id": "check", "title": "c", "state": "ok"}]
+    line = pl.final_line(st, "3 s")
+    assert line.startswith("=== FAILED") and "TOSSI RAN failed (sim on host)" in line and "Deployed: TOSSI CORE" in line \
+        and "Skipped: TOSSI NRT RIC" in line
+    assert pl.final_line([{**s, "state": "ok"} for s in st], "3 s") == \
+        "=== DONE in 3 s: everything is deployed: TOSSI CORE, TOSSI RAN, TOSSI NRT RIC"

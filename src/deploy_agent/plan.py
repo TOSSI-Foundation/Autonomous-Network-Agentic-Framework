@@ -78,6 +78,7 @@ def validate(plan: dict) -> tuple[dict, list[str]]:
                    if isinstance(p.get("ric"), dict) else None),
            "smo": ({"server": _server(p["smo"]), "components": dict(p["smo"].get("components") or {}),
                     "unms": bool(p["smo"].get("unms")), "unms_password": str(p["smo"].get("unms_password") or ""),
+                    "unms_aif": p["smo"].get("unms_aif") is not False,
                     # A1: the Near-RT RICs this SMO controls (names our RIC agent reports); "here" = the plan's own RIC
                     "a1": ([str(x) for x in p["smo"].get("a1") or []] if isinstance(p["smo"].get("a1"), list)
                            else (["here"] if isinstance(p.get("ric"), dict) else []))}
@@ -130,6 +131,37 @@ def hide_keys(answers):
                                        "custom": [masked(c) for c in sub.get("custom") or []]}}
 
 
+# the part of the network each step works on: the deploy log and the page say it in front of every line (Q147, operator
+# 2026-11-30: "I can't tell which step is running, TossiCore or TossiRAN; if something fails, in which part")
+PARTS = {"agents": "DEPLOY AGENTS", "core": "TOSSI CORE", "mcx": "TOSSI CORE MCX", "senf": "TOSSI CORE SENSING",
+         "ran-link": "CORE-RAN LINK", "ran": "TOSSI RAN", "ric": "TOSSI NRT RIC", "e2": "E2 RAN-RIC", "smo": "TOSSI SMO",
+         "a1": "A1 SMO-RIC", "check": "FINAL CHECK"}
+
+
+def part_of(sid: str) -> str:
+    """"ran" -> "TOSSI RAN"; "xapp:kpimon" -> "XAPP kpimon"; "undo-ric" -> "TOSSI NRT RIC" (a destroy step: the part it takes down)."""
+    sid = sid[5:] if sid.startswith("undo-") else sid
+    if sid.startswith("xapp:"):
+        return f"XAPP {sid[5:]}"
+    return PARTS.get(sid, sid.upper())
+
+
+def final_line(steps_: list[dict], took: str) -> str:
+    """the deploy's last line: everything deployed (each part named), or which part failed and what was skipped"""
+    parts = lambda st: list(dict.fromkeys(s.get("part") or part_of(s["id"]) for s in steps_  # noqa: E731
+                                          if s["state"] == st and s["id"] not in ("agents", "check")))
+    bad = [s for s in steps_ if s["state"] == "failed"]
+    if not bad:
+        return f"=== DONE in {took}: everything is deployed: {', '.join(parts('ok'))}"
+    skipped = parts("skipped")
+    return (f"=== FAILED after {took}: " + "; ".join(f"{s.get('part') or part_of(s['id'])} failed ({s['title']})" for s in bad) +
+            (f". Deployed: {', '.join(parts('ok'))}" if parts("ok") else "") + (f". Skipped: {', '.join(skipped)}" if skipped else ""))
+
+
+def _parted(out: list[dict]) -> list[dict]:
+    return [{**x, "part": part_of(x["id"])} for x in out]
+
+
 def steps(plan: dict) -> list[dict]:
     """The steps of a (validated) plan, in order: {id, title}."""
     c, r = plan["core"], plan["ran"]
@@ -151,7 +183,7 @@ def steps(plan: dict) -> list[dict]:
             out.append({"id": "a1", "title": "A1 from the SMO: " + ", ".join(a1)})
     out += [{"id": f"xapp:{x}", "title": f"xApp {x} on the RIC"} for x in plan.get("xapps") or []]
     out.append({"id": "check", "title": "every part checked"})
-    return out
+    return _parted(out)
 
 
 KEPT = re.compile(r"kept|already|nothing changed", re.I)
@@ -180,7 +212,7 @@ def undo_steps(job: dict | None) -> list[dict]:
         out.append({"id": "undo-ran", "title": f"{p['ran']['stack']} on {p['ran']['server']} stopped"})
     if "core" in made:
         out.append({"id": "undo-core", "title": f"TossiCore on {p['core']['server']} destroyed"})
-    return out
+    return _parted(out)
 
 
 def units(plan: dict) -> list[str]:
@@ -378,7 +410,21 @@ class Runner:
             pass                                       # the job still runs; only the restart note is lost
 
     def _say(self, line: str) -> None:
-        self.job["lines"] = [*self.job["lines"], line][-400:]
+        tag = getattr(self, "_tag", "")
+        self.job["lines"] = [*self.job["lines"], f"  {tag} | {line.strip()}" if tag else line][-400:]
+
+    def _head(self, i: int, n: int, s: dict) -> None:
+        """the line a step starts with: which part, which step of how many (a blank line before it, between parts)"""
+        self._tag = ""
+        if self.job["lines"]:
+            self._say("")
+        self._say(f"=== [{i}/{n}] {s.get('part') or part_of(s['id'])}: {s['title']}")
+        self._tag = s.get("part") or part_of(s["id"])
+
+    def _end(self, s: dict, ok: bool, took: str, said: str) -> None:
+        self._tag = ""
+        part = s.get("part") or part_of(s["id"])
+        self._say(f"--- {part} OK in {took}: {said}" if ok else f"!!! {part} FAILED after {took}: {said}")
 
     def view(self) -> dict:
         return {"job": self.job, "destroy": undo_steps(self.job)}
@@ -407,19 +453,22 @@ class Runner:
             s["state"] = "running"
             self._save()
             t0 = self.clock()
-            self._say(f"[{i}/{n}] {s['title']}")
+            self._head(i, n, s)
             try:
                 said = self._undo(s["id"], p) or "done"
                 s.update(state="ok", said=said)
-                self._say(f"      ok in {self._took(t0)}: {said}")
+                self._end(s, True, self._took(t0), said)
             except Exception as e:  # noqa: BLE001 — said; the next parts are still taken down
                 s.update(state="failed", said=str(e)[:500])
-                self._say(f"      FAILED after {self._took(t0)}: {str(e)[:500]}")
+                self._end(s, False, self._took(t0), str(e)[:500])
             self._save()
+        self._tag = ""
         bad = [s for s in self.job["steps"] if s["state"] == "failed"]
         self.job.update(state="failed" if bad else "ok", ended=self.clock())
-        self._say(f"== done in {self._took(self.job['started'])}: " +
-                  ("these are still there: " + "; ".join(s["title"] for s in bad) if bad else "everything this deploy made is removed"))
+        self._say("")
+        self._say(f"=== DESTROY FAILED after {self._took(self.job['started'])}: still there: " +
+                  "; ".join(f"{s['part']} ({s['title']})" for s in bad) if bad else
+                  f"=== DESTROY DONE in {self._took(self.job['started'])}: everything this deploy made is removed")
         self._save()
 
     def _undo(self, sid: str, p: dict) -> str:
@@ -535,27 +584,29 @@ class Runner:
         for i, s in enumerate(self.job["steps"], 1):
             if failed_core and s["id"] != "check":
                 s.update(state="skipped", said="TossiCore or the RAN did not come up")
-                self._say(f"[{i}/{n}] {s['title']}: skipped (TossiCore or the RAN did not come up)")
+                self._tag = ""
+                self._say(f"--- [{i}/{n}] {s.get('part') or part_of(s['id'])}: skipped (TossiCore or the RAN did not come up)")
                 continue
             s["state"] = "running"
             self._save()
             t0 = self.clock()
-            self._say(f"[{i}/{n}] {s['title']}")
+            self._head(i, n, s)
             try:
                 said = self._step(s["id"], p) or "done"
                 s.update(state="ok", said=said)
-                self._say(f"      ok in {self._took(t0)}: {said}")
+                self._end(s, True, self._took(t0), said)
             except Exception as e:  # noqa: BLE001 — said in words; a key never travels in an exception here
                 s.update(state="failed", said=str(e)[:500])
-                self._say(f"      FAILED after {self._took(t0)}: {str(e)[:500]}")
+                self._end(s, False, self._took(t0), str(e)[:500])
                 if s["id"] in ("agents", "core", "ran-link", "ran"):
                     failed_core = True                 # the optional parts need the core and the RAN
             self._save()
         self._secret = {}
+        self._tag = ""
         bad = [s for s in self.job["steps"] if s["state"] == "failed"]
         self.job.update(state="failed" if bad else "ok", ended=self.clock())
-        self._say(f"== done in {self._took(self.job['started'])}: " +
-                  ("these did not come up: " + "; ".join(s["title"] for s in bad) if bad else "the network is deployed"))
+        self._say("")
+        self._say(final_line(self.job["steps"], self._took(self.job["started"])))
         self._save()
 
     def _real(self, name: str) -> str:
@@ -686,7 +737,7 @@ class Runner:
         if st.get("phase") in ("healthy", "degraded") and (st.get("installed", True)):
             return f"already runs on {part['server']} ({st.get('phase')}): kept"
         body = {"install_kubernetes": k8s, **({"components": part["components"]} if part.get("components") else {}),
-                **({"unms": {"aif": True, "password": part.get("unms_password", "")}} if part.get("unms") else {})}
+                **({"unms": {"aif": part.get("unms_aif", True), "password": part.get("unms_password", "")}} if part.get("unms") else {})}
         a.wait(a.call("POST", "/deploy", body), self._say, self.sleep, self.clock, 7200)
         return f"deployed on {part['server']}"
 
