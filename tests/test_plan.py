@@ -139,6 +139,15 @@ def test_host_is_this_servers_real_name_for_the_link(tmp_path):
     assert ("prepare", "192-168-1-111", "host", "sim-ues") in calls
 
 
+def test_a_sims_keys_are_never_kept_with_the_job(tmp_path):
+    calls, ctl = [], []
+    r = runner(tmp_path, {"ran": FakeAgent("ran", calls)}, Svc(calls), ctl)
+    sims = {"blocks": [{"first_imsi": "001010000000001", "key": "465B5CE8B199B49FAA5F0A2EE238A6BC", "opc": "E8ED289DEBA952E4283B54E88E6183CA", "count": 2}], "custom": [], "preset": None}
+    r.start({**base(), "core": {"server": "host", "answers": {"subscribers": sims}}})
+    disk = (tmp_path / pl.PLAN_FILE).read_text()
+    assert "465B5CE8B199B49FAA5F0A2EE238A6BC" not in disk and "E8ED289DEBA952E4283B54E88E6183CA" not in disk and "hidden" in disk
+
+
 def test_mcx_is_a_step_only_when_picked(tmp_path):
     p, _ = pl.validate(base())
     assert "mcx" not in [s["id"] for s in pl.steps(p)]

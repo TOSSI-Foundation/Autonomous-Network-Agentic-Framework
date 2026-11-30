@@ -116,6 +116,18 @@ def validate(plan: dict) -> tuple[dict, list[str]]:
     return out, errs
 
 
+def hide_keys(answers):
+    """The core's answers as the job keeps and shows them: a SIM's K and OPc never (used for the deploy, never kept)."""
+    if not isinstance(answers, dict) or not isinstance(answers.get("subscribers"), dict):
+        return answers
+    sub = answers["subscribers"]
+
+    def masked(x):
+        return {**x, **{k: "hidden" for k in ("key", "opc") if x.get(k)}} if isinstance(x, dict) else x
+    return {**answers, "subscribers": {**sub, "blocks": [masked(b) for b in sub.get("blocks") or []],
+                                       "custom": [masked(c) for c in sub.get("custom") or []]}}
+
+
 def steps(plan: dict) -> list[dict]:
     """The steps of a (validated) plan, in order: {id, title}."""
     c, r = plan["core"], plan["ran"]
@@ -382,6 +394,7 @@ class Runner:
             # a password given for this deploy is used, never kept: the job on disk and on the page shows it as hidden
             self._secret = {"unms_password": (p.get("smo") or {}).get("unms_password", "")}
             shown = {**p, "smo": {**p["smo"], "unms_password": "hidden" if p["smo"]["unms_password"] else ""}} if p.get("smo") else p
+            shown = {**shown, "core": {**shown["core"], "answers": hide_keys(shown["core"]["answers"])}}
             self.job = {"id": time.strftime("%Y%m%d-%H%M%S", time.gmtime(self.clock())), "user": user, "plan": shown,
                         "state": "running", "started": self.clock(), "ended": None, "lines": [],
                         "steps": [{**s, "state": "waiting", "said": ""} for s in steps(p)]}
