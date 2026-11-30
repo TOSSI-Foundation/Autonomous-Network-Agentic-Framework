@@ -61,6 +61,38 @@ def _joined(lines: list[str]) -> list[str]:
     return out
 
 
+# a task of the user plane (its mode, NICs, XDP, DPDK): only a failure in one of these is the UPF mode's fault
+_UPF_TASK = re.compile(r"upf|bess|xdp|dpdk|cndp|sriov|sr-iov|\bvfs?\b|hugepage|multus|user plane|\bn[36]\b", re.I)
+
+
+# the tasks that put the network functions (the UPF among them) in and wait for them: a stop at or after one of these
+# can be the UPF's even when the task's name does not say so
+_NF_TASK = re.compile(r"deploy tossi|running and ready|replace the pods|rollout|wait for", re.I)
+
+
+def _before_nfs(text: str) -> str:
+    """The task the playbook stopped at, when it stopped before any network function (UPF included) was put in; else ''.
+    Such a stop (a package list, a kubeconfig, a chart dependency) is never the UPF mode's fault."""
+    stopped = _failed_task(text)
+    if not stopped or _UPF_TASK.search(stopped) or _NF_TASK.search(stopped):
+        return ""
+    ran = [m.group(1) for m in re.finditer(r"^TASK \[(.+?)\]", text, re.M)]
+    return "" if any(_UPF_TASK.search(t) or _NF_TASK.search(t) for t in ran) else stopped
+
+
+def _failed_task(text: str) -> str:
+    """The Ansible task the playbook stopped at ('' when no task failed): the TASK [..] line before its last fatal."""
+    lines = text.splitlines()
+    for i in range(len(lines) - 1, -1, -1):
+        if lines[i].startswith("fatal:"):
+            for j in range(i - 1, -1, -1):
+                m = re.match(r"TASK \[(.+?)\]", lines[j])
+                if m:
+                    return m.group(1).strip()
+            return ""
+    return ""
+
+
 def _reason(out: str, rc: int) -> str:
     """Why a step's command failed, for a person: Ansible's own words (the failing task's message, or its command's
     last lines), not the last line of make; else the command's last line."""
@@ -744,6 +776,16 @@ class Deployer:
         the mode every server runs, with the reason. -> 'retry' (run the core step again), 'network' (put the
         fallback's host network in place first, then the core step), None (not the UPF, or nothing left to try)."""
         if self._recovers >= UPF_RECOVERS:
+            return None
+        # the playbook stopped at a task that is not the user plane's (live 2026-11-30: apt's package list could not
+        # be read, before any UPF task ran): no UPF pod is then no fault of the UPF mode, and the mode is kept
+        try:
+            with open(os.path.join(self.dir, "logs", f"{tag}-{UPF_STEP}.log"), errors="replace") as fh:
+                stopped = _before_nfs(fh.read())
+        except OSError:
+            stopped = ""
+        if stopped:
+            self.say(f"  the core step stopped at \"{stopped}\", before the user plane: the UPF mode is kept")
             return None
         state = self._upf_state(tag)
         if not state:
