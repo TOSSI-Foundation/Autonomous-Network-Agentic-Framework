@@ -1057,5 +1057,7 @@ if __name__ == "__main__":
         selfupdate.restart(["deploy_agent.api"])
     s = serve(service)
     threading.Thread(target=_follow, args=(service,), daemon=True).start()
+    from deploy_agent import master_intro                   # in the agents registry: integrations by intent (Q200)
+    threading.Thread(target=master_intro.keep, daemon=True).start()
     print(f"TOSSI deploy agent API on http://{s.server_address[0]}:{s.server_address[1]}")
     s.serve_forever()
