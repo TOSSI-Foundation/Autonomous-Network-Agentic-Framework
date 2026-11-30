@@ -262,6 +262,8 @@ class FakeAgent:
         if path == "/e2" and method == "GET":
             return {"rics": [{"name": "ric-host", "context": "host", "addr": "10.0.0.5", "port": 36422}],
                     "stacks": [{"stack": "sim-ues", "connected_to": "ric-host" if self.phase == "healthy" else None}]}
+        if path == "/e2/nodes":
+            return {"ok": True, "nodes": [{"name": "gnb_001_001_00019b", "status": "CONNECTED"}]}
         if path == "/a1" and method == "GET":
             return {"rics": [{"name": "tossi-nrt-ric", "server": "host", "chosen": False}]}
         if path == "/a1" and method == "POST":
@@ -516,3 +518,21 @@ def test_a_failed_xapp_does_not_stop_a1(tmp_path):
     r.start(base(ric={}, smo={}, xapps=["kpimon"]))
     st = {s["id"]: s["state"] for s in r.job["steps"]}
     assert st["xapp:kpimon"] == "failed" and st["a1"] == "ok"
+
+
+def test_e2_is_ok_only_when_the_ric_says_connected(tmp_path):
+    """live 2026-11-30: the E2 step said OK while the RIC's E2 Manager had no node (E2 Setups dropped)."""
+    calls = []
+    ric = FakeAgent("ric", calls)
+    r = runner(tmp_path, {"ric": ric}, Svc([]), [])
+    r.sleep, r.job = (lambda s: None), {"lines": []}
+    assert "gnb_001_001_00019b" in r._e2_seen("host")
+    seen = [{"ok": True, "nodes": []}] * 3 + [{"ok": True, "nodes": [{"name": "gnb_a", "status": "CONNECTED"}]}]
+    ric.call = lambda m, p, b=None, timeout=60: seen.pop(0) if p == "/e2/nodes" else {}
+    assert "gnb_a" in r._e2_seen("host")
+    ric.call = lambda m, p, b=None, timeout=60: {"ok": True, "nodes": [{"name": "gnb_a", "status": "DISCONNECTED"}]} if p == "/e2/nodes" else {}
+    try:
+        r._e2_seen("host")
+        raise AssertionError("no CONNECTED node must fail the step")
+    except RuntimeError as x:
+        assert "no E2 node is CONNECTED" in str(x) and "gnb_a DISCONNECTED" in str(x)

@@ -855,6 +855,7 @@ class Runner:
             for x in p["ric"]["e2"]:
                 stack, server = (p["ran"]["stack"], p["ran"]["server"]) if x["stack"] == "here" else (x["stack"], x["server"])
                 said.append(self._e2(stack, p["ric"]["server"], server))
+            said.append(self._e2_seen(p["ric"]["server"]))
             return "; ".join(said)
         if sid == "a1":
             return self._a1(p)
@@ -1037,6 +1038,30 @@ class Runner:
         finally:
             if ran_server and before and before != ran_server:
                 a.call("POST", "/targets", {"name": before})
+
+    E2_WAIT_S = 600        # the RAN's E2 Setup seen at the RIC within this (its ops agent repairs E2T after 2 min)
+    E2_POLL_S = 15
+
+    def _e2_seen(self, server: str) -> str:
+        """The RIC's own word that the RAN is connected: an E2 node CONNECTED in its E2 Manager (live 2026-11-30: the
+        gNB reached E2 Termination, the E2 Manager did not know E2T and dropped every E2 Setup; the step said OK)."""
+        r = self._agent("ric")
+        if r is None:
+            return "E2 at the RIC: not checked (no RIC deploy agent)"
+        r.call("POST", "/targets", {"name": server})
+        why = ""
+        for i in range(max(1, self.E2_WAIT_S // self.E2_POLL_S)):
+            v = r.call("GET", "/e2/nodes") or {}
+            nodes = v.get("nodes") or []
+            up = [n.get("name", "?") for n in nodes if n.get("status") == "CONNECTED"]
+            if up:
+                return "E2 nodes CONNECTED at the RIC: " + ", ".join(up)
+            why = v.get("why") or (", ".join(f"{n.get('name')} {n.get('status')}" for n in nodes) or "no E2 node known")
+            if i % 4 == 0:
+                self._say(f"  waiting for the RAN's E2 Setup at the RIC ({why})")
+            self.sleep(self.E2_POLL_S)
+        raise RuntimeError(f"no E2 node is CONNECTED at the RIC after {self.E2_WAIT_S // 60} min ({why}): the RAN reaches "
+                           f"E2 Termination but the E2 Manager did not take its E2 Setup")
 
     def _e2_on(self, a: "Agent", stack: str, server: str) -> str:
         v = a.call("GET", "/e2") or {}
