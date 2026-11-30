@@ -370,6 +370,7 @@ class Agent:
             raise RuntimeError(f"the {self.name} deploy agent started no job: {str(job)[:200]}")
         end, said, asked = clock() + timeout_s, "", False
         quiet, last_line = clock(), ""                 # Q184: a long step says its latest log line, ~every 30 s
+        seen = 0                                       # Q185: the job's new log lines, as they come
         while True:
             # the plan was cancelled (Q182): the agent's own job is cancelled too, once; its end is still waited for
             stop = getattr(self, "should_stop", None)
@@ -386,7 +387,17 @@ class Agent:
             if cur and cur != said:
                 say(f"   {self.name}: {cur}")
                 said, quiet = cur, clock()
-            elif clock() - quiet >= 30:
+            # Q185 (operator 2026-11-30: "make it verbose so I can see what is happening"): the job's new lines that say
+            # what it does ([INFO] / [SUCCESS] / [WARN] / [make] / "== ..."), up to 8 a look; never raw command output
+            log = j.get("log") or ""
+            rows = log.splitlines() if isinstance(log, str) else [str(x) for x in log]
+            new = [x.strip() for x in rows[seen:] if re.match(r"^\s*(\[(INFO|SUCCESS|WARN|OK|make|ok)\]|==\s|>>\s|\d+/\d+\s)", x)]
+            if seen and new:
+                for x in new[-8:]:
+                    say(f"      {x[:130]}")
+                quiet, last_line = clock(), new[-1]
+            seen = len(rows)
+            if clock() - quiet >= 30:
                 log = j.get("log") or ""
                 tail = next((x.strip() for x in reversed(log.splitlines() if isinstance(log, str) else list(log))
                              if str(x).strip()), "")

@@ -465,3 +465,15 @@ def test_a_long_agent_step_says_its_latest_log_line():
         t[0] += 20
     a.wait({"id": "j1"}, said.append, sleep, lambda: t[0])
     assert "   smo: AIF" in said and any("Installing peer0" in x for x in said)
+
+
+def test_an_agent_jobs_new_progress_lines_are_said_as_they_come():
+    # Q185: [INFO]/[SUCCESS] lines of the job's log go to the plan log as they come; plain output does not
+    said, t = [], [0.0]
+    logs = ["[INFO] start", "[INFO] start\n[INFO] Installing on peer0\nsome raw output\n[SUCCESS] Network is up"]
+    jobs = iter([{"state": "running", "log": logs[0]}, {"state": "running", "log": logs[1]}, {"state": "ok", "log": logs[1]}])
+    a = pl.Agent("smo", "http://x", "", "/api/smo")
+    a.call = lambda m, p, b=None, timeout=60: next(jobs)
+    a.wait({"id": "j1"}, said.append, lambda s: None, lambda: t[0])
+    assert "      [INFO] Installing on peer0" in said and "      [SUCCESS] Network is up" in said
+    assert not any("raw output" in x for x in said)
