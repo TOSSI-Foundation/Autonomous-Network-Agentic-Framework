@@ -78,7 +78,10 @@ def validate(plan: dict) -> tuple[dict, list[str]]:
            # E2: the RAN stacks this RIC serves, [{stack, server}]; "here" = the plan's own RAN (the default)
            "ric": ({"server": _server(p["ric"]),
                     "e2": [{"stack": str(x.get("stack") or ""), "server": _server(x)} for x in p["ric"].get("e2") or [] if isinstance(x, dict)]
-                    if isinstance(p["ric"].get("e2"), list) else [{"stack": "here", "server": "here"}]}
+                    if isinstance(p["ric"].get("e2"), list) else [{"stack": "here", "server": "here"}],
+                    # A1: which SMO controls this RIC: "" none, "here" the plan's own SMO, else the server of an SMO of ours that
+                    # runs (Q158: a RIC alone, the SMO already there). A RIC answers to one SMO (the SMO agent refuses two).
+                    "a1_from": str(p["ric"].get("a1_from") or "")}
                    if isinstance(p.get("ric"), dict) else None),
            "smo": ({"server": _server(p["smo"]), "components": dict(p["smo"].get("components") or {}),
                     "unms": bool(p["smo"].get("unms")), "unms_password": str(p["smo"].get("unms_password") or ""),
@@ -116,6 +119,17 @@ def validate(plan: dict) -> tuple[dict, list[str]]:
         for x in out["smo"]["a1"]:
             if x != "here" and not NAME.match(x):
                 errs.append("an A1 RIC's name is not valid")
+    if out["ric"] and out["ric"]["a1_from"]:
+        f = out["ric"]["a1_from"]
+        if f == "here" and not out["smo"]:
+            errs.append("A1 from the SMO of this deploy: add the SMO in the TOSSI SMO section, or pick an SMO that runs")
+        elif f == "here" and "here" not in out["smo"]["a1"]:
+            out["smo"]["a1"].append("here")              # one link, said in both sections
+        elif f != "here" and out["smo"] and "here" in out["smo"]["a1"]:
+            errs.append(f"The Near-RT RIC of this deploy can be controlled by one SMO only: the TOSSI SMO section gives it to the "
+                        f"SMO of this deploy, the NRT RIC section to the SMO on {f}. Keep one of the two")
+        elif f != "here" and not NAME.match(f):
+            errs.append("the A1 SMO's server name is not valid")
     if out["xapps"] and not out["ric"]:
         errs.append("xApps run on a Near-RT RIC: add the RIC to the plan")
     if len(set(out["xapps"])) != len(out["xapps"]):
@@ -139,7 +153,7 @@ def hide_keys(answers):
 # 2026-11-30: "I can't tell which step is running, TossiCore or TossiRAN; if something fails, in which part")
 PARTS = {"agents": "DEPLOY AGENTS", "core": "TOSSI CORE", "mcx": "TOSSI CORE MCX", "senf": "TOSSI CORE SENSING",
          "ran-link": "CORE-RAN LINK", "ran": "TOSSI RAN", "ric": "TOSSI NRT RIC", "e2": "E2 RAN-RIC", "smo": "TOSSI SMO",
-         "a1": "A1 SMO-RIC", "check": "FINAL CHECK"}
+         "a1": "A1 SMO-RIC", "a1-ric": "A1 SMO-RIC", "check": "FINAL CHECK"}
 
 
 def part_of(sid: str) -> str:
@@ -180,6 +194,9 @@ def steps(plan: dict) -> list[dict]:
         e2 = [r["stack"] if x["stack"] == "here" else f"{x['stack']} on {x['server']}" for x in plan["ric"].get("e2") or []]
         if e2:
             out.append({"id": "e2", "title": "E2 to that RIC: " + ", ".join(e2)})
+    f = (plan.get("ric") or {}).get("a1_from") or ""
+    if f and f != "here":
+        out.append({"id": "a1-ric", "title": f"A1: the SMO on {f} controls this Near-RT RIC"})
     if plan.get("smo"):
         out.append({"id": "smo", "title": f"SMO on {plan['smo']['server']}"})
         a1 = ["the RIC of this deploy" if x == "here" else x for x in plan["smo"].get("a1") or []]
@@ -204,6 +221,8 @@ def undo_steps(job: dict | None) -> list[dict]:
     for x in reversed(p.get("xapps") or []):
         if f"xapp:{x}" in made:
             out.append({"id": f"undo-xapp:{x}", "title": f"xApp {x} removed"})
+    if "a1-ric" in made:
+        out.append({"id": "undo-a1-ric", "title": f"the SMO on {p['ric'].get('a1_from')} releases this Near-RT RIC"})
     if "a1" in made and "smo" not in made:
         out.append({"id": "undo-a1", "title": "the SMO releases the RICs this deploy gave it over A1"})
     if "smo" in made:
@@ -221,7 +240,8 @@ def undo_steps(job: dict | None) -> list[dict]:
 
 def units(plan: dict) -> list[str]:
     """The deploy agents (systemd units) this plan needs."""
-    need = ["ran"] + (["ric"] if plan.get("ric") else []) + (["smo"] if plan.get("smo") else []) \
+    a1_out = bool((plan.get("ric") or {}).get("a1_from") not in (None, "", "here"))
+    need = ["ran"] + (["ric"] if plan.get("ric") else []) + (["smo"] if plan.get("smo") or a1_out else []) \
         + (["xapp"] if plan.get("xapps") else [])
     return [AGENTS[n][4] for n in need]
 
@@ -500,6 +520,8 @@ class Runner:
             a, name = self._agent("xapp"), sid.split(":", 1)[1]
             a.wait(a.call("POST", f"/xapps/{name}/remove", {"confirm": "remove", "target": p["ric"]["server"]}), self._say, self.sleep, self.clock, 900)
             return f"{name} removed"
+        if sid == "undo-a1-ric":
+            return self._a1_ric(p, False)
         if sid == "undo-a1":
             a = self._agent("smo")
             a.call("POST", "/targets", {"name": p["smo"]["server"]})
@@ -688,6 +710,8 @@ class Runner:
             return "; ".join(said)
         if sid == "a1":
             return self._a1(p)
+        if sid == "a1-ric":
+            return self._a1_ric(p, True)
         if sid.startswith("xapp:"):
             return self._xapp(sid.split(":", 1)[1], p["ric"]["server"])
         if sid == "check":
@@ -787,6 +811,21 @@ class Runner:
             a.wait(a.call("POST", "/a1", {"ric": r["name"], "on": True}), self._say, self.sleep, self.clock, 900)
             said.append(f"{r['name']}: controlled over A1")
         return "; ".join(said)
+
+    def _a1_ric(self, p: dict, on: bool) -> str:
+        """The SMO that runs on ric.a1_from takes (or releases) this plan's Near-RT RIC over A1 (the SMO agent's own choice)."""
+        a, smo = self._agent("smo"), p["ric"]["a1_from"]
+        a.call("POST", "/targets", {"name": smo})
+        rics = (a.call("GET", "/a1") or {}).get("rics") or []
+        r = next((x for x in rics if x.get("server") == p["ric"]["server"]), None)
+        if r is None:
+            raise RuntimeError(f"the SMO agent sees no Near-RT RIC on {p['ric']['server']} yet")
+        if bool(r.get("chosen")) == on:
+            return f"{r['name']}: {'already controlled by' if on else 'not controlled by'} the SMO on {smo}"
+        if on and r.get("held_by"):
+            raise RuntimeError(f"{r['name']} is controlled by the SMO on {', '.join(r['held_by'])}: a RIC answers to one SMO")
+        a.wait(a.call("POST", "/a1", {"ric": r["name"], "on": on}), self._say, self.sleep, self.clock, 900)
+        return f"{r['name']}: {'controlled by' if on else 'released by'} the SMO on {smo}"
 
     def _e2(self, stack: str, server: str, ran_server: str | None = None) -> str:
         """The RAN stack connected to the plan's RIC over E2 (the RAN deploy agent's E2 choice; it redeploys the stack)."""

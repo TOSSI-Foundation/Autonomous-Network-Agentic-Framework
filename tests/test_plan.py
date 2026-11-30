@@ -393,3 +393,16 @@ def test_earlier_plan_jobs_are_kept_and_read_by_id(tmp_path):
     assert r.job_by_id("20261130-000000") == (200, {"job": {"id": "20261130-000000", "state": "ok", "lines": ["job 0"], "steps": []}})
     assert r.job_by_id("20261132-000000")[1]["job"]["lines"] == ["job 2"]
     assert r.job_by_id("../etc")[0] == 400 and r.job_by_id("20261199-000000")[0] == 404
+
+
+def test_ric_a1_from_an_smo_that_runs_and_the_one_smo_rule():
+    base = {"core": {"server": "host"}, "ran": {"server": "host", "stack": "sim-ues"}, "xapps": []}
+    p, errs = pl.validate({**base, "ric": {"server": "host", "a1_from": "edge1"}})
+    assert errs == [] and [s for s in pl.steps(p) if s["id"] == "a1-ric"][0]["title"] == "A1: the SMO on edge1 controls this Near-RT RIC"
+    assert "tossi-smo-deploy.service" in pl.units(p)
+    p, errs = pl.validate({**base, "ric": {"server": "host", "a1_from": "edge1"}, "smo": {"server": "host", "a1": ["here"]}})
+    assert any("one SMO only" in e for e in errs)
+    p, errs = pl.validate({**base, "ric": {"server": "host", "a1_from": "here"}, "smo": {"server": "host", "a1": []}})
+    assert errs == [] and p["smo"]["a1"] == ["here"]                    # one link, said in both sections
+    p, errs = pl.validate({**base, "ric": {"server": "host", "a1_from": "here"}})
+    assert any("add the SMO" in e for e in errs)
