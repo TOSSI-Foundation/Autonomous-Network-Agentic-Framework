@@ -692,12 +692,12 @@ class Runner:
         if sid == "core":
             return self._core(p["core"])
         if sid == "senf":
-            r = self.svc.senf_switch(p["core"]["senf"], p["core"]["server"])
+            r = self.svc.senf_switch(p["core"]["senf"], self._real(p["core"]["server"]))
             if not r.get("ok"):
                 raise RuntimeError(r.get("why") or "the SenF step did not go through")
             return f"Sensing is {'on' if p['core']['senf'] else 'off'}" + ("" if r.get("changed") else " already: nothing changed")
         if sid == "mcx":
-            return self._mcx(p["core"]["server"])
+            return self._mcx(self._real(p["core"]["server"]))    # Q180: "no TossiCore deployed on host"
         if sid == "ran-link":
             # the link looks servers up by their own names: "host" (the page's name for this server) is its real name there
             # (Q9 live test 11-30: "no TossiCore server named host")

@@ -120,7 +120,7 @@ def test_sensing_on_or_off_is_a_step_only_when_chosen(tmp_path, monkeypatch):
     r = runner(tmp_path, {"ran": FakeAgent("ran", calls)}, Svc(calls), ctl)
     r.start({**base(), "core": {"server": "host", "answers": None, "senf": False}})
     assert r.job["state"] == "ok", r.job["lines"]
-    assert saved == [False] and ("senf", "host", False) in calls
+    assert saved == [False] and ("senf", "192-168-1-111", False) in calls   # the real name (Q180)
 
 
 def test_the_sensing_page_keeps_the_on_off_choice(tmp_path):
@@ -359,7 +359,7 @@ def test_mcx_is_turned_on_after_the_core(tmp_path):
     r = runner(tmp_path, {"ran": FakeAgent("ran", calls)}, Svc(calls), ctl)
     r.start({**base(), "core": {"server": "host", "answers": None, "mcx": True}})
     assert r.job["state"] == "ok", r.job["lines"]
-    assert ("mcx", "host", True) in calls
+    assert ("mcx", "192-168-1-111", True) in calls
 
 
 def test_a_restart_mid_plan_is_said(tmp_path):

@@ -431,8 +431,19 @@ def upf_route_cmds(gnb: str, ns: str = CORE_NS, kube: str = "kubectl") -> str:
     restarted to (it reads the routes when it starts). Says ALREADY / PROGRAMMED / ROUTECTL-RESTARTED / NO-UPF /
     NO-GATEWAY on its last line. Live 2026-11-14: without it every downlink packet to the gNB on three was dropped."""
     sel = f"--label io.kubernetes.pod.name=upf-0 --label io.kubernetes.pod.namespace={ns} --state Running -q"
+    # the eUPF (Q180, live 11-30: "NO-UPF" with an eUPF core): its XDP program looks routes up in the pod's own kernel
+    # table, so the gNB's /32 via the access gateway is all it needs (no routectl, nothing to restart)
+    eupf = (
+        f"e=$(crictl ps --name '^eupf$' --label io.kubernetes.pod.namespace={ns} --state Running -q | head -1); "
+        "[ -n \"$e\" ] || { echo NO-UPF; exit 0; }; "
+        "pid=$(crictl inspect --output go-template --template '{{.info.pid}}' \"$e\"); "
+        "gw=$(nsenter -t \"$pid\" -n ip -4 route show dev access | grep -o 'via [0-9.]*' | awk '{print $2}' | sort -u | head -1); "
+        "[ -n \"$gw\" ] || { echo NO-GATEWAY; exit 0; }; "
+        f"if nsenter -t \"$pid\" -n ip -4 route get {gnb} | grep -q ' dev access'; then echo \"ALREADY via $gw\"; exit 0; fi; "
+        f"nsenter -t \"$pid\" -n ip route replace {gnb}/32 via \"$gw\" dev access || {{ echo FAILED; exit 1; }}; "
+        "echo \"PROGRAMMED via $gw (eUPF)\"; exit 0")
     return (
-        f"cid=$(crictl ps --name '^bessd$' {sel} | head -1); [ -n \"$cid\" ] || {{ echo NO-UPF; exit 0; }}; "
+        f"cid=$(crictl ps --name '^bessd$' {sel} | head -1); [ -n \"$cid\" ] || {{ {eupf}; }}; "
         "pid=$(crictl inspect --output go-template --template '{{.info.pid}}' \"$cid\"); "
         "gw=$(nsenter -t \"$pid\" -n ip -4 route show dev access | grep -o 'via [0-9.]*' | awk '{print $2}' | sort -u | head -1); "
         "[ -n \"$gw\" ] || { echo NO-GATEWAY; exit 0; }; "

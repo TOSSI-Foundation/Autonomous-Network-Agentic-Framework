@@ -550,3 +550,11 @@ def test_the_ran_pings_the_dns_server_the_core_gives_its_ues():
 def test_a_stack_that_declares_its_software_ues_gets_sims():
     assert ranlink.has_ues({"name": "isac-live-sim", "needs": ["core", "hostnet", "isac-service"], "sim_ues": 1}, {})
     assert not ranlink.has_ues({"name": "split72-gnb", "needs": ["core", "hostnet"]}, {})
+
+
+def test_the_upf_route_is_set_in_an_eupf_too():
+    # Q180 (live 11-30): an eUPF core answered NO-UPF; its route goes in the eupf container's network namespace
+    cmd = ranlink.upf_route_cmds("192.168.1.113")
+    assert "--name '^eupf$'" in cmd and "PROGRAMMED via $gw (eUPF)" in cmd
+    assert cmd.index("--name '^bessd$'") < cmd.index("--name '^eupf$'")      # BESS first, as before
+    assert "NO-UPF" in cmd.split("--name '^eupf$'")[1]                        # neither: NO-UPF, as before
