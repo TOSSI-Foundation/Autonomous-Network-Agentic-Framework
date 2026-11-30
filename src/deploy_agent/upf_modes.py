@@ -134,7 +134,7 @@ while time.time() < end:
         f, a = s.recvfrom(64)
     except socket.timeout:
         continue
-    if a[2] != 4 and len(f) >= 42 and f[12:14] == b"\x08\x06" and f[20:22] == b"\x00\x02" and f[32:38] == me:
+    if a[2] != 4 and len(f) >= 42 and f[12:14] == b"\x08\x06" and f[20:22] == b"\x00\x02" and f[32:38] == me and socket.inet_ntoa(f[28:32]) in ips:
         seen.add((socket.inet_ntoa(f[28:32]), f[22:28].hex(":")))
 for ip, mac in sorted(seen):
     print("@@CLAIM", ip, mac)' "$dn" "''' + " ".join(netplan.candidate_ips()) + '''"
