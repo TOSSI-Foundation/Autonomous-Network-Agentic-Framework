@@ -31,15 +31,15 @@ steps:
     owned: false
   # a step's record hashes what it is deployed from (release, playbook, its manifest template): a changed template
   # with the same release was 'already in place' (2026-10-29: semantic memory switched on, never applied)
-  - name: switch
-    title: TOSSI switch (agents on and off)
+  - name: agent-control
+    title: TOSSI Agent Control
     # not an agent (Q137, operator 2026-11-29: "the on/off must not depend on an agent"): systemd listens on its port and runs
-    # deps/switch/files/tossi_switch.py once per request; the NMS turns every agent and TOSSI service on and off through it
-    check: "test \"$(cat {state_dir}/switch.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && find deps/switch -type f -not -path */__pycache__/* -print0 | sort -z | xargs -0 cat | sha256sum | cut -c1-12)\" && systemctl is-active -q tossi-switch.socket"
+    # deps/agent-control/files/tossi_agent_control.py once per request; the NMS turns every agent and TOSSI service on and off through it
+    check: "test \"$(cat {state_dir}/agent-control.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && find deps/agent-control -type f -not -path */__pycache__/* -print0 | sort -z | xargs -0 cat | sha256sum | cut -c1-12)\" && systemctl is-active -q tossi-agent-control.socket"
     run_on: host
-    apply: "{release.dir}/tossi make --target host tossi-switch-install && echo \"{fingerprint}-$(cd {release.dir} && find deps/switch -type f -not -path */__pycache__/* -print0 | sort -z | xargs -0 cat | sha256sum | cut -c1-12)\" > {state_dir}/switch.done"
+    apply: "{release.dir}/tossi make --target host tossi-agent-control-install && echo \"{fingerprint}-$(cd {release.dir} && find deps/agent-control -type f -not -path */__pycache__/* -print0 | sort -z | xargs -0 cat | sha256sum | cut -c1-12)\" > {state_dir}/agent-control.done"
     owned: true
-    undo: "{release.dir}/tossi make --target host tossi-switch-uninstall"
+    undo: "{release.dir}/tossi make --target host tossi-agent-control-uninstall"
   - name: nms
     title: NMS
     check: "test \"$(cat {state_dir}/nms.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/vars/main.yml {release.dir}/deps/TossiANAF/TossiANAF.yml {release.dir}/deps/TossiANAF/templates/nms.yaml.j2 | sha256sum | cut -c1-12)\" && curl -fsS -m 5 -o /dev/null http://127.0.0.1:5000/"
