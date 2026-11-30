@@ -250,3 +250,32 @@ if __name__ == "__main__":
             print(f"FAIL {name}: {type(e).__name__}: {e}")
     print("ALL PASS" if not fails else f"{fails} FAILED")
     sys.exit(1 if fails else 0)
+
+
+def test_set_upf_route_works_on_an_eupf_without_routectl():
+    # Q41/Q180 (live 2026-11-30, an eUPF core): no bessd in upf-0; the eupf container is found and the route set in its
+    # network namespace; the eUPF reads the kernel table, so the result is the route itself (no routectl wait)
+    ran: list = []
+
+    def crictl(args):
+        if "--name '^bessd$'" in args:
+            return ""
+        if "--name '^eupf$'" in args:
+            return "cid-eupf"
+        return "4242" if args.startswith("inspect") else ""
+
+    def node_exec(cmd):
+        ran.append(cmd)
+        if "addr show dev access" in cmd:
+            return "3: access    inet 192.168.252.3/24 brd 192.168.252.255 scope global access"
+        if "route show dev access" in cmd:
+            return "172.20.0.0/16 via 192.168.252.1 dev access"
+        if "route get" in cmd:
+            return "192.168.1.113 via 192.168.252.1 dev access src 192.168.252.3"
+        return ""
+    infra.node_tools.crictl = crictl
+    infra.node_tools.node_exec = node_exec
+    r = infra._set_upf_route({"dst": "192.168.1.113", "dev": "access"}, True, False)
+    assert r.ok, r.detail
+    assert any(c.startswith("nsenter -t 4242 -n ip route replace 192.168.1.113/32 via 192.168.252.1 dev access") for c in ran)
+    assert "eUPF" in r.detail

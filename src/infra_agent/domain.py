@@ -870,16 +870,23 @@ def _restart_upf_container(a, authz, dry):
     return ActionResult(False, f"{name} of {ns}/{pod} did not come back after stop ({out.strip()[:120]})")
 
 
+def _upf_netns() -> tuple[str, str]:
+    """(a PID inside the UPF pod's network namespace, "bess" | "eupf"), ("", "") when no UPF runs. No UPF container
+    holds NET_ADMIN, so routes are set from the node, in that namespace. The eUPF (Q41/Q180, 2026-11-30): its XDP
+    program looks routes up in that namespace's own table."""
+    for name, extra, kind in (("bessd", "--label io.kubernetes.pod.name=upf-0 ", "bess"), ("eupf", "", "eupf")):
+        cid = (node_tools.crictl(f"ps --name '^{name}$' {extra}--label io.kubernetes.pod.namespace={TOSSICORE_NS} "
+                                 f"--state Running -q").strip().splitlines() or [""])[0]
+        if cid and "[" not in cid:
+            pid = node_tools.crictl(f"inspect --output go-template --template '{{{{.info.pid}}}}' {cid}").strip()
+            if pid.isdigit():
+                return pid, kind
+    return "", ""
+
+
 def _upf_netns_pid() -> str:
-    """A PID inside the UPF pod's network namespace (no UPF container holds NET_ADMIN, so routes are set from
-    the node, in that namespace)."""
-    cid = (node_tools.crictl(f"ps --name '^bessd$' --label io.kubernetes.pod.name=upf-0 "
-                             f"--label io.kubernetes.pod.namespace={TOSSICORE_NS} --state Running -q")
-           .strip().splitlines() or [""])[0]
-    if not cid or "[" in cid:
-        return ""
-    pid = node_tools.crictl(f"inspect --output go-template --template '{{{{.info.pid}}}}' {cid}").strip()
-    return pid if pid.isdigit() else ""
+    """A PID inside the UPF pod's network namespace (BESS's upf-0 or the eUPF)."""
+    return _upf_netns()[0]
 
 
 def _set_upf_route(a, authz, dry):
@@ -899,9 +906,9 @@ def _set_upf_route(a, authz, dry):
         return ActionResult(False, f"refused: dev must be access|core and dst a host/subnet (got {dev!r}, {dst!r})", dry)
     if not authz:
         return ActionResult(False, "BLOCKED (authz)", dry)
-    pid = _upf_netns_pid()
+    pid, kind = _upf_netns()
     if not pid:
-        return ActionResult(False, "no running bessd in upf-0 to reach its network namespace", dry)
+        return ActionResult(False, "no running UPF (bessd in upf-0, or the eUPF) to reach its network namespace", dry)
     ns = f"nsenter -t {pid} -n"
     addr = node_tools.node_exec(f"{ns} ip -4 -o addr show dev {dev}")
     m = re.search(r"inet (\d+\.\d+\.\d+\.\d+/\d+)", addr)
@@ -932,6 +939,11 @@ def _set_upf_route(a, authz, dry):
     out = node_tools.node_exec(f"{ns} {cmd}")
     if "[stderr]" in out or "[node-exec-error]" in out:
         return ActionResult(False, f"{cmd} failed: {out[:160]}")
+    if kind == "eupf":                                   # the eUPF reads the kernel table itself: nothing to program
+        now = node_tools.node_exec(f"{ns} ip -4 route get {net.network_address}")
+        ok = f"dev {dev}" in now
+        return ActionResult(ok, f"eUPF: {cmd} (was: {old or 'none'}); the route now: {now.strip()[:120]} (backup {path})",
+                            undo=_undo(path))
     table = "accessRoutes" if dev == "access" else "coreRoutes"
     for _ in range(12):                                  # routectl sees the netlink event and programs BESS
         time.sleep(5)
@@ -1364,7 +1376,7 @@ def _restore_upf_backup(a, authz, dry):
             return ActionResult(True, f"[dry-run] in upf-0: {' ; '.join(cmds)}", True)
         pid = _upf_netns_pid()
         if not pid:
-            return ActionResult(False, "no running bessd in upf-0 to reach its network namespace", dry)
+            return ActionResult(False, "no running UPF (bessd in upf-0, or the eUPF) to reach its network namespace", dry)
         ns = f"nsenter -t {pid} -n"
         outs = [node_tools.node_exec(f"{ns} {c}") for c in cmds]
         now = node_tools.node_exec(f"{ns} ip route show {dst}").strip()
