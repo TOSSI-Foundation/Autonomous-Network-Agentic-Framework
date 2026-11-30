@@ -748,3 +748,18 @@ def test_conformance_catches_an_adapter_that_breaks_the_contract():
                             update=[PatchOp("replace", "/members", 3)])
     out = conformance.run(lambda: Leaky(T, sys_), [case])
     assert any("C1" in f for f in out) and any("C2" in f for f in out) and any("C3" in f for f in out)
+
+
+
+def test_a_long_ansible_failure_printed_over_several_lines_is_read():
+    from deploy_agent import engine as eng
+    out = """TASK [no other IMS here] ****
+fatal: [node1]: FAILED! => {
+    "assertion": "x",
+    "changed": false,
+    "msg": "Another IMS holds the IMS ports on this server. An IMS started by hand stops with: tossi-ims-up.sh down"
+}
+
+PLAY RECAP ****
+make: *** [Makefile:94: tossi-ims-install] Error 2"""
+    assert eng._reason(out, 2).startswith("Another IMS holds the IMS ports")

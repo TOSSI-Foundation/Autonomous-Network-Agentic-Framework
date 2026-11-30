@@ -43,10 +43,28 @@ def _takes_lines(run) -> bool:
         return False
 
 
+def _joined(lines: list[str]) -> list[str]:
+    """Ansible prints a failed task's result over several lines (`=> {` ... `}`) when it is long: one line again, so its
+    msg is read (live 11-30: the IMS step said only "make: Error 2", its own words were in the log)."""
+    out, i = [], 0
+    while i < len(lines):
+        x = lines[i]
+        if re.match(r"^(?:fatal|failed): \[[^\]]+\].*=> \{\s*$", x):
+            j = i + 1
+            while j < len(lines) and lines[j].rstrip() != "}":
+                j += 1
+            out.append(x.rstrip() + " ".join(l.strip() for l in lines[i + 1:j]) + " }")
+            i = j + 1
+            continue
+        out.append(x)
+        i += 1
+    return out
+
+
 def _reason(out: str, rc: int) -> str:
     """Why a step's command failed, for a person: Ansible's own words (the failing task's message, or its command's
     last lines), not the last line of make; else the command's last line."""
-    lines = (out or "").splitlines()
+    lines = _joined((out or "").splitlines())
     fails = [i for i, x in enumerate(lines) if _FAIL.match(x)]
     if fails:
         # the failing task's first failure: in a loop, the items after it often only failed because of it

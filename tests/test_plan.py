@@ -426,5 +426,6 @@ def test_the_core_step_says_the_core_deploys_own_steps_not_their_details(tmp_pat
     r = runner(tmp_path, {"ran": FakeAgent("ran", calls)}, svc, ctl)
     r.start({**base(), "core": {"server": "host", "answers": {}}})
     core = [x for x in r.job["lines"] if "TOSSI CORE |" in x]
-    assert core == ["  TOSSI CORE | TossiCore network functions \u2026", "  TOSSI CORE | TossiCore network functions: done"], r.job["lines"]
+    assert core == ["  TOSSI CORE | TossiCore network functions \u2026", "  TOSSI CORE | helm upgrade core",
+                    "  TOSSI CORE | TossiCore network functions: done"], r.job["lines"]
     assert all(s.get("started") for s in r.job["steps"] if s["state"] in ("ok", "failed"))

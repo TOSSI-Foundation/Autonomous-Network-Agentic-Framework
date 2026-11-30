@@ -748,10 +748,15 @@ class Runner:
 
     def _relay_core(self, seen: int) -> int:
         lines = list(getattr(self.svc, "lines", None) or [])
+        # its steps, and (Q181, operator 2026-11-30: "a little more verbose, or it feels stuck") each step's own tasks,
+        # indented under it; never a command's output
         for line in lines[seen:]:
             m = re.match(r"^\d\d:\d\d:\d\d {3}(\S.*)$", str(line))
+            d = None if m else re.match(r"^\d\d:\d\d:\d\d {7}(\S.*)$", str(line))
             if m:
                 self._say(m.group(1)[:140])
+            elif d:
+                self._say("   " + d.group(1)[:120])
         return len(lines)
 
     def _mcx(self, server: str) -> str:
