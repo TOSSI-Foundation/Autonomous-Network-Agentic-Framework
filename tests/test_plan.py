@@ -451,3 +451,17 @@ def test_a_cancel_stops_after_the_running_step_and_takes_down_what_was_made(tmp_
     assert ("ran", "POST", "/stacks/sim-ues/stop") in calls          # what it made (the RAN) is taken down
     assert any("CANCELLED after" in x for x in r.job["lines"])
     assert r.cancel("cancel")[0] == 409                                # nothing runs any more
+
+
+def test_a_long_agent_step_says_its_latest_log_line():
+    # Q184 (live 11-30: the SMO's AIF step ran 20+ min with one line): every ~30 s the latest log line is said
+    said, t = [], [0.0]
+    jobs = iter([{"state": "running", "steps": [{"label": "AIF", "state": "current"}], "log": "a\nInstalling peer0"}] * 3
+                + [{"state": "ok", "log": ""}])
+    a = pl.Agent("smo", "http://x", "", "/api/smo")
+    a.call = lambda m, p, b=None, timeout=60: next(jobs)
+
+    def sleep(s):
+        t[0] += 20
+    a.wait({"id": "j1"}, said.append, sleep, lambda: t[0])
+    assert "   smo: AIF" in said and any("Installing peer0" in x for x in said)

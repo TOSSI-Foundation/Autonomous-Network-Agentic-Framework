@@ -979,6 +979,8 @@ class Linker:
             raise RuntimeError(f"the UPF's route back to the gNB {gnb} was not set: {last[:200] or f'exit {rc}'}")
         said = {"ALREADY": "it already had it", "PROGRAMMED": "routectl put it in BESS",
                 "ROUTECTL-RESTARTED": "routectl restarted to put it in BESS"}[last.split()[0]]
+        if "(eUPF)" in last:                          # the eUPF reads the route itself (Q184: not "in BESS")
+            said, last = "set in the eUPF's network", last.replace(" (eUPF)", "")
         say(f"   the UPF's route back to the gNB {gnb} {last.split(' ', 1)[1] if ' ' in last else ''}: {said}; kept for "
             f"every later TossiCore deploy")
 

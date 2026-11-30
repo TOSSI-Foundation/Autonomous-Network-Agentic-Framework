@@ -369,6 +369,7 @@ class Agent:
         if not jid:
             raise RuntimeError(f"the {self.name} deploy agent started no job: {str(job)[:200]}")
         end, said, asked = clock() + timeout_s, "", False
+        quiet, last_line = clock(), ""                 # Q184: a long step says its latest log line, ~every 30 s
         while True:
             # the plan was cancelled (Q182): the agent's own job is cancelled too, once; its end is still waited for
             stop = getattr(self, "should_stop", None)
@@ -384,7 +385,15 @@ class Agent:
             cur = next((s.get("label") for s in reversed(j.get("steps") or []) if s.get("state") == "current"), "")
             if cur and cur != said:
                 say(f"   {self.name}: {cur}")
-                said = cur
+                said, quiet = cur, clock()
+            elif clock() - quiet >= 30:
+                log = j.get("log") or ""
+                tail = next((x.strip() for x in reversed(log.splitlines() if isinstance(log, str) else list(log))
+                             if str(x).strip()), "")
+                if tail and tail != last_line:
+                    say(f"      {str(tail)[:130]}")
+                    last_line = tail
+                quiet = clock()
             if st == "ok":
                 return
             if st in ("failed", "cancelled"):
