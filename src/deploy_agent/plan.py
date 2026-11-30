@@ -68,7 +68,9 @@ def validate(plan: dict) -> tuple[dict, list[str]]:
                     # Sensing (SenF): True on, False off, None = as it is (Q132)
                     "senf": core.get("senf") if isinstance(core.get("senf"), bool) else None},
            "ran": {"server": _server(ran), "stack": str(ran.get("stack") or ""),
-                   "settings": {str(k): str(v) for k, v in (ran.get("settings") or {}).items()} if isinstance(ran.get("settings"), dict) else {}},
+                   "settings": {str(k): str(v) for k, v in (ran.get("settings") or {}).items()} if isinstance(ran.get("settings"), dict) else {},
+                   # its settings were changed on the page (the RAN configs editor saved them): a running stack is deployed again
+                   "redeploy": bool(ran.get("redeploy"))},
            # E2: the RAN stacks this RIC serves, [{stack, server}]; "here" = the plan's own RAN (the default)
            "ric": ({"server": _server(p["ric"]),
                     "e2": [{"stack": str(x.get("stack") or ""), "server": _server(x)} for x in p["ric"].get("e2") or [] if isinstance(x, dict)]
@@ -149,6 +151,35 @@ def steps(plan: dict) -> list[dict]:
             out.append({"id": "a1", "title": "A1 from the SMO: " + ", ".join(a1)})
     out += [{"id": f"xapp:{x}", "title": f"xApp {x} on the RIC"} for x in plan.get("xapps") or []]
     out.append({"id": "check", "title": "every part checked"})
+    return out
+
+
+KEPT = re.compile(r"kept|already|nothing changed", re.I)
+
+
+def undo_steps(job: dict | None) -> list[dict]:
+    """What a finished deploy MADE, to take down in reverse order (Q143, operator 2026-11-30: "where is the destroy
+    button?"). A part the deploy only kept (it ran already) is never in it: a running core stays unless that deploy made it."""
+    if not job or job.get("state") not in ("ok", "failed") or job.get("kind") == "destroy":
+        return []
+    p = job.get("plan") or {}
+    made = {s["id"] for s in job.get("steps") or [] if s.get("state") == "ok" and not KEPT.search(str(s.get("said") or ""))}
+    out = []
+    for x in reversed(p.get("xapps") or []):
+        if f"xapp:{x}" in made:
+            out.append({"id": f"undo-xapp:{x}", "title": f"xApp {x} removed"})
+    if "a1" in made and "smo" not in made:
+        out.append({"id": "undo-a1", "title": "the SMO releases the RICs this deploy gave it over A1"})
+    if "smo" in made:
+        out.append({"id": "undo-smo", "title": f"SMO on {p['smo']['server']} stopped"})
+    if "e2" in made and "ran" not in made:
+        out.append({"id": "undo-e2", "title": "E2 to the RIC turned off for the RAN stacks this deploy connected"})
+    if "ric" in made:
+        out.append({"id": "undo-ric", "title": f"Near-RT RIC on {p['ric']['server']} stopped"})
+    if "ran" in made:
+        out.append({"id": "undo-ran", "title": f"{p['ran']['stack']} on {p['ran']['server']} stopped"})
+    if "core" in made:
+        out.append({"id": "undo-core", "title": f"TossiCore on {p['core']['server']} destroyed"})
     return out
 
 
@@ -350,7 +381,100 @@ class Runner:
         self.job["lines"] = [*self.job["lines"], line][-400:]
 
     def view(self) -> dict:
-        return {"job": self.job}
+        return {"job": self.job, "destroy": undo_steps(self.job)}
+
+    def destroy(self, confirm: str, user: str = "admin") -> tuple[int, dict]:
+        """The last deploy taken down: what it made, in reverse, each part by its own agent (Q143)."""
+        undo = undo_steps(self.job)
+        if confirm != "destroy":
+            return 200, {"ok": True, "would_remove": undo}
+        with self.lock:
+            if self.job and self.job.get("state") == "running":
+                return 409, {"ok": False, "why": "a deploy or destroy is running"}
+            if not undo:
+                return 400, {"ok": False, "why": "the last deploy made nothing that is still there to remove"}
+            made_by = self.job
+            self.job = {"id": time.strftime("%Y%m%d-%H%M%S", time.gmtime(self.clock())), "kind": "destroy", "user": user,
+                        "plan": made_by["plan"], "of": made_by.get("id"), "state": "running", "started": self.clock(), "ended": None,
+                        "lines": [], "steps": [{**s, "state": "waiting", "said": ""} for s in undo]}
+            self._save()
+            self.thread(target=self._run_undo, daemon=True).start()
+        return 202, {"ok": True, "job": self.job}
+
+    def _run_undo(self) -> None:
+        p, n = self.job["plan"], len(self.job["steps"])
+        for i, s in enumerate(self.job["steps"], 1):
+            s["state"] = "running"
+            self._save()
+            t0 = self.clock()
+            self._say(f"[{i}/{n}] {s['title']}")
+            try:
+                said = self._undo(s["id"], p) or "done"
+                s.update(state="ok", said=said)
+                self._say(f"      ok in {self._took(t0)}: {said}")
+            except Exception as e:  # noqa: BLE001 — said; the next parts are still taken down
+                s.update(state="failed", said=str(e)[:500])
+                self._say(f"      FAILED after {self._took(t0)}: {str(e)[:500]}")
+            self._save()
+        bad = [s for s in self.job["steps"] if s["state"] == "failed"]
+        self.job.update(state="failed" if bad else "ok", ended=self.clock())
+        self._say(f"== done in {self._took(self.job['started'])}: " +
+                  ("these are still there: " + "; ".join(s["title"] for s in bad) if bad else "everything this deploy made is removed"))
+        self._save()
+
+    def _undo(self, sid: str, p: dict) -> str:
+        if sid.startswith("undo-xapp:"):
+            a, name = self._agent("xapp"), sid.split(":", 1)[1]
+            a.wait(a.call("POST", f"/xapps/{name}/remove", {"confirm": "remove", "target": p["ric"]["server"]}), self._say, self.sleep, self.clock, 900)
+            return f"{name} removed"
+        if sid == "undo-a1":
+            a = self._agent("smo")
+            a.call("POST", "/targets", {"name": p["smo"]["server"]})
+            rics = (a.call("GET", "/a1") or {}).get("rics") or []
+            gone = []
+            for want in p["smo"].get("a1") or []:
+                r = next((x for x in rics if x.get("server") == (p.get("ric") or {}).get("server")), None) if want == "here" else \
+                    next((x for x in rics if x.get("name") == want), None)
+                if r and r.get("chosen"):
+                    a.wait(a.call("POST", "/a1", {"ric": r["name"], "on": False}), self._say, self.sleep, self.clock, 900)
+                    gone.append(r["name"])
+            return "released " + ", ".join(gone) if gone else "nothing to release"
+        if sid in ("undo-smo", "undo-ric"):
+            name = sid[5:]
+            a = self._agent(name)
+            a.call("POST", "/targets", {"name": p[name]["server"]})
+            a.wait(a.call("POST", "/stop", {"confirm": "stop"}), self._say, self.sleep, self.clock, 3600)
+            return "stopped"
+        if sid == "undo-e2":
+            a, done = self._agent("ran"), []
+            for x in p["ric"].get("e2") or []:
+                stack, server = (p["ran"]["stack"], p["ran"]["server"]) if x["stack"] == "here" else (x["stack"], x["server"])
+                a.call("POST", "/targets", {"name": server})
+                r = a.call("POST", "/e2", {"stack": stack, "e2": "off", "apply": True}) or {}
+                if r.get("id"):
+                    a.wait(r, self._say, self.sleep, self.clock, 1800)
+                done.append(stack)
+            return "E2 off for " + ", ".join(done)
+        if sid == "undo-ran":
+            a, r = self._agent("ran"), p["ran"]
+            before = (a.call("GET", "/targets") or {}).get("selected")
+            a.call("POST", "/targets", {"name": r["server"]})
+            try:
+                a.wait(a.call("POST", f"/stacks/{r['stack']}/stop", {"user": "tossi-plan"}), self._say, self.sleep, self.clock)
+            finally:
+                if before and before != r["server"]:
+                    a.call("POST", "/targets", {"name": before})
+            return f"{r['stack']} stopped"
+        if sid == "undo-core":
+            code, body = self.svc.destroy("destroy", p["core"]["server"])
+            if code != 202:
+                raise RuntimeError(body.get("why") or f"refused ({code})")
+            while self.svc.running and self.svc.running.is_alive():
+                self.sleep(5)
+            if not (self.svc.last or {}).get("ok"):
+                raise RuntimeError(f"the TossiCore destroy stopped: {(self.svc.last or {}).get('why', '')}")
+            return "TossiCore destroyed"
+        raise RuntimeError(f"unknown step {sid}")
 
     # -- start --
     def facts(self, servers: list[str]) -> dict[str, dict | None]:
@@ -543,7 +667,8 @@ class Runner:
                 a.call("PUT", f"/stacks/{r['stack']}/settings", {"settings": new})
                 self._say(f"      {r['stack']}: settings saved ({', '.join(sorted(k for k in r['settings'] if have.get(k) != r['settings'][k]))})")
                 changed = True
-        if not changed and any(x.get("stack") == r["stack"] and x.get("server") == r["server"] and x.get("state") == "running" for x in run):
+        if not changed and not r.get("redeploy") and \
+                any(x.get("stack") == r["stack"] and x.get("server") == r["server"] and x.get("state") == "running" for x in run):
             if before and before != r["server"]:
                 a.call("POST", "/targets", {"name": before})
             return f"{r['stack']} already runs on {r['server']}: kept"

@@ -148,6 +148,39 @@ def test_a_sims_keys_are_never_kept_with_the_job(tmp_path):
     assert "465B5CE8B199B49FAA5F0A2EE238A6BC" not in disk and "E8ED289DEBA952E4283B54E88E6183CA" not in disk and "hidden" in disk
 
 
+def test_destroy_takes_down_only_what_the_deploy_made_in_reverse(tmp_path):
+    calls, ctl = [], []
+    agents = {n: FakeAgent(n, calls, xapps=[{"name": "kpimon", "installed": False}]) for n in ("ran", "ric", "smo", "xapp")}
+    r = runner(tmp_path, agents, Svc(calls, deployed=True), ctl)        # TossiCore runs already: kept, never destroyed
+    r.start(base(ric={}, smo={}, xapps=["kpimon"]))
+    assert r.job["state"] == "ok", r.job["lines"]
+    undo = [s["id"] for s in pl.undo_steps(r.job)]
+    assert undo == ["undo-xapp:kpimon", "undo-smo", "undo-ric", "undo-ran"]          # reverse; no core (it was kept)
+    assert r.destroy("")[1]["would_remove"][0]["title"] == "xApp kpimon removed"     # a preview changes nothing
+    calls.clear()
+    code, _ = r.destroy("destroy")
+    assert code == 202 and r.job["kind"] == "destroy" and r.job["state"] == "ok", r.job["lines"]
+    posts = [c[0] + " " + c[2] for c in calls if c[1] == "POST" and c[2] != "/targets"]
+    assert posts == ["xapp /xapps/kpimon/remove", "smo /stop", "ric /stop", "ran /stacks/sim-ues/stop"]
+    assert pl.undo_steps(r.job) == []                                                  # a destroy is not undone again
+
+
+def test_nothing_made_nothing_to_destroy(tmp_path):
+    calls, ctl = [], []
+    agents = {"ran": FakeAgent("ran", calls, running=[{"stack": "sim-ues", "server": "host", "state": "running"}])}
+    r = runner(tmp_path, agents, Svc(calls, deployed=True), ctl)
+    r.start(base())
+    assert pl.undo_steps(r.job) == [] and r.destroy("destroy")[0] == 400
+
+
+def test_a_running_stack_whose_settings_were_saved_is_deployed_again(tmp_path):
+    calls, ctl = [], []
+    ran = FakeAgent("ran", calls, running=[{"stack": "sim-ues", "server": "host", "state": "running"}])
+    r = runner(tmp_path, {"ran": ran}, Svc(calls), ctl)
+    r.start({**base(), "ran": {"server": "host", "stack": "sim-ues", "redeploy": True}})
+    assert ("ran", "POST", "/stacks/sim-ues/deploy") in calls, r.job["lines"]
+
+
 def test_mcx_is_a_step_only_when_picked(tmp_path):
     p, _ = pl.validate(base())
     assert "mcx" not in [s["id"] for s in pl.steps(p)]
@@ -228,7 +261,8 @@ class FakeAgent:
             return {"id": "smo-a1", "state": "running"}
         if path.startswith("/xapps?"):
             return {"xapps": list(self.xapps)}
-        if method == "POST" and (path.endswith("/deploy") or path.endswith("/install") or path == "/pms/sync"):
+        if method == "POST" and (path.endswith("/deploy") or path.endswith("/install") or path == "/pms/sync" or path.endswith("/stop")
+                                 or path.endswith("/remove")):
             return {"id": f"{self.name}-1", "state": "running"}
         return {}
 

@@ -921,6 +921,8 @@ def handler(svc: Service, token: str):
             try:
                 if self.path == "/api/deploy/plan/check":       # a whole-network plan checked: its problems, its steps
                     return self._send(*svc.plan().check(body.get("plan")))
+                if self.path == "/api/deploy/plan/destroy":     # the last deploy taken down ({} = what would go; confirm: destroy)
+                    return self._send(*svc.plan().destroy(str(body.get("confirm") or ""), str(body.get("user") or "admin")))
                 if self.path == "/api/deploy/plan":             # a whole-network plan started (one at a time)
                     return self._send(*svc.plan().start(body.get("plan"), str(body.get("user") or "admin")))
                 if self.path == "/api/deploy/mcx":              # turn TossiCore MCX on or off
