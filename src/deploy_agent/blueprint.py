@@ -137,6 +137,17 @@ def mcx_vars(bp: dict) -> dict:
     return out
 
 
+def ims_vars(bp: dict) -> dict:
+    """Our IMS (Q177) in the release's settings (deps/ims): on/off, the core's namespace (its PCF, UDR, AMF Services) and the
+    PLMN (the IMS domain). Its address and node are found on the server by the release."""
+    site = bp.get("ims") or {}
+    plmn = (bp.get("network") or {}).get("plmn") or {}
+    out: dict = {"enabled": bool(site.get("enabled", False)), "core_namespace": str(bp.get("namespace") or "tossi-core")}
+    if plmn.get("mcc") and plmn.get("mnc"):
+        out["plmn"] = {"mcc": str(plmn["mcc"]), "mnc": str(plmn["mnc"])}
+    return out
+
+
 def senf_vars(bp: dict) -> dict:
     """The SenF in the release's own settings (tossi-deploy `senf`): on/off, the core's namespace (its NRF and CA), the
     deployed PLMN (it registers with it), and the site's own service area and authorized AFs, as given in the site file
@@ -223,6 +234,7 @@ def release_vars(bp: dict) -> dict:
     core["lmf"] = lmf_vars(bp)
     out = {"core": core}
     out["mcx"] = mcx_vars(bp)
+    out["ims"] = ims_vars(bp)
     out["senf"] = senf_vars(bp)
     nic = str((bp.get("upf") or {}).get("nic") or "auto")
     if upf["type"] == "bess" and upf["mode"] == "dpdk" and ports and ":" in ports[0]:
@@ -334,7 +346,7 @@ def release_files(bp: dict) -> str:
     templates): a release that deploys them differently is a different core, so the next deploy rolls it out. '' when
     there is no release folder."""
     d = (bp.get("release") or {}).get("dir")
-    roots = [r for r in ((Path(d) / "deps" / n) for n in ("5gc", "mcx")) if r.is_dir()] if d else []
+    roots = [r for r in ((Path(d) / "deps" / n) for n in ("5gc", "mcx", "ims")) if r.is_dir()] if d else []
     if not roots:
         return ""
     h = hashlib.sha256()
@@ -348,7 +360,7 @@ def fingerprint(bp: dict) -> str:
     """What the core is deployed FROM (release and the images it pins, UPF, namespace, the LMF's cells): equal
     fingerprints = nothing to redeploy, so a newly pinned image or a changed cell list is rolled out by the next deploy.
     Network settings are not in it — they are written through the NMS, compared value by value."""
-    core = {k: bp.get(k) for k in ("release", "upf", "namespace", "lmf", "mcx")}
+    core = {k: bp.get(k) for k in ("release", "upf", "namespace", "lmf", "mcx", "ims")}
     core["images"] = release_images(bp)
     core["release_files"] = release_files(bp)
     return hashlib.sha256(json.dumps(core, sort_keys=True).encode()).hexdigest()[:12]

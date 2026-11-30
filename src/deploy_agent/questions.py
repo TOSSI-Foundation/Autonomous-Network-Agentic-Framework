@@ -63,6 +63,10 @@ SCHEMA = [
                             "server (where the core runs)."},
     # Q176 (operator 2026-11-30): our IMS is Kamailio (P/I/S-CSCF) + SETU, the bridge to the core. SETU is the core's SMSF
     # (SMS over NAS): the AMF sends SMS to it on port 29540. It usually runs with the P-CSCF; another server: its address here.
+    # Q177: our IMS itself (Kamailio P/I/S-CSCF + SETU + rtpengine), deployed with the core on its server; optional
+    {"id": "ims_stack", "group": "when-needed", "ask": "Deploy our IMS (Kamailio + SETU) with the core?", "default": "no",
+     "type": "choice", "options": [{"value": "no", "label": "No - another IMS, or none"},
+                                   {"value": "yes", "label": "Yes - our IMS on this server (needs the ims data network)"}]},
     {"id": "setu", "group": "when-needed", "ask": "SETU address (our IMS bridge: SMS for phones)", "default": "",
      "type": "ipv4", "help": "Only with the ims data network and our IMS (Kamailio + SETU): the core sends SMS to SETU "
                             "here. Empty: the P-CSCF's server."},
@@ -161,7 +165,14 @@ def validate(answers: dict) -> list[str]:
     plmn = str(answers.get("plmn", BY_ID["plmn"]["default"]))
     if not check("plmn", plmn):
         errs += subscribers.problems(answers.get("subscribers") or {}, plmn)
+    if answers.get("ims_stack") == "yes" and not any(d["dnn"] == "ims" for d in _dnn_names(answers)):
+        errs.append("Our IMS needs the ims data network: add ims to the data networks")
     return errs
+
+
+def _dnn_names(answers: dict) -> list[dict]:
+    """[{dnn}] of the answers (the dnns list, else the one data network), without checking anything else"""
+    return [d for d in (answers.get("dnns") or [{"dnn": answers.get("dnn", BY_ID["dnn"]["default"])}]) if isinstance(d, dict)]
 
 
 def apply_answers(bp: dict, answers: dict) -> dict:
@@ -179,6 +190,7 @@ def apply_answers(bp: dict, answers: dict) -> dict:
     # ims: the SMF tells phones where the P-CSCF is — the one named, else this server ("host": the release resolves it)
     n["pcscf"] = str(a.get("pcscf") or ("host" if any(d["dnn"] == "ims" for d in n["dnns"]) else ""))
     n["setu"] = str(a.get("setu") or "") if n["pcscf"] else ""          # SETU's SMSF; "" = with the P-CSCF
+    bp.setdefault("ims", {})["enabled"] = a.get("ims_stack") == "yes"   # our IMS on this server (Q177)
     bp.setdefault("upf", {})["mode"] = str(a["upf_mode"])
     if a.get("upf_type"):
         bp["upf"]["type"] = str(a["upf_type"])

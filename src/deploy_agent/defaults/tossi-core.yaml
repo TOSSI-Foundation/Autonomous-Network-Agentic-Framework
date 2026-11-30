@@ -43,6 +43,8 @@ senf:                           # the SenF (sensing, TS 23.137) is installed wit
 mcx:                            # TossiCore MCX (push-to-talk, messages, files, video) is installed with the core
   enabled: true                 # its address, node, certificates and users are found or made on the server; one
                                 # started there by hand is taken over (its CA, users, files) and stopped
+ims:                            # our IMS (Kamailio P/I/S-CSCF + SETU + rtpengine), only when asked (Q177): its address,
+  enabled: false                # node and the core's PCF/UDR/AMF are found on the server
 lmf:                            # the LMF (UE positioning for the AMF) is installed with the core
   enabled: true
   cells: []                     # the site's NR cells: [{nrCellId: 9 hex digits, latitude, longitude, radius (m), pci,
@@ -156,3 +158,13 @@ steps:
     owned: true
     optional: true                # an extra: if it fails, the core goes on
     undo: "{release.dir}/tossi make --target {target.name} tossi-mcx-uninstall"
+  - name: ims
+    title: our IMS (Kamailio + SETU)
+    when: ims.enabled
+    # deployed from this blueprint: its P-CSCF carries the fingerprint (a new image or setting rolls it out)
+    check: "test \"$({kube} -n tossi-ims get deploy pcscf -o jsonpath='{{.metadata.annotations.tossi\\.org/blueprint}}' 2>/dev/null)\" = {fingerprint}"
+    run_on: host
+    apply: "printf '%s' '{release_vars}' > {state_dir}/release-vars.json && printf '{{\"ims_blueprint\":\"%s\"}}' {fingerprint} > {state_dir}/ims-stamp.json && {release.dir}/tossi make --target {target.name} tossi-ims-install {state_dir}/release-vars.json {state_dir}/ims-stamp.json"
+    owned: true
+    optional: true                # an extra: if it fails, the core goes on
+    undo: "{release.dir}/tossi make --target {target.name} tossi-ims-uninstall"
