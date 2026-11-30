@@ -383,3 +383,13 @@ def test_log_says_the_part_of_every_line_and_the_failed_part():
         and "Skipped: TOSSI NRT RIC" in line
     assert pl.final_line([{**s, "state": "ok"} for s in st], "3 s") == \
         "=== DONE in 3 s: everything is deployed: TOSSI CORE, TOSSI RAN, TOSSI NRT RIC"
+
+
+def test_earlier_plan_jobs_are_kept_and_read_by_id(tmp_path):
+    r = pl.Runner(None, str(tmp_path), control=lambda u, a: (200, {}))
+    for i in range(3):
+        r.job = {"id": f"2026113{i}-000000", "state": "ok", "lines": [f"job {i}"], "steps": []}
+        r._save()
+    assert r.job_by_id("20261130-000000") == (200, {"job": {"id": "20261130-000000", "state": "ok", "lines": ["job 0"], "steps": []}})
+    assert r.job_by_id("20261132-000000")[1]["job"]["lines"] == ["job 2"]
+    assert r.job_by_id("../etc")[0] == 400 and r.job_by_id("20261199-000000")[0] == 404

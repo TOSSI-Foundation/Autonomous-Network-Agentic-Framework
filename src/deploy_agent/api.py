@@ -898,6 +898,8 @@ def handler(svc: Service, token: str):
                 return self._send(200, {**senf_site.load(svc.dir), "roll": svc.senf_rolled})
             if path == "/api/deploy/plan":                   # the network builder's plan job: its steps and what was said
                 return self._send(200, svc.plan().view())
+            if path.startswith("/api/deploy/plan/jobs/"):     # an earlier plan job by its id (a page's earlier deploy window)
+                return self._send(*svc.plan().job_by_id(path.rsplit("/", 1)[1]))
             if path == "/api/deploy/agents":                 # every agent and TOSSI service here, running or why not
                 from deploy_agent import agent_control
                 return self._send(200, agent_control.listing())

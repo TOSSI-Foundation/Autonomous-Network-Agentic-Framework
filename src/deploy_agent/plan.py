@@ -31,6 +31,10 @@ import urllib.error
 import urllib.request
 
 PLAN_FILE = "plan-job.json"
+# every plan job is also kept on its own (the newest KEEP_JOBS), so a page shows an earlier deploy's log by its id (Q154,
+# operator 2026-11-30: "when I start a new deploy I should be able to go back to the previous ones")
+JOBS_DIR, KEEP_JOBS = "plan-jobs", 30
+JOB_ID = re.compile(r"^[\w-]{1,40}$")
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
 DONE = ("ok", "failed", "cancelled")
 
@@ -406,8 +410,28 @@ class Runner:
             with open(tmp, "w") as fh:
                 json.dump(self.job, fh)
             os.replace(tmp, self._path())
+            if self.job and JOB_ID.match(str(self.job.get("id") or "")):
+                d = os.path.join(self.dir, JOBS_DIR)
+                os.makedirs(d, exist_ok=True)
+                with open(os.path.join(d, f"{self.job['id']}.json.tmp"), "w") as fh:
+                    json.dump(self.job, fh)
+                os.replace(os.path.join(d, f"{self.job['id']}.json.tmp"), os.path.join(d, f"{self.job['id']}.json"))
+                for old in sorted(x for x in os.listdir(d) if x.endswith(".json"))[:-KEEP_JOBS]:
+                    os.remove(os.path.join(d, old))
         except OSError:
             pass                                       # the job still runs; only the restart note is lost
+
+    def job_by_id(self, job_id: str) -> tuple[int, dict]:
+        """one earlier (or the current) plan job, by its id: its steps and its log"""
+        if self.job and self.job.get("id") == job_id:
+            return 200, {"job": self.job}
+        if not JOB_ID.match(job_id or ""):
+            return 400, {"ok": False, "why": "not a job id"}
+        try:
+            with open(os.path.join(self.dir, JOBS_DIR, f"{job_id}.json")) as fh:
+                return 200, {"job": json.load(fh)}
+        except (OSError, ValueError):
+            return 404, {"ok": False, "why": f"no plan job {job_id} is kept (the newest {KEEP_JOBS} are)"}
 
     def _say(self, line: str) -> None:
         tag = getattr(self, "_tag", "")
