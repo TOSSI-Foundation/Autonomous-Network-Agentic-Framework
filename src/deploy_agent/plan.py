@@ -98,7 +98,7 @@ def validate(plan: dict) -> tuple[dict, list[str]]:
     if bad:
         errs.append("xApp names are lowercase letters, digits and '-': " + ", ".join(bad[:3]))
     if out["smo"] and out["smo"]["unms"] and len(out["smo"]["unms_password"]) < 8:
-        errs.append("UNMS needs its admin password (8 characters or more)")
+        errs.append("UNMS needs its admin password: open SMO configs in the TOSSI SMO section (Edit), then type one of 8 characters or more, or press Generate")
     # the core's answers edited on the page (its Configs): checked by the core's own rules now, not at its deploy
     if answers:
         from . import questions
