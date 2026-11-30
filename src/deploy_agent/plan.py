@@ -611,7 +611,8 @@ class Runner:
             if self.svc.running and self.svc.running.is_alive():
                 return 409, {"ok": False, "why": "a TossiCore deploy is running: start the plan when it has finished"}
             # a password given for this deploy is used, never kept: the job on disk and on the page shows it as hidden
-            self._secret = {"unms_password": (p.get("smo") or {}).get("unms_password", "")}
+            # the SIMs' K and OPc likewise (Q174, live 11-30: the core was run with the hidden copy -> "K must be 32 hex")
+            self._secret = {"unms_password": (p.get("smo") or {}).get("unms_password", ""), "core_answers": p["core"]["answers"]}
             shown = {**p, "smo": {**p["smo"], "unms_password": "hidden" if p["smo"]["unms_password"] else ""}} if p.get("smo") else p
             shown = {**shown, "core": {**shown["core"], "answers": hide_keys(shown["core"]["answers"])}}
             self.job = {"id": time.strftime("%Y%m%d-%H%M%S", time.gmtime(self.clock())), "user": user, "plan": shown,
@@ -624,8 +625,11 @@ class Runner:
     # -- run --
     def _run(self) -> None:
         p, failed_core = self.job["plan"], False
+        secret = getattr(self, "_secret", {})
         if p.get("smo"):
-            p = {**p, "smo": {**p["smo"], "unms_password": getattr(self, "_secret", {}).get("unms_password", "")}}
+            p = {**p, "smo": {**p["smo"], "unms_password": secret.get("unms_password", "")}}
+        if "core_answers" in secret:                   # the real answers (keys included), never the shown copy
+            p = {**p, "core": {**p["core"], "answers": secret["core_answers"]}}
         n = len(self.job["steps"])
         for i, s in enumerate(self.job["steps"], 1):
             if failed_core and s["id"] != "check":

@@ -146,6 +146,9 @@ def test_a_sims_keys_are_never_kept_with_the_job(tmp_path):
     r.start({**base(), "core": {"server": "host", "answers": {"subscribers": sims}}})
     disk = (tmp_path / pl.PLAN_FILE).read_text()
     assert "465B5CE8B199B49FAA5F0A2EE238A6BC" not in disk and "E8ED289DEBA952E4283B54E88E6183CA" not in disk and "hidden" in disk
+    # ... but the core is deployed with the real ones (Q174: it got "hidden" and refused: "K must be 32 hex characters")
+    assert r.job["state"] == "ok", r.job["lines"]
+    assert r.svc.answers["subscribers"]["blocks"][0]["key"] == "465B5CE8B199B49FAA5F0A2EE238A6BC"
 
 
 def test_destroy_takes_down_only_what_the_deploy_made_in_reverse(tmp_path):
@@ -215,6 +218,7 @@ class Svc:
 
     def apply(self, answers, prepare, target):
         self.calls.append(("core-apply", target))
+        self.answers = answers
         self.last, self.deployed = {"ok": True}, True
         return 202, {"ok": True}
 
