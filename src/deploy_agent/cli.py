@@ -239,7 +239,9 @@ def main(argv=None) -> int:
         if args.action == "platform":
             products.save(state_dir, chosen)               # the intent first: a run that stops is finished by the next
             rest = products.left_out(blueprint.load(args.site, kind="platform"), chosen)
-            say("Products: " + ", ".join(p for p in products.PRODUCTS if p in chosen)
+            # the products by their names (Q172, operator 2026-11-30: "core, ran, smo" reads like a code)
+            names = {"core": "TossiCore", "ran": "TossiRAN", "smo": "TOSSI SMO and NRT RIC"}
+            say("Products: " + ", ".join(names.get(p, p) for p in products.PRODUCTS if p in chosen)
                 + (f" (later: ./tossi add {' '.join('--' + r for r in rest)})" if rest else ""))
     d = engine.Deployer(bp, run, state_dir, say=say, host_run=host_run,
                         progress=getattr(say, "progress", None))
