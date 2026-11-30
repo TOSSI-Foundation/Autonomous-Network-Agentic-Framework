@@ -207,6 +207,8 @@ def release_vars(bp: dict) -> dict:
     core = {"upf": upf}
     if (bp.get("network") or {}).get("pcscf"):
         core["pcscf"] = str(bp["network"]["pcscf"])   # ims: the address the SMF gives phones ("host": the server's)
+        if bp["network"].get("setu"):
+            core["setu"] = str(bp["network"]["setu"])  # SETU (our IMS bridge) on another server: the AMF's SMSF there
     # TossiCore's NWDAF judges the slice's load against the PDU sessions it is sized for: the SIMs this deploy
     # provisions (about one session each), else the UE pool's addresses (no slice holds more sessions than those)
     n, sl = bp["network"], bp["network"].get("slice") or {}

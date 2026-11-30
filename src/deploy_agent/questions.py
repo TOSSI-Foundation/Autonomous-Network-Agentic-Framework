@@ -61,6 +61,11 @@ SCHEMA = [
     {"id": "pcscf", "group": "when-needed", "ask": "P-CSCF address (the IMS core's entry point)", "default": "",
      "type": "ipv4", "help": "Only with the ims data network: phones are told this address for voice. Empty: this "
                             "server (where the core runs)."},
+    # Q176 (operator 2026-11-30): our IMS is Kamailio (P/I/S-CSCF) + SETU, the bridge to the core. SETU is the core's SMSF
+    # (SMS over NAS): the AMF sends SMS to it on port 29540. It usually runs with the P-CSCF; another server: its address here.
+    {"id": "setu", "group": "when-needed", "ask": "SETU address (our IMS bridge: SMS for phones)", "default": "",
+     "type": "ipv4", "help": "Only with the ims data network and our IMS (Kamailio + SETU): the core sends SMS to SETU "
+                            "here. Empty: the P-CSCF's server."},
 ]
 MAX_DNNS = 5
 BY_ID = {q["id"]: q for q in SCHEMA}
@@ -173,6 +178,7 @@ def apply_answers(bp: dict, answers: dict) -> dict:
     n.setdefault("qos", {}).update(first["qos"])
     # ims: the SMF tells phones where the P-CSCF is — the one named, else this server ("host": the release resolves it)
     n["pcscf"] = str(a.get("pcscf") or ("host" if any(d["dnn"] == "ims" for d in n["dnns"]) else ""))
+    n["setu"] = str(a.get("setu") or "") if n["pcscf"] else ""          # SETU's SMSF; "" = with the P-CSCF
     bp.setdefault("upf", {})["mode"] = str(a["upf_mode"])
     if a.get("upf_type"):
         bp["upf"]["type"] = str(a["upf_type"])

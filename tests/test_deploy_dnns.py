@@ -93,3 +93,14 @@ def test_the_release_gets_every_pool_and_the_p_cscf():
     core = blueprint.release_vars(bp)["core"]
     assert core["upf"]["ue_pools"] == ["172.250.0.0/16", "172.251.0.0/16"]
     assert core["upf"]["default_upf"]["ue_ip_pool"] == "172.250.0.0/16" and core["pcscf"] == "host"
+
+
+def test_setu_on_its_own_server_is_the_amfs_smsf_else_with_the_p_cscf():
+    # Q176: our IMS = Kamailio + SETU; SETU is the core's SMSF (SMS over NAS)
+    n = _bp(pcscf="10.0.0.9", setu="10.0.0.20")["network"]
+    assert n["pcscf"] == "10.0.0.9" and n["setu"] == "10.0.0.20"
+    core = blueprint.release_vars({**blueprint.load(), "network": n, "upf": {"mode": "af_packet"}})["core"]
+    assert core["setu"] == "10.0.0.20" and core["pcscf"] == "10.0.0.9"
+    n = _bp(pcscf="10.0.0.9")["network"]
+    assert n["setu"] == "" and "setu" not in blueprint.release_vars({**blueprint.load(), "network": n, "upf": {"mode": "af_packet"}})["core"]
+    assert questions.check("setu", "not-an-ip")
