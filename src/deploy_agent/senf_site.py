@@ -42,9 +42,20 @@ def load(state_dir: str) -> dict:
     try:
         with open(os.path.join(state_dir, FILE)) as fh:
             v = json.load(fh)
-        return {"service_area": list(v.get("service_area") or []), "afs": list(v.get("afs") or [])}
+        out = {"service_area": list(v.get("service_area") or []), "afs": list(v.get("afs") or [])}
+        if isinstance(v.get("enabled"), bool):   # set by a deploy (Sensing on / off, Q132); absent = the release default (on)
+            out["enabled"] = v["enabled"]
+        return out
     except (OSError, ValueError):
         return {"service_area": [], "afs": []}
+
+
+def set_enabled(state_dir: str, on: bool) -> None:
+    """SenF on or off for this site (the Deploy page's Sensing choice, Q132 2026-11-30): kept with its area and AFs."""
+    v = {**load(state_dir), "enabled": bool(on)}
+    os.makedirs(state_dir, exist_ok=True)
+    with open(os.path.join(state_dir, FILE), "w") as fh:
+        json.dump(v, fh, indent=1)
 
 
 def save(state_dir: str, body: dict) -> tuple[int, dict]:
@@ -52,6 +63,9 @@ def save(state_dir: str, body: dict) -> tuple[int, dict]:
         v = check(body)
     except (ValueError, TypeError) as e:
         return 400, {"ok": False, "why": str(e)}
+    prev = load(state_dir)
+    if "enabled" in prev:                        # the Sensing page saves its area and AFs: SenF on / off is kept as it was
+        v["enabled"] = prev["enabled"]
     os.makedirs(state_dir, exist_ok=True)
     with open(os.path.join(state_dir, FILE), "w") as fh:
         json.dump(v, fh, indent=1)

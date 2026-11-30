@@ -122,6 +122,17 @@ class Service:
         threading.Thread(target=work, daemon=True).start()
         return 202, {"ok": True, "note": "MCX starts now (about a minute)" if on else "MCX stops now; its users and data stay for the next start"}
 
+    def senf_switch(self, on: bool, target: str | None = None) -> dict:
+        """Sensing on or off on a deployed core (Q132): the choice kept, then the SenF step alone applied, or taken away by
+        its own undo; the rest of the core is not touched. -> {ok, changed, why}."""
+        from deploy_agent import senf_site
+        senf_site.set_enabled(self.dir, on)
+        t = self._target(target)
+        st = self._state(t)
+        a = self._deployed_answers(t, st)
+        d = self._deployer(self._bp(a, t), False, t, answers=a)
+        return d.apply_step("senf") if on else d.remove_step("senf")
+
     def mcx_users(self, body: dict) -> tuple[int, dict]:
         """Add a user for a SIM, give a user a new password, or remove one: through the running MCX's own mcx-users.
         A new password is made here and returned once; it is never kept."""

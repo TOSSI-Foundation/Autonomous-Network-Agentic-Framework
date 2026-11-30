@@ -64,7 +64,9 @@ def validate(plan: dict) -> tuple[dict, list[str]]:
     if answers is not None and not isinstance(answers, dict):
         errs.append("the core's answers must be a set of answers (or none, to keep the core that runs)")
         answers = None
-    out = {"core": {"server": _server(core), "answers": answers, "mcx": bool(core.get("mcx"))},
+    out = {"core": {"server": _server(core), "answers": answers, "mcx": bool(core.get("mcx")),
+                    # Sensing (SenF): True on, False off, None = as it is (Q132)
+                    "senf": core.get("senf") if isinstance(core.get("senf"), bool) else None},
            "ran": {"server": _server(ran), "stack": str(ran.get("stack") or ""),
                    "settings": {str(k): str(v) for k, v in (ran.get("settings") or {}).items()} if isinstance(ran.get("settings"), dict) else {}},
            # E2: the RAN stacks this RIC serves, [{stack, server}]; "here" = the plan's own RAN (the default)
@@ -120,6 +122,7 @@ def steps(plan: dict) -> list[dict]:
     out = [{"id": "agents", "title": "the deploy agents this plan needs are running"},
            {"id": "core", "title": f"TossiCore on {c['server']}"},
            *([{"id": "mcx", "title": "MCX on that core"}] if c.get("mcx") else []),
+           *([{"id": "senf", "title": f"Sensing (SenF) {'on' if c['senf'] else 'off'}"}] if c.get("senf") is not None else []),
            {"id": "ran-link", "title": f"{r['stack']} set up for that core (AMF, N3 route, SIMs)"},
            {"id": "ran", "title": f"{r['stack']} on {r['server']}"}]
     if plan.get("ric"):
@@ -442,6 +445,11 @@ class Runner:
             return f"started {', '.join(started)}" if started else "all were running"
         if sid == "core":
             return self._core(p["core"])
+        if sid == "senf":
+            r = self.svc.senf_switch(p["core"]["senf"], p["core"]["server"])
+            if not r.get("ok"):
+                raise RuntimeError(r.get("why") or "the SenF step did not go through")
+            return f"Sensing is {'on' if p['core']['senf'] else 'off'}" + ("" if r.get("changed") else " already: nothing changed")
         if sid == "mcx":
             return self._mcx(p["core"]["server"])
         if sid == "ran-link":
@@ -466,6 +474,9 @@ class Runner:
         raise RuntimeError(f"unknown step {sid}")
 
     def _core(self, c: dict) -> str:
+        if c.get("senf") is not None:            # the deploy reads the choice: a core deployed now gets SenF only when it is on
+            from . import senf_site
+            senf_site.set_enabled(self.svc.dir, c["senf"])
         st = self.svc.status(c["server"])
         if c["answers"] is None and st.get("deployed"):
             return "TossiCore already runs there: kept as it is"

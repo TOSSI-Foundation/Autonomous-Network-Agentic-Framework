@@ -108,6 +108,29 @@ def test_e2_and_a1_default_to_this_deploy_and_take_our_other_stacks():
     assert any("A1 to the RIC of this deploy" in e for e in errs)
 
 
+def test_sensing_on_or_off_is_a_step_only_when_chosen(tmp_path, monkeypatch):
+    p, _ = pl.validate(base())
+    assert "senf" not in [s["id"] for s in pl.steps(p)]
+    p, _ = pl.validate({**base(), "core": {"server": "host", "answers": None, "senf": False}})
+    assert [s for s in pl.steps(p) if s["id"] == "senf"][0]["title"] == "Sensing (SenF) off"
+    from deploy_agent import senf_site
+    saved = []
+    monkeypatch.setattr(senf_site, "set_enabled", lambda d, on: saved.append(on))
+    calls, ctl = [], []
+    r = runner(tmp_path, {"ran": FakeAgent("ran", calls)}, Svc(calls), ctl)
+    r.start({**base(), "core": {"server": "host", "answers": None, "senf": False}})
+    assert r.job["state"] == "ok", r.job["lines"]
+    assert saved == [False] and ("senf", "host", False) in calls
+
+
+def test_the_sensing_page_keeps_the_on_off_choice(tmp_path):
+    from deploy_agent import senf_site
+    senf_site.set_enabled(str(tmp_path), False)
+    assert senf_site.load(str(tmp_path))["enabled"] is False
+    assert senf_site.save(str(tmp_path), {"areas": [], "afs": []})[0] == 200
+    assert senf_site.load(str(tmp_path))["enabled"] is False          # the area/AF save did not turn SenF back on
+
+
 def test_mcx_is_a_step_only_when_picked(tmp_path):
     p, _ = pl.validate(base())
     assert "mcx" not in [s["id"] for s in pl.steps(p)]
@@ -149,6 +172,11 @@ class Svc:
         return Linker(self.calls)
 
     mcx_job = {"state": "none"}
+    dir = "/nonexistent-plan-test"
+
+    def senf_switch(self, on, target):
+        self.calls.append(("senf", target, on))
+        return {"ok": True, "changed": True}
 
     def mcx_view(self, target):
         return {"running": False}
