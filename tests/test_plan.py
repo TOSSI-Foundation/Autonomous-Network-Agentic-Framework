@@ -410,3 +410,21 @@ def test_ric_a1_from_an_smo_that_runs_and_the_one_smo_rule():
     assert errs == [] and p["smo"]["a1"] == ["here"]                    # one link, said in both sections
     p, errs = pl.validate({**base, "ric": {"server": "host", "a1_from": "here"}})
     assert any("add the SMO" in e for e in errs)
+
+
+def test_the_core_step_says_the_core_deploys_own_steps_not_their_details(tmp_path):
+    calls, ctl = [], []
+    svc = Svc(calls)
+    svc.lines = ["09:00:00   Kubernetes: already in place", "09:00:01       kubectl version"]
+
+    def apply(answers, prepare, target):
+        svc.lines += ["09:00:02   TossiCore network functions \u2026", "09:00:03       helm upgrade core",
+                      "09:00:09   TossiCore network functions: done"]
+        svc.last, svc.deployed = {"ok": True}, True
+        return 202, {"ok": True}
+    svc.apply = apply
+    r = runner(tmp_path, {"ran": FakeAgent("ran", calls)}, svc, ctl)
+    r.start({**base(), "core": {"server": "host", "answers": {}}})
+    core = [x for x in r.job["lines"] if "TOSSI CORE |" in x]
+    assert core == ["  TOSSI CORE | TossiCore network functions \u2026", "  TOSSI CORE | TossiCore network functions: done"], r.job["lines"]
+    assert all(s.get("started") for s in r.job["steps"] if s["state"] in ("ok", "failed"))

@@ -638,6 +638,7 @@ class Runner:
                 self._say(f"--- [{i}/{n}] {s.get('part') or part_of(s['id'])}: skipped (TossiCore or the RAN did not come up)")
                 continue
             s["state"] = "running"
+            s["started"] = self.clock()                # the page times the step (Q179)
             self._save()
             t0 = self.clock()
             self._head(i, n, s)
@@ -729,15 +730,29 @@ class Runner:
         st = self.svc.status(c["server"])
         if c["answers"] is None and st.get("deployed"):
             return "TossiCore already runs there: kept as it is"
+        seen = len(getattr(self.svc, "lines", None) or [])
         code, body = self.svc.apply(c["answers"] or {}, False, c["server"])
         if code != 202:
             raise RuntimeError("; ".join(body.get("problems") or []) or body.get("why") or f"refused ({code})")
+        # the core deploy's own steps, said as they go (Q179, operator 2026-11-30: "stuck 5-6 minutes, show what is
+        # happening, not too much"): its step lines only ("TossiCore network functions: done"), never their details
+        seen = 0 if len(getattr(self.svc, "lines", None) or []) < seen else seen
         while self.svc.running and self.svc.running.is_alive():
+            seen = self._relay_core(seen)
             self.sleep(5)
+        self._relay_core(seen)
         last = self.svc.last or {}
         if not last.get("ok"):
             raise RuntimeError(f"the TossiCore deploy stopped: {last.get('why', '')}")
         return "TossiCore deployed"
+
+    def _relay_core(self, seen: int) -> int:
+        lines = list(getattr(self.svc, "lines", None) or [])
+        for line in lines[seen:]:
+            m = re.match(r"^\d\d:\d\d:\d\d {3}(\S.*)$", str(line))
+            if m:
+                self._say(m.group(1)[:140])
+        return len(lines)
 
     def _mcx(self, server: str) -> str:
         """TossiCore MCX turned on (its own step on the core, as the MCX page does), waited for."""
