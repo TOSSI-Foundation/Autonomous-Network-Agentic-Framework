@@ -1,0 +1,23 @@
+// SPDX-FileCopyrightText: 2026 TOSSI Foundation
+// SPDX-License-Identifier: Apache-2.0
+// A documented UPF configuration written for the agents' tests: each setting's note is the comment right above it.
+{
+    // How the user plane moves packets: af_packet, af_xdp or dpdk
+    "mode": "af_packet",
+
+    "access": {
+        // Uncomment below to give the access interface another name
+        "ifname": "access"
+    },
+
+    // Enable PDU Session Container extension
+    "gtppsc": false,
+
+    // Checksums are worked out in software unless the setting below is on
+
+    // Enable hardware offload of checksum (the NIC must support it)
+    "hwcksum": false,
+
+    // How many worker threads move packets
+    "workers": 1
+}

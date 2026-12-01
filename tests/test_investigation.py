@@ -926,8 +926,8 @@ def test_d3_an_investigation_whose_ledger_stops_changing_ends_instead_of_spinnin
 
 
 def test_g1_config_evidence_carries_the_components_own_documentation():
-    fixture = os.path.join(os.path.dirname(__file__), "fixtures", "bess-upf-default-upf.jsonc")
-    docs = checks._doc_map(open(fixture).read())               # the bess-upf image's documented default config
+    fixture = os.path.join(os.path.dirname(__file__), "fixtures", "upf-sample.jsonc")
+    docs = checks._doc_map(open(fixture).read())               # a documented UPF configuration
     assert docs["gtppsc"] == "Enable PDU Session Container extension"
     assert docs["hwcksum"].startswith("Enable hardware offload of checksum")   # not the block above it
     assert "ifname" not in docs                                                  # "uncomment below" is no doc
