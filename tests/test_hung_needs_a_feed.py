@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """A quiet log alone is no hang: an NF with no metrics feed is 'cannot measure', not hung (live 2026-11-27)."""
 import time
 from TossiANAF_core import ocudu

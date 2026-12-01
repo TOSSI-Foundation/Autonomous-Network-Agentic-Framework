@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # The MASTER agent (operator 2026-09-26: the former assurance agent; it
 # masters the OCUDU agents too). It coordinates the CP, UPF, infra and OCUDU CU/DU agents:
 # keeps every agent's facts, judges the end-to-end service, runs the incident registry and grants the ONE repair

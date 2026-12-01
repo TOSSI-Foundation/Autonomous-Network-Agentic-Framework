@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """Q200: the TossiCore deploy agent introduces itself to the master with its skills (RAN-core integration by intent)."""
 import io
 import json

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # TossiCore autonomous agents — K8s deployment.
 # Agents live in ns `tossi-anaf`; the RBAC Role is granted in ns `aether-5gc` (TossiCore) so each
 # agent can perceive + actuate with least privilege. Adjust namespaces/hosts as needed.

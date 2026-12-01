@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """Its own two VFs with other MACs: only the MACs are put back, the UPF is not stopped and no VF is re-made
 (live 2026-11-27: an image-only core redeploy stopped the UPF and re-made whole VFs)."""
 from deploy_agent import netplan

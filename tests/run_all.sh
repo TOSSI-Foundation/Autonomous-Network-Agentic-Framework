@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # run_all.sh — every test file in its OWN process. The files set their environment (memory path, tokens, master
 # lease) at import, which the agent modules read once: in a single pytest process the first file to import wins for
 # all of them. Usage: tests/run_all.sh [pytest args]   (PYTHON=... to pick the interpreter)

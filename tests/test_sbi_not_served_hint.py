@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """After an SBI 404 the model is told which services the NF really serves (its NRF profile). Live 2026-11-18: the
 infra agent asked UDR and UDM for /nnrf-nfm/v1/nf-instances (an NRF API) and the AMF for
 /namf-comm/v1/ue-contexts — four 404s, then 'session 3/10 unresolved'."""

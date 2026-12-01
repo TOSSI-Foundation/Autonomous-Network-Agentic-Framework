@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # TossiKB for TossiANAF, by hand (a site normally sets it on the NMS TossiKB page, or answers ./tossi install's question;
 # see src/TossiANAF_core/knowledge.py). Without this Secret TossiANAF works exactly as without a knowledge base.
 #   TOSSIANAF_KB_MODE      off | hosted | local

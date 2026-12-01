@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """Q177: our IMS (Kamailio + SETU) as an optional step of the core deploy."""
 from deploy_agent import blueprint, questions
 

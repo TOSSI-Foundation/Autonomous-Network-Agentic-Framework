@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """Agents started / stopped / restarted from the NMS, through the deploy agent: only the agents' Deployments and the
 tossi-* services, never the deploy agent's own stop (operator 2026-11-28)."""
 import json

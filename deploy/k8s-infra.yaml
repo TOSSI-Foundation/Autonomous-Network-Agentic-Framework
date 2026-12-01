@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # TossiANAF Infrastructure Agent — the resource/node-layer agent (TM Forum AN 'NMS' agent).
 # Privileged + hostPID so it can reach the node (nsenter -> crictl / kubelet). Scoped by its own
 # logic to TossiANAF's namespaces, and governed STRICTLY (L3 autonomy, higher confidence, tiny blast

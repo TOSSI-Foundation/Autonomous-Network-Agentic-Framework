@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """One action = one tool-gateway decision. Live 2026-11-18 05:25: fix-upf-gateway-neighbor was allowed by the
 caller's check (which charged infra-agent's blast-radius budget), then checked AGAIN inside the infra primitive as
 `node` — that second check found the budget full (6/600 s) and denied the same fix, so the UPF's next hop stayed

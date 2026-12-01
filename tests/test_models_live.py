@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """The models view says whether each model answers now, not only what is set (live 2026-11-28)."""
 from master_agent import models_api
 

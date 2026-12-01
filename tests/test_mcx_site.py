@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """TossiCore MCX on the operator's word (2026-11-28): off unless turned on (or already running), its access, its users
 made with the server's own tool, a password given once and never in a process list."""
 import contextlib

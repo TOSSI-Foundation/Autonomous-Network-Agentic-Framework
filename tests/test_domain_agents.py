@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """The agents on servers in the registry through the MDO (master_agent/domain_agents.py)."""
 from __future__ import annotations
 

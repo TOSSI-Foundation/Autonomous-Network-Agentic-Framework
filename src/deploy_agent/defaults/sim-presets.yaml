@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # Test SIM presets offered by `tossi-core deploy` when it asks for subscribers. These keys are PUBLIC (published
 # in open-source repos): any network that uses them accepts any SIM programmed with them — for labs only.
 # Copied from the testbed reference (tossi-refs/Open-AIRAN-Testbed/automation/lib/includes.sh); edit or add presets here.

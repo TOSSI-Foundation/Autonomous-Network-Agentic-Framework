@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # The UPF agent may WATCH a UPF in another namespace (a scaled-out one): read pods and logs, run read commands
 # (bessctl show ...) inside them. Bound per UPF namespace by the infra agent when it creates that UPF (scale-nf),
 # removed with the namespace. Nothing cluster-wide is granted by this file alone.

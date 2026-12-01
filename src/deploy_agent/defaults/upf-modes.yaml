@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # What each user-plane mode needs from the server. Data, not code: edit to add a driver or change a limit.
 # Driver names are the Linux kernel drivers (/sys/class/net/<nic>/device/driver).
 

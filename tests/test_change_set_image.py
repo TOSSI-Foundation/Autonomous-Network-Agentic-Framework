@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """set-image: the release pin for one NF, checked, planned, written with apply, undone (operator 2026-11-28)."""
 from deploy_agent import change
 

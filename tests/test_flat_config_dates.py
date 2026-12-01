@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """A gNB config with an unquoted timestamp must not blind the RAN agents. Live 2026-11-18: the ntn-pos gNB's config
 has `epoch_timestamp: 2026-11-18T05:17:46` (the satellite orbit's epoch); yaml.safe_load reads it as a datetime,
 flat_config's json.dumps raised, and every DU/CU fact was lost (du-facts/cu-facts UNKNOWN) — so a UE's radio link

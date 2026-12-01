@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # one case, N times, detached: .one.sh <case> <n> <label>
 cd "$(dirname "$0")/../../.."
 echo $$ > tests/bench/results/.one.pid

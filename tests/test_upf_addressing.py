@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """Q194 (live 2026-11-30): the UPF subnets are chosen free on this server network - a gateway address another machine
 answers for is never taken."""
 from deploy_agent import blueprint, netplan, upf_modes

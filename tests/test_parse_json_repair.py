@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """A model's small JSON slips are repaired, not failed (live 2026-11-28: a stray quote failed an operator's intent)."""
 from TossiANAF_core.change.planner import parse_json
 

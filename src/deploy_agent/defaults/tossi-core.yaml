@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # TossiCore — the one-click defaults. `tossi-core deploy` with no file deploys exactly this.
 # A site file (`tossi-core deploy --site my-site.yaml`) overrides only the keys it names; everything else stays default.
 # Commands below are templates: {key.path} is replaced by that blueprint value, {state_dir} by the deploy agent's store.

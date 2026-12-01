@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """The LMF follows the gNBs connected to its core (deploy_agent.lmfsite + api.Service.sync_lmf). Live 2026-11-18
 (ntn-pos on TossiCore): the LMF had `cells: []`, positioning.ntn off and no lmf-ntn satellite file, and asked the gNB
 for rSRP, which OCUDU declines — so no UE could be positioned, not even by Cell ID. The config below is the ntn-pos

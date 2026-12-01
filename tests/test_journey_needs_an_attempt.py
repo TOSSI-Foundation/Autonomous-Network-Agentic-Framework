@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """A UE with no attempt in the window gets no failing journey: lookups about it are not an attempt (live 2026-11-27)."""
 import time
 from tossicore_cp_agent import live

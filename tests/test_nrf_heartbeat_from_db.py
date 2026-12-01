@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """NRF heartbeats at DEBUG (2026-11-18: the NFs log at INFO by default): the CP agent's nrf-heartbeat:<NF> facts are
 answered from the NRF's NfProfile expireAt, which every heartbeat renews, instead of staying unknown."""
 import time

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # TossiANAF OCUDU agents — plain Kubernetes. Two agents, one per OCUDU network function:
 #   cu-agent  the CU  (`ocu`, or `ocucp` + `ocuup`)          app label ocudu-cu
 #   du-agent  the DU  (`odu`: split 8 ZMQ/USRP, split 7.2, FAPI) app label ocudu-du

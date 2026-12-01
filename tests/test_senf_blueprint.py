@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """The SenF in the deploy agent's core blueprint: the deployed PLMN, the site's own area and AFs, a stamp that changes
 with them (and with the pinned image) and nothing about a server."""
 from deploy_agent import blueprint as bp

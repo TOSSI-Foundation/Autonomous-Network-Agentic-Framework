@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """A fault is handed to an executor that is not the agent itself (live 2026-11-27: a frozen cu-agent was its own executor)."""
 from TossiANAF_core import config, remediation
 

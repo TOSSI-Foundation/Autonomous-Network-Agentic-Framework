@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """A sensing test from the NMS: the test AF's Job beside the SenF, as an authorized AF, and its output read back (2026-11-28)."""
 import pytest
 import yaml

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """OCUDU reads a repeated key as a merge in which the first value of a setting counts. Live 2026-11-18 (ntn-pos): the
 TOSSI RAN entrypoint wrote its overrides (bind 192.168.1.113) as a block BEFORE the original one (bind 192.168.70.129,
 the AMF address). The gNB bound .113 and reached the AMF; yaml.safe_load kept the later block, and the CU agent opened

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """The SenF's area and AFs, set from the NMS, checked and kept for the next core deploy (2026-11-28)."""
 from deploy_agent import senf_site
 

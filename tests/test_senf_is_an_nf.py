@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """The SenF (TS 23.137) is one of the core's network functions to the agents: counted and probed like the NEF."""
 from TossiANAF_core import remediation, tools
 

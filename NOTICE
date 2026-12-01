@@ -1,0 +1,8 @@
+Tossi ANAF (Autonomous Network Agentic Framework)
+Copyright 2026 TOSSI Foundation
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The test fixture tests/fixtures/bess-upf-default-upf.jsonc is a sample BESS UPF configuration from SD-Core
+(https://github.com/omec-project/upf), Copyright Open Networking Foundation and Intel Corporation, licensed under
+the Apache License, Version 2.0.

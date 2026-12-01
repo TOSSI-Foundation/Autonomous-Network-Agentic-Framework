@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # runs the benchmark detached; its PID is in .bench.pid, the filtered log and JSON beside it
 cd "$(dirname "$0")/../../.."
 echo $$ > tests/bench/results/.bench.pid

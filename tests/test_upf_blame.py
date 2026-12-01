@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """live 2026-11-30: the core step stopped at apt (the Ubuntu archive did not answer) before any UPF task; the agent
 said af_xdp cannot run and switched to af_packet. A stop before the network functions is never the UPF mode's fault."""
 from deploy_agent import engine

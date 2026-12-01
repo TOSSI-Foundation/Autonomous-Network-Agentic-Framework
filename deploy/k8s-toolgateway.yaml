@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # The tool gateway: the one policy decision point every agent action passes (TossiANAF_core/toolgateway_service.py).
 # Holds both tokens: it authenticates callers (agent token) and honours an approval only with the operator token.
 # Its audit trail is hash-chained on the agent store (/var/lib/tossi-anaf/gateway-audit.jsonl).

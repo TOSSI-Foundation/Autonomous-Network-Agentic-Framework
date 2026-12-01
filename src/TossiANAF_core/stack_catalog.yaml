@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # Which agent roles care for each stack, and the access each role gets on the stack's cluster (design §16.5).
 # Data, not code: TOSSIANAF_STACK_CATALOG points at a replacement file. A discovered stack with no entry here is shown
 # "discovered, not yet supported" in the Servers tab — never half-watched.

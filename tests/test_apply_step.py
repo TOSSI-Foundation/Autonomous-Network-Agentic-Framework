@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """One step alone (the SenF after its settings are saved on the NMS, 2026-11-28): only that step runs, it is recorded,
 a step in place is left, nothing else is touched."""
 import contextlib

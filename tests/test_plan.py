@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """The network builder's plan (Q104): checked, turned into steps, run in order through each domain's own deploy agent;
 what is already right is skipped; a failing optional part never undoes the core and the RAN."""
 import json

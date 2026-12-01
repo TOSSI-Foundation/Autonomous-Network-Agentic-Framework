@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """The operator tells one agent a problem; the MDO asks that agent (A2A-T investigate) and keeps its answer (2026-11-28)."""
 import time
 from master_agent import reports
