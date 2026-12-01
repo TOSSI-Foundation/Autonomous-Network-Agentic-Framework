@@ -1,0 +1,158 @@
+################################################################################
+#   Copyright (c) 2019 AT&T Intellectual Property.                             #
+#                                                                              #
+#   Licensed under the Apache License, Version 2.0 (the "License");            #
+#   you may not use this file except in compliance with the License.           #
+#   You may obtain a copy of the License at                                    #
+#                                                                              #
+#       http://www.apache.org/licenses/LICENSE-2.0                             #
+#                                                                              #
+#   Unless required by applicable law or agreed to in writing, software        #
+#   distributed under the License is distributed on an "AS IS" BASIS,          #
+#   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.   #
+#   See the License for the specific language governing permissions and        #
+#   limitations under the License.                                             #
+################################################################################'
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+ricplt:
+# This section is reserved for values imported from RIC Platform charts
+  dbaasService: "service-ricplt-dbaas-tcp.ricplt.svc.cluster.local"
+  metricsdbService: "service-metricsdb.ricplt.svc.cluster.local"
+  pltIngressUrl: "ricplt-entry"
+  xappIngressUrl: "ricxapp-entry"
+
+  appmgrRMRService: "service-ricplt-appmgr-rmr.ricplt.svc.cluster.local"
+  e2mgrRMRService: "service-ricplt-e2mgr-rmr.ricplt.svc.cluster.local"
+  e2termRMRService: "service-ricplt-e2term-rmr.ricplt.svc.cluster.local"
+  rtmgrRMRService: "service-ricplt-rtmgr-rmr.ricplt.svc.cluster.local"
+  a1mediatorRMRService: "service-ricplt-a1mediator-rmr.ricplt.svc.cluster.local"
+
+# Location of the xApp config files injected from the xApp descriptor
+appconfig:
+    path: /opt/ric/config
+
+# Location of volume based on HostPath of type Directory
+storage:
+    mountPath: /home/kpm/storage
+
+# Number of replica
+replicaCount: 1
+
+# Image pulling policy
+image_pull_policy: IfNotPresent
+
+# Environment variables that will be injected
+appenv: {}
+
+# Liveness probe definition. If empty, liveness probe will be disabled
+livenessProbe: {}
+
+# Readiness probe definition. If empty, readiness probe will be disabled
+readinessProbe: {}
+
+# Instance name. If empty, chart name will be used
+name: {}
+
+# Full instance name. If empty, full name will be constructed from name
+fullname: {}
+
+###############    The following are from the xApp descriptor     ###############
+appenv:
+  APPMGR_URI: http://service-ricplt-appmgr-http.ricplt:8080
+  CONTROL_AWAIT: 'true'
+  CONTROL_TIMEOUT_S: '5'
+  E2MGR_URI: http://service-ricplt-e2mgr-http.ricplt:3800
+  KPM_METRICS: RRC.ConnMean,RRC.ConnMax,RRC.ConnEstabAtt
+  KPM_METRICS_CU_UP: DRB.PacketSuccessRateUlgNBUu,DRB.PdcpReordDelayUl
+  KPM_METRICS_DU: RRU.PrbUsedDl,RRU.PrbUsedUl,RRU.PrbAvailDl,DRB.UEThpDl,DRB.UEThpUl
+  KPM_METRICS_UE: DRB.UEThpDl,DRB.UEThpUl,DRB.RlcSduTransmittedVolumeDL,DRB.RlcSduTransmittedVolumeUL
+  KPM_REPORT_PERIOD_MS: '10000'
+  KPM_RETRY_MAX_S: '600'
+  KPM_SUBSCRIBE: 'true'
+  KPM_UE_CONDITION: ul-rSRP:lessthan:1000
+  KPM_UE_STYLE: '4'
+  KPM_UE_SUBSCRIBE: 'true'
+  LOG_LEVEL: INFO
+  POLICY_TYPE_ID: '20100'
+  PREFLIGHT: 'true'
+  RMR_LOG_VLEVEL: '0'
+  SUBMGR_URI: http://service-ricplt-submgr-http.ricplt:8088/ric/v1
+  XAPP_DESCRIPTOR: /opt/ric/config/config-file.json
+  XAPP_HTTP_ENDPOINT: service-ricxapp-handover-xapp-http.ricxapp:8091
+  XAPP_REGISTER: 'true'
+  XAPP_RMR_ENDPOINT: service-ricxapp-handover-xapp-rmr.ricxapp:4560
+containers:
+- command:
+  - python3
+  - -u
+  - ho_xapp.py
+  - --http_server_port
+  - '8091'
+  image:
+    name: handover-xapp
+    registry: docker.io/adityagairola23
+    tag: 1.0.2
+  name: handover-xapp
+controls:
+  policy_type_id: 20100
+livenessProbe:
+  httpGet:
+    path: /ric/v1/xapp/health
+    port: 8091
+  initialDelaySeconds: 20
+  periodSeconds: 15
+messaging:
+  ports:
+  - container: handover-xapp
+    description: 'http service: Subscription Manager notifications, health, status'
+    name: http
+    port: 8091
+  - container: handover-xapp
+    description: rmr route port for handover-xapp
+    name: rmrroute
+    port: 4561
+  - container: handover-xapp
+    description: rmr data port for handover-xapp
+    name: rmrdata
+    policies:
+    - 20100
+    port: 4560
+    rxMessages:
+    - A1_POLICY_REQ
+    - RIC_CONTROL_ACK
+    - RIC_CONTROL_FAILURE
+    - RIC_INDICATION
+    - RIC_SUB_RESP
+    - RIC_SUB_FAILURE
+    - RIC_SUB_DEL_RESP
+    txMessages:
+    - RIC_CONTROL_REQ
+    - A1_POLICY_RESP
+    - A1_POLICY_QUERY
+readinessProbe:
+  httpGet:
+    path: /ric/v1/xapp/health
+    port: 8091
+  initialDelaySeconds: 10
+  periodSeconds: 15
+rmr:
+  maxSize: 2072
+  numWorkers: 1
+  policies:
+  - 20100
+  protPort: tcp:4560
+  rxMessages:
+  - A1_POLICY_REQ
+  - RIC_CONTROL_ACK
+  - RIC_CONTROL_FAILURE
+  - RIC_INDICATION
+  - RIC_SUB_RESP
+  - RIC_SUB_FAILURE
+  - RIC_SUB_DEL_RESP
+  txMessages:
+  - RIC_CONTROL_REQ
+  - A1_POLICY_RESP
+  - A1_POLICY_QUERY
+version: 1.0.0
+xapp_name: handover-xapp

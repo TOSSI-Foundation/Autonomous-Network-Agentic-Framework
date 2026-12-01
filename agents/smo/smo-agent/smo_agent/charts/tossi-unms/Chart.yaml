@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v2
+name: tossi-unms
+description: UNMS, the SMO operations portal with its agents (one image), next to an O-RAN SC SMO; AIF on by default
+type: application
+version: 0.1.0
+appVersion: "3349254"

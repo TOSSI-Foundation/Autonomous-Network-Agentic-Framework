@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+# TOSSI SMO ops agent: a host service next to tossi-smo-deploy. Needs the deploy agent's state folder (it reads state.json and
+# shares its lock file), so it runs as root like the deploy agent.
+[Unit]
+Description=TOSSI SMO ops agent (watches and fixes the SMO; the deploy agent comes first)
+After=network-online.target kubelet.service tossi-smo-deploy.service
+[Service]
+EnvironmentFile=/etc/tossi/smo-ops.env
+Environment=TOSSI_OPS_ADDR=127.0.0.1:8101 TOSSI_OPS_VAR=/var/lib/tossi/smo-ops-agent TOSSI_SMO_VAR=/var/lib/tossi/smo-agent TOSSI_OPS_AUTONOMY=L1 HOME=/root
+WorkingDirectory=/opt/tossi/smo-agent/smo-ops-agent
+ExecStart=/opt/tossi/smo-agent/venv/bin/python -m smo_ops_agent
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

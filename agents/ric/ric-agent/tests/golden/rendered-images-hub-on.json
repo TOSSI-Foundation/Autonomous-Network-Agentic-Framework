@@ -1,0 +1,43 @@
+{
+ "infrastructure": [
+  "docker.io/adityagairola23/alertmanager:v0.20.0",
+  "docker.io/adityagairola23/configmap-reload:v0.3.0",
+  "docker.io/adityagairola23/it-dep-secret:0.0.2",
+  "docker.io/adityagairola23/kong:3.6",
+  "docker.io/adityagairola23/kong:3.6",
+  "docker.io/adityagairola23/kubernetes-ingress-controller:3.1",
+  "docker.io/adityagairola23/prometheus:v2.18.1",
+  "docker.io/adityagairola23/tiller:v2.16.12"
+ ],
+ "dbaas": [
+  "docker.io/adityagairola23/ric-plt-dbaas:0.6.5"
+ ],
+ "appmgr": [
+  "docker.io/adityagairola23/it-dep-init:0.0.1",
+  "docker.io/adityagairola23/ric-plt-appmgr:0.5.10"
+ ],
+ "rtmgr": [
+  "docker.io/adityagairola23/ric-plt-rtmgr:0.9.7"
+ ],
+ "e2mgr": [
+  "docker.io/adityagairola23/ric-plt-e2mgr:6.0.8"
+ ],
+ "e2term": [
+  "docker.io/adityagairola23/ric-plt-e2:6.0.8"
+ ],
+ "a1mediator": [
+  "docker.io/adityagairola23/ric-plt-a1:3.2.3"
+ ],
+ "submgr": [
+  "docker.io/adityagairola23/ric-plt-submgr:0.10.4"
+ ],
+ "vespamgr": [
+  "docker.io/adityagairola23/ric-plt-vespamgr:0.7.5"
+ ],
+ "o1mediator": [
+  "docker.io/adityagairola23/ric-plt-o1:0.6.4"
+ ],
+ "alarmmanager": [
+  "docker.io/adityagairola23/ric-plt-alarmmanager:0.5.17"
+ ]
+}

@@ -1,0 +1,92 @@
+diff --git a/smo-install/scripts/sub-scripts/install-nonrtric.sh b/smo-install/scripts/sub-scripts/install-nonrtric.sh
+index 1a7445c..5a087c9 100755
+--- a/smo-install/scripts/sub-scripts/install-nonrtric.sh
++++ b/smo-install/scripts/sub-scripts/install-nonrtric.sh
+@@ -31,7 +31,8 @@ OVERRIDEYAML=$1
+ HELM_REPO=$2
+ 
+ echo "Installing NONRTRIC from HELM Repo : $HELM_REPO"
+-helm upgrade --install oran-nonrtric "$HELM_REPO"/nonrtric --namespace nonrtric -f "$OVERRIDEYAML" --set nonrtric.persistence.mountPath="/dockerdata-nfs/deployment-$3"
++# TOSSI: the post-renderer rewrites an image a chart builds where no value reaches it (a1simulator) to our Docker Hub
++helm upgrade --install oran-nonrtric "$HELM_REPO"/nonrtric --namespace nonrtric -f "$OVERRIDEYAML" --post-renderer "$(dirname "$(readlink -f "$0")")/tossi-image-hub.sh" --set nonrtric.persistence.mountPath="/dockerdata-nfs/deployment-$3"
+ 
+ check_for_secrets() {
+     try=0
+diff --git a/smo-install/scripts/sub-scripts/install-onap.sh b/smo-install/scripts/sub-scripts/install-onap.sh
+index 3f27fdf..72ecee9 100755
+--- a/smo-install/scripts/sub-scripts/install-onap.sh
++++ b/smo-install/scripts/sub-scripts/install-onap.sh
+@@ -44,9 +44,10 @@ if [ "$INSTALL_STRIMZI" == "true" ]; then
+   fi
+ 
+   echo "### Installing Strimzi Kafka Operator (From Helm repo $STRIMZI_HELM_REPO) ###"
+-  helm upgrade --install strimzi-kafka-operator "$STRIMZI_HELM_REPO"/strimzi-kafka-operator --namespace strimzi-system --version 0.45.0 --set watchAnyNamespace=true --create-namespace &
++  helm upgrade --install strimzi-kafka-operator "$STRIMZI_HELM_REPO"/strimzi-kafka-operator --namespace strimzi-system --version 0.45.0 --set watchAnyNamespace=true --set defaultImageRegistry=docker.io --set defaultImageRepository=@HUB@ --set 'extraEnvs[0].name=STRIMZI_KUBERNETES_VERSION' --set-file 'extraEnvs[0].value=@K8SVER@' --create-namespace &
+ fi
+ 
+ kubectl create namespace onap
+ echo "### Installing ONAP part (From Helm repo $HELM_REPO) ###"
+-helm deploy --debug onap "$HELM_REPO"/onap --namespace onap -f $1 --create-namespace
+\ No newline at end of file
++# TOSSI: a chart that builds an image name no value reaches (the MariaDB exporter) is rewritten to our Docker Hub after it is rendered
++helm deploy --debug onap "$HELM_REPO"/onap --namespace onap -f $1 --post-renderer "$SCRIPT_PATH/tossi-image-hub.sh" --create-namespace
+\ No newline at end of file
+diff --git a/smo-install/scripts/sub-scripts/install-smo.sh b/smo-install/scripts/sub-scripts/install-smo.sh
+index f84731c..fb7f426 100755
+--- a/smo-install/scripts/sub-scripts/install-smo.sh
++++ b/smo-install/scripts/sub-scripts/install-smo.sh
+@@ -23,7 +23,7 @@ OVERRIDEYAML=$1
+ HELM_REPO=$2
+ 
+ echo "Installing SMO from HELM Repo : $HELM_REPO"
+-helm upgrade --install oran-smo "$HELM_REPO"/smo --namespace smo -f "$OVERRIDEYAML"  --timeout 15m
++helm upgrade --install oran-smo "$HELM_REPO"/smo --namespace smo -f "$OVERRIDEYAML" --post-renderer "$(dirname "$(readlink -f "$0")")/tossi-image-hub.sh" --timeout 15m
+ 
+ check_for_secrets() {
+     try=0
+diff --git a/smo-install/scripts/sub-scripts/preconfigure-smo.sh b/smo-install/scripts/sub-scripts/preconfigure-smo.sh
+index ac6cbb7..6be3406 100755
+--- a/smo-install/scripts/sub-scripts/preconfigure-smo.sh
++++ b/smo-install/scripts/sub-scripts/preconfigure-smo.sh
+@@ -26,10 +26,12 @@ if ! command -v jq > /dev/null 2>&1; then
+ fi
+ 
+ OVERRIDEYAML=$1
+-NEXUS_PROXY_DOCKER_IO_REPO="nexus3.o-ran-sc.org:10001"
++# TOSSI: every image comes from our Docker Hub (the SMO agent writes the account name here; see smo_agent/images.py)
++TOSSI_IMAGE_HUB="@HUB@"
++NEXUS_PROXY_DOCKER_IO_REPO="docker.io"
+ 
+ # OpenEBS installation
+-helm upgrade --install openebs --namespace openebs openebs/openebs --version 4.3.0 --create-namespace --set engines.replicated.mayastor.enabled=false --set engines.local.lvm.enabled=false --set engines.local.zfs.enabled=false --set loki.enabled=false --set alloy.enabled=false --set global.imageRegistry=$NEXUS_PROXY_DOCKER_IO_REPO --set preUpgradeHook.image.registry=$NEXUS_PROXY_DOCKER_IO_REPO --set preUpgradeHook.image.repo=bitnamilegacy/kubectl &
++helm upgrade --install openebs --namespace openebs openebs/openebs --version 4.3.0 --create-namespace --set engines.replicated.mayastor.enabled=false --set engines.local.lvm.enabled=false --set engines.local.zfs.enabled=false --set loki.enabled=false --set alloy.enabled=false --set global.imageRegistry=$NEXUS_PROXY_DOCKER_IO_REPO --set preUpgradeHook.image.registry=$NEXUS_PROXY_DOCKER_IO_REPO --set preUpgradeHook.image.repo=$TOSSI_IMAGE_HUB/kubectl --set localpv-provisioner.localpv.image.repository=$TOSSI_IMAGE_HUB/provisioner-localpv --set localpv-provisioner.helperPod.image.repository=$TOSSI_IMAGE_HUB/linux-utils &
+ 
+ # Create storage class for smo
+ kubectl apply -f ../packages/pre-configuration/smo-sc.yaml
+@@ -44,7 +46,7 @@ if [ "$INSTALL_MARIADB" == "true" ]; then
+     # Mariadb operator installation
+     kubectl create ns mariadb-operator
+     helm upgrade --install mariadb-operator-crds mariadb-operator/mariadb-operator-crds -n mariadb-operator &
+-    helm upgrade --install mariadb-operator mariadb-operator/mariadb-operator -n mariadb-operator &
++    helm upgrade --install mariadb-operator mariadb-operator/mariadb-operator -n mariadb-operator --set image.repository=docker.io/$TOSSI_IMAGE_HUB/mariadb-operator --set webhook.image.repository=docker.io/$TOSSI_IMAGE_HUB/mariadb-operator --set certController.image.repository=docker.io/$TOSSI_IMAGE_HUB/mariadb-operator &
+ else
+     echo "Skipping MariaDB operator installation as per configuration."
+ fi
+diff --git a/smo-install/scripts/sub-scripts/tossi-image-hub.sh b/smo-install/scripts/sub-scripts/tossi-image-hub.sh
+new file mode 100755
+index 0000000..04391fe
+--- /dev/null
++++ b/smo-install/scripts/sub-scripts/tossi-image-hub.sh
+@@ -0,0 +1,12 @@
++#!/bin/sh
++# SPDX-FileCopyrightText: 2026 TOSSI Foundation
++# SPDX-License-Identifier: Apache-2.0
++#
++# TOSSI: a Helm post-renderer (helm ... --post-renderer). It reads the rendered manifests on stdin and writes them on stdout with every
++# image that comes from the ONAP, O-RAN SC, quay.io, ghcr.io or Docker Hub registries renamed to our Docker Hub account: the last part of
++# the path and the SAME tag.
++#     nexus3.o-ran-sc.org:10002/a1-simulator:2.8.1   ->   docker.io/@HUB@/a1-simulator:2.8.1
++#     docker.io/prom/mysqld-exporter:v0.15.1         ->   docker.io/@HUB@/mysqld-exporter:v0.15.1
++# The values the SMO agent writes already point every image a value can reach there; this renames the ones a chart builds in a way no
++# value reaches. An image that is already ours is not changed.
++exec sed -E "s#(image:[[:space:]]*[\"']?)(nexus3\.onap\.org:10001|nexus3\.o-ran-sc\.org:[0-9]+|quay\.io|ghcr\.io|docker\.io)/([^/[:space:]\"']+/)*([^/[:space:]\"':]+):#\1docker.io/@HUB@/\4:#"

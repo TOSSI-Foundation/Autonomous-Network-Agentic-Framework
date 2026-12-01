@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+# TOSSI SMO deploy agent: a host service like tossi-ran-deploy. TOSSI-DEPLOY's deps/smo/smo-agent.yml writes the real one.
+[Unit]
+Description=TOSSI SMO deploy agent (the NMS TOSSI SMO pages' API, token required)
+After=network-online.target kubelet.service
+[Service]
+EnvironmentFile=/etc/tossi/smo-deploy.env
+Environment=TOSSI_SMO_AGENT_ADDR=127.0.0.1:8097 TOSSI_SMO_VAR=/var/lib/tossi/smo-agent TOSSI_SMO_DEP_DIR=/opt/tossi/smo-agent/it-dep
+Environment=KUBECONFIG=/var/lib/tossi/smo-agent/kubeconfig HOME=/root
+WorkingDirectory=/opt/tossi/smo-agent/smo-agent
+ExecStart=/opt/tossi/smo-agent/venv/bin/python -m smo_agent
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

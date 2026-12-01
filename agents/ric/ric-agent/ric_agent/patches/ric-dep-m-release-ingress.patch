@@ -1,0 +1,48 @@
+diff --git a/helm/a1mediator/templates/ingress-a1mediator.yaml b/helm/a1mediator/templates/ingress-a1mediator.yaml
+index 9ea794d..a009ff5 100644
+--- a/helm/a1mediator/templates/ingress-a1mediator.yaml
++++ b/helm/a1mediator/templates/ingress-a1mediator.yaml
+@@ -1,8 +1,11 @@
+ apiVersion: networking.k8s.io/v1
+ kind: Ingress
+ metadata:
++  annotations:
++    konghq.com/strip-path: "true"
+   name: {{ include "common.ingressname.a1mediator" . }}
+ spec:
++  ingressClassName: {{ dig "kong" "ingressController" "ingressClass" "kong" .Values.AsMap }}
+   rules:
+   - http:
+       paths:
+diff --git a/helm/appmgr/templates/ingress-appmgr.yaml b/helm/appmgr/templates/ingress-appmgr.yaml
+index a636991..4df850d 100644
+--- a/helm/appmgr/templates/ingress-appmgr.yaml
++++ b/helm/appmgr/templates/ingress-appmgr.yaml
+@@ -1,8 +1,11 @@
+ apiVersion: networking.k8s.io/v1
+ kind: Ingress
+ metadata:
++  annotations:
++    konghq.com/strip-path: "true"
+   name: {{ include "common.ingressname.appmgr" . }}
+ spec:
++  ingressClassName: {{ dig "kong" "ingressController" "ingressClass" "kong" .Values.AsMap }}
+   rules:
+   - http:
+       paths:
+diff --git a/helm/e2mgr/templates/ingress-e2mgr.yaml b/helm/e2mgr/templates/ingress-e2mgr.yaml
+index 9f72cfc..3e6e0c2 100644
+--- a/helm/e2mgr/templates/ingress-e2mgr.yaml
++++ b/helm/e2mgr/templates/ingress-e2mgr.yaml
+@@ -1,8 +1,11 @@
+ apiVersion: networking.k8s.io/v1
+ kind: Ingress
+ metadata:
++  annotations:
++    konghq.com/strip-path: "true"
+   name: {{ include "common.ingressname.e2mgr" . }}
+ spec:
++  ingressClassName: {{ dig "kong" "ingressController" "ingressClass" "kong" .Values.AsMap }}
+   rules:
+   - http:
+       paths:

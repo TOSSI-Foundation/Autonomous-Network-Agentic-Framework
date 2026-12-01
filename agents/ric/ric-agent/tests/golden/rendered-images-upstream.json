@@ -1,0 +1,43 @@
+{
+ "infrastructure": [
+  "ghcr.io/helm/tiller:v2.16.12",
+  "jimmidyson/configmap-reload:v0.3.0",
+  "kong/kubernetes-ingress-controller:3.1",
+  "kong:3.6",
+  "kong:3.6",
+  "nexus3.o-ran-sc.org:10002/o-ran-sc/it-dep-secret:0.0.2",
+  "prom/alertmanager:v0.20.0",
+  "prom/prometheus:v2.18.1"
+ ],
+ "dbaas": [
+  "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-dbaas:0.6.5"
+ ],
+ "appmgr": [
+  "nexus3.o-ran-sc.org:10002/o-ran-sc/it-dep-init:0.0.1",
+  "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-appmgr:0.5.10"
+ ],
+ "rtmgr": [
+  "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-rtmgr:0.9.7"
+ ],
+ "e2mgr": [
+  "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-e2mgr:6.0.8"
+ ],
+ "e2term": [
+  "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-e2:6.0.8"
+ ],
+ "a1mediator": [
+  "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-a1:3.2.3"
+ ],
+ "submgr": [
+  "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-submgr:0.10.4"
+ ],
+ "vespamgr": [
+  "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-vespamgr:0.7.5"
+ ],
+ "o1mediator": [
+  "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-o1:0.6.4"
+ ],
+ "alarmmanager": [
+  "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-alarmmanager:0.5.17"
+ ]
+}

@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+# the UNMS image (github sushantmundepi/unified_dashboard: portal, API and agents in one container)
+image:
+  repository: docker.io/adityagairola23/unms
+  tag: "3349254"
+  pullPolicy: IfNotPresent
+# the node UNMS runs on (kubernetes.io/hostname): the SMO's server is the recommended one. Host network: UNMS opens a
+# relay per rApp dashboard on host ports (NodePort + 10000), and AIF's gateway (docker on the same server) calls its
+# tool server on toolPort; cluster DNS stays on, so the SMO's services answer by their names
+node: ""
+port: 3000
+toolPort: 8181
+# the Secret with OPERATORS and OPERATOR_SESSION_SECRET (the SMO deploy agent makes it from the admin password the NMS
+# asks for; nobody types a hash)
+secretName: tossi-unms
+# the portal's database, logs and reports, kept on the node across restarts
+dataDir: /var/lib/tossi-unms
+# namespaces the informers watch (empty: UNMS's own default)
+watchedNamespaces: ""
+# AIF, the agent identity gateway: every UNMS agent tool call goes through it, signed with the agent's identity
+aif:
+  enabled: true
+  # the AIF folder on the node (its SDK and the provisioned agents' credentials); UNMS edits its agent manifests there
+  home: /var/lib/tossi-aif/AgentIdentityFabric
+  # the tool server's TLS files inside that folder, and the CA of the gateway's client certificate
+  toolCert: unms-tool-tls/server.crt
+  toolKey: unms-tool-tls/server.key
+  clientCa: network/organizations/fabric-ca/securityorg/ca-cert.pem
+  clientCn: system-provisioner
+# more environment (a model server: LLM_BASE_URL, LLM_MODEL...), as name: value
+env: {}
+# the SMO on another server (the SMO deploy agent fills these; empty: the SMO is in this cluster)
+smo:
+  kubeconfigSecret: ""     # a Secret with key `kubeconfig`: UNMS's account on the SMO's cluster
+  address: ""              # the SMO server's address: its Non-RT RIC gateway answers for the gateway, PMS and ICS
+  gatewayPort: 30093
+resources:
+  requests: {cpu: 500m, memory: 1Gi}
+  limits: {memory: 4Gi}

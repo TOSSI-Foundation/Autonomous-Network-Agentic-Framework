@@ -1,0 +1,113 @@
+{
+ "hub": "adityagairola23",
+ "images": [
+  {
+   "source": "ghcr.io/helm/tiller:v2.16.12",
+   "target": "adityagairola23/tiller:v2.16.12",
+   "name": "tiller",
+   "tag": "v2.16.12"
+  },
+  {
+   "source": "jimmidyson/configmap-reload:v0.3.0",
+   "target": "adityagairola23/configmap-reload:v0.3.0",
+   "name": "configmap-reload",
+   "tag": "v0.3.0"
+  },
+  {
+   "source": "kong/kubernetes-ingress-controller:3.1",
+   "target": "adityagairola23/kubernetes-ingress-controller:3.1",
+   "name": "kubernetes-ingress-controller",
+   "tag": "3.1"
+  },
+  {
+   "source": "kong:3.6",
+   "target": "adityagairola23/kong:3.6",
+   "name": "kong",
+   "tag": "3.6"
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/it-dep-init:0.0.1",
+   "target": "adityagairola23/it-dep-init:0.0.1",
+   "name": "it-dep-init",
+   "tag": "0.0.1"
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/it-dep-secret:0.0.2",
+   "target": "adityagairola23/it-dep-secret:0.0.2",
+   "name": "it-dep-secret",
+   "tag": "0.0.2"
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-a1:3.2.3",
+   "target": "adityagairola23/ric-plt-a1:3.2.3",
+   "name": "ric-plt-a1",
+   "tag": "3.2.3"
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-alarmmanager:0.5.17",
+   "target": "adityagairola23/ric-plt-alarmmanager:0.5.17",
+   "name": "ric-plt-alarmmanager",
+   "tag": "0.5.17"
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-appmgr:0.5.10",
+   "target": "adityagairola23/ric-plt-appmgr:0.5.10",
+   "name": "ric-plt-appmgr",
+   "tag": "0.5.10"
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-dbaas:0.6.5",
+   "target": "adityagairola23/ric-plt-dbaas:0.6.5",
+   "name": "ric-plt-dbaas",
+   "tag": "0.6.5"
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-e2:6.0.8",
+   "target": "adityagairola23/ric-plt-e2:6.0.8",
+   "name": "ric-plt-e2",
+   "tag": "6.0.8"
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-e2mgr:6.0.8",
+   "target": "adityagairola23/ric-plt-e2mgr:6.0.8",
+   "name": "ric-plt-e2mgr",
+   "tag": "6.0.8"
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-o1:0.6.4",
+   "target": "adityagairola23/ric-plt-o1:0.6.4",
+   "name": "ric-plt-o1",
+   "tag": "0.6.4"
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-rtmgr:0.9.7",
+   "target": "adityagairola23/ric-plt-rtmgr:0.9.7",
+   "name": "ric-plt-rtmgr",
+   "tag": "0.9.7"
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-submgr:0.10.4",
+   "target": "adityagairola23/ric-plt-submgr:0.10.4",
+   "name": "ric-plt-submgr",
+   "tag": "0.10.4"
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-vespamgr:0.7.5",
+   "target": "adityagairola23/ric-plt-vespamgr:0.7.5",
+   "name": "ric-plt-vespamgr",
+   "tag": "0.7.5"
+  },
+  {
+   "source": "prom/alertmanager:v0.20.0",
+   "target": "adityagairola23/alertmanager:v0.20.0",
+   "name": "alertmanager",
+   "tag": "v0.20.0"
+  },
+  {
+   "source": "prom/prometheus:v2.18.1",
+   "target": "adityagairola23/prometheus:v2.18.1",
+   "name": "prometheus",
+   "tag": "v2.18.1"
+  }
+ ]
+}

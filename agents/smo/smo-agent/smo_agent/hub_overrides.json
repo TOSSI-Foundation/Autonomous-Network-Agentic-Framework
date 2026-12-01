@@ -1,0 +1,700 @@
+{
+ "generated_with": {
+  "charts": {
+   "nonrtric": "1.0.1",
+   "onap": "16.0.0",
+   "smo": "1.0.0"
+  },
+  "operators": {
+   "mariadb-operator": "26.10.2",
+   "openebs": "4.3.0",
+   "strimzi-kafka-operator": "0.45.0"
+  }
+ },
+ "images": [
+  {
+   "source": "nexus3.o-ran-sc.org:10001/alpine:3.22.1",
+   "when": [
+    "common",
+    "rappmanager",
+    "teiv"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/bash:alpine3.22",
+   "when": [
+    "ranpm"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/bitnamilegacy/kubectl:1.32.2",
+   "when": [
+    "common",
+    "ranpm"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/bitnamilegacy/os-shell:11-debian-11-r45",
+   "when": [
+    "kong"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/bitnamilegacy/os-shell:12-debian-12-r22",
+   "when": [
+    "teiv"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/bitnamilegacy/postgresql:13.11.0-debian-11-r20",
+   "when": [
+    "kong"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/bitnamilegacy/postgresql:16.3.0-debian-12-r14",
+   "when": [
+    "teiv"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/busybox:1.28",
+   "when": [
+    "ics",
+    "pms"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/confluentinc/cp-kafka:7.2.2",
+   "when": [
+    "common"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/hightec/smo-topology-api-v2:2.0.2-SNAPSHOT-20210315T160448Z",
+   "when": [
+    "topology"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/influxdb:2.7.12",
+   "when": [
+    "common"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/kong/kubernetes-ingress-controller:3.0",
+   "when": [
+    "kong"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/kong:3.4",
+   "when": [
+    "kong"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/minio/mc:RELEASE.2025-08-13T08-35-41Z",
+   "when": [
+    "common"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/minio/minio:RELEASE.2025-06-13T11-33-47Z",
+   "when": [
+    "common"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/nginx:1.21",
+   "when": [
+    "common"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/nginx:alpine",
+   "when": [
+    "common"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/openpolicyagent/opa:0.70.0-envoy-17",
+   "when": [
+    "common"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10001/redpandadata/console:v3.1.2",
+   "when": [
+    "common"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/a1-simulator:2.8.1",
+   "when": [
+    "a1sim"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-controlpanel:2.5.0",
+   "when": [
+    "controlpanel"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-gateway:1.2.0",
+   "when": [
+    "gateway"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-a1policymanagementservice:2.11.0",
+   "when": [
+    "pms"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-auth-token-fetch:1.1.1",
+   "when": [
+    "ranpm"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-dmaapadapter:1.4.0",
+   "when": [
+    "dmaap"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-informationcoordinatorservice:1.6.1",
+   "when": [
+    "ics"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-participant-impl-dme:0.4.1",
+   "when": [
+    "dme"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-pmlog:1.1.0",
+   "when": [
+    "ranpm"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-pmproducer:1.1.0",
+   "when": [
+    "ranpm"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-ranpm-datafilecollector:1.2.0",
+   "when": [
+    "ranpm"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-ranpm-pm-file-converter:1.2.0",
+   "when": [
+    "ranpm"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-rappmanager:0.4.1",
+   "when": [
+    "rappmanager"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-servicemanager:0.2.2",
+   "when": [
+    "servicemanager"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/smo-focom-to-teiv-adapter:0.1.0",
+   "when": [
+    "teiv"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/smo-ncmp-to-teiv-adapter:0.0.2",
+   "when": [
+    "teiv"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/smo-teiv-exposure:0.3.0",
+   "when": [
+    "teiv"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10002/o-ran-sc/smo-teiv-ingestion:0.3.0",
+   "when": [
+    "teiv"
+   ]
+  },
+  {
+   "source": "nexus3.o-ran-sc.org:10004/o-ran-sc/nonrtric-plt-capifcore:1.4.0",
+   "when": [
+    "capif"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/busybox:1.37.0",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/crunchydata/crunchy-postgres:centos8-13.2-4.6.1",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/dibi/envsubst:latest",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/library/postgres:17.2",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/mariadb:11.1.2",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/cps-and-ncmp:3.5.4",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/cps-temporal:1.2.1",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/ncmp-dmi-plugin:1.5.0",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/oom/readiness:6.2.0",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/org.onap.dcaegen2.collectors.ves.vescollector:1.12.4",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/policy-apex-pdp:4.2.0",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/policy-api:4.2.0",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/policy-clamp-ac-a1pms-ppnt:8.2.0",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/policy-clamp-ac-http-ppnt:8.2.0",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/policy-clamp-ac-k8s-ppnt:8.2.0",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/policy-clamp-ac-kserve-ppnt:8.2.0",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/policy-clamp-ac-pf-ppnt:8.2.0",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/policy-clamp-runtime-acm:8.2.0",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/policy-db-migrator:4.2.0",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/policy-pap:4.2.0",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/sdnc-ansible-server-image:2.6.1",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/sdnc-image:2.6.1",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/onap/sdnc-web-image:2.6.1",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/prom/mysqld-exporter:v0.15.1",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "nexus3.onap.org:10001/timescale/timescaledb:2.16.1-pg14",
+   "when": [
+    "onap"
+   ]
+  },
+  {
+   "source": "quay.io/keycloak/keycloak:26.3",
+   "when": [
+    "common"
+   ]
+  }
+ ],
+ "onap": {
+  "cps": {
+   "cps-core": {
+    "image": "@HUB@/cps-and-ncmp:3.5.4"
+   },
+   "cps-temporal": {
+    "image": "@HUB@/cps-temporal:1.2.1",
+    "timescaledb": {
+     "image": "@HUB@/timescaledb:2.16.1-pg14"
+    }
+   },
+   "ncmp-dmi-plugin": {
+    "image": "@HUB@/ncmp-dmi-plugin:1.5.0"
+   }
+  },
+  "dcaegen2-services": {
+   "dcae-ves-collector": {
+    "image": "@HUB@/org.onap.dcaegen2.collectors.ves.vescollector:1.12.4"
+   }
+  },
+  "global": {
+   "busyboxImage": "@HUB@/busybox:1.37.0",
+   "dockerHubRepository": "docker.io",
+   "envsubstImage": "@HUB@/envsubst:latest",
+   "imageRegistry": "docker.io",
+   "postgresImage": "@HUB@/crunchy-postgres:centos8-13.2-4.6.1",
+   "readinessImage": "@HUB@/readiness:6.2.0",
+   "repository": "docker.io"
+  },
+  "mariadb-galera": {
+   "mariadbOperator": {
+    "image": "@HUB@/mariadb"
+   }
+  },
+  "policy": {
+   "policy-apex-pdp": {
+    "image": "@HUB@/policy-apex-pdp:4.2.0"
+   },
+   "policy-api": {
+    "dbmigrator": {
+     "image": "@HUB@/policy-db-migrator:4.2.0"
+    },
+    "image": "@HUB@/policy-api:4.2.0",
+    "postgresImage": "@HUB@/postgres:17.2"
+   },
+   "policy-clamp-ac-a1pms-ppnt": {
+    "image": "@HUB@/policy-clamp-ac-a1pms-ppnt:8.2.0"
+   },
+   "policy-clamp-ac-http-ppnt": {
+    "image": "@HUB@/policy-clamp-ac-http-ppnt:8.2.0"
+   },
+   "policy-clamp-ac-k8s-ppnt": {
+    "image": "@HUB@/policy-clamp-ac-k8s-ppnt:8.2.0"
+   },
+   "policy-clamp-ac-kserve-ppnt": {
+    "image": "@HUB@/policy-clamp-ac-kserve-ppnt:8.2.0"
+   },
+   "policy-clamp-ac-pf-ppnt": {
+    "image": "@HUB@/policy-clamp-ac-pf-ppnt:8.2.0"
+   },
+   "policy-clamp-runtime-acm": {
+    "image": "@HUB@/policy-clamp-runtime-acm:8.2.0"
+   },
+   "policy-pap": {
+    "image": "@HUB@/policy-pap:4.2.0"
+   }
+  },
+  "sdnc": {
+   "image": "@HUB@/sdnc-image:2.6.1",
+   "sdnc-ansible-server": {
+    "image": "@HUB@/sdnc-ansible-server-image:2.6.1"
+   },
+   "sdnc-web": {
+    "image": "@HUB@/sdnc-web-image:2.6.1"
+   }
+  }
+ },
+ "oran": {
+  "a1simulator": {
+   "image": {
+    "name": "a1-simulator"
+   }
+  },
+  "capifcore": {
+   "image": {
+    "name": "nonrtric-plt-capifcore"
+   }
+  },
+  "common": {
+   "kafka-client": {
+    "image": {
+     "name": "cp-kafka"
+    }
+   },
+   "keycloak": {
+    "image": {
+     "name": "docker.io/@HUB@/keycloak"
+    }
+   },
+   "minio": {
+    "image": {
+     "minio": {
+      "name": "minio"
+     },
+     "minioclient": {
+      "name": "mc"
+     }
+    }
+   },
+   "opa": {
+    "image": {
+     "name": "opa"
+    }
+   },
+   "redpanda-console": {
+    "image": {
+     "redpanda": {
+      "name": "console"
+     }
+    }
+   }
+  },
+  "controlpanel": {
+   "image": {
+    "name": "nonrtric-controlpanel"
+   }
+  },
+  "dmaapadapterservice": {
+   "image": {
+    "name": "nonrtric-plt-dmaapadapter"
+   }
+  },
+  "dmeparticipant": {
+   "image": {
+    "name": "nonrtric-plt-participant-impl-dme"
+   }
+  },
+  "global": {
+   "image": {
+    "kubectl": {
+     "name": "kubectl"
+    }
+   },
+   "imageRegistry": "docker.io",
+   "nexusProxyRepo": "docker.io/@HUB@",
+   "nexusReleaseRepo": "docker.io/@HUB@",
+   "nexusSnapshotRepo": "docker.io/@HUB@",
+   "nexusStagingRepo": "docker.io/@HUB@"
+  },
+  "informationservice": {
+   "image": {
+    "name": "nonrtric-plt-informationcoordinatorservice"
+   }
+  },
+  "kong": {
+   "kong": {
+    "image": {
+     "repository": "docker.io/@HUB@/kong"
+    },
+    "ingressController": {
+     "image": {
+      "repository": "docker.io/@HUB@/kubernetes-ingress-controller"
+     }
+    },
+    "postgresql": {
+     "image": {
+      "registry": "docker.io",
+      "repository": "@HUB@/postgresql"
+     },
+     "volumePermissions": {
+      "image": {
+       "registry": "docker.io",
+       "repository": "@HUB@/os-shell"
+      }
+     }
+    }
+   }
+  },
+  "nonrtricgateway": {
+   "image": {
+    "name": "nonrtric-gateway"
+   }
+  },
+  "policymanagementservice": {
+   "image": {
+    "name": "nonrtric-plt-a1policymanagementservice"
+   }
+  },
+  "ranpm": {
+   "nrt-dfc": {
+    "image": {
+     "authtoken": {
+      "name": "nonrtric-plt-auth-token-fetch"
+     },
+     "dfc": {
+      "name": "nonrtric-plt-ranpm-datafilecollector"
+     }
+    }
+   },
+   "nrt-kafka-producer-pm-json2influx": {
+    "image": {
+     "name": "nonrtric-plt-ranpm-pm-file-converter"
+    }
+   },
+   "nrt-kafka-producer-pm-json2kafka": {
+    "image": {
+     "name": "nonrtric-plt-ranpm-pm-file-converter"
+    }
+   },
+   "nrt-kafka-producer-pm-xml2json": {
+    "image": {
+     "name": "nonrtric-plt-ranpm-pm-file-converter"
+    }
+   },
+   "nrt-pm-log": {
+    "image": {
+     "authtoken": {
+      "name": "nonrtric-plt-auth-token-fetch"
+     },
+     "pmlog": {
+      "name": "nonrtric-plt-pmlog"
+     }
+    }
+   },
+   "nrt-pm-producer-json2kafka": {
+    "image": {
+     "authtoken": {
+      "name": "nonrtric-plt-auth-token-fetch"
+     },
+     "pmproducer": {
+      "name": "nonrtric-plt-pmproducer"
+     }
+    }
+   }
+  },
+  "rappmanager": {
+   "image": {
+    "name": "nonrtric-plt-rappmanager"
+   }
+  },
+  "servicemanager": {
+   "image": {
+    "name": "nonrtric-plt-servicemanager"
+   }
+  },
+  "topology": {
+   "image": {
+    "name": "smo-topology-api-v2"
+   }
+  },
+  "topology-exposure-inventory": {
+   "focom-to-teiv-adapter": {
+    "image": {
+     "name": "smo-focom-to-teiv-adapter"
+    }
+   },
+   "ncmp-to-teiv-adapter": {
+    "image": {
+     "name": "smo-ncmp-to-teiv-adapter"
+    }
+   },
+   "postgresql": {
+    "image": {
+     "registry": "docker.io",
+     "repository": "@HUB@/postgresql"
+    },
+    "volumePermissions": {
+     "image": {
+      "registry": "docker.io",
+      "repository": "@HUB@/os-shell"
+     }
+    }
+   },
+   "topology-exposure": {
+    "image": {
+     "teiv": {
+      "name": "smo-teiv-exposure"
+     }
+    }
+   },
+   "topology-exposure-inventory": {
+    "image": {
+     "teiv": {
+      "name": "smo-teiv-exposure"
+     }
+    }
+   },
+   "topology-ingestion": {
+    "image": {
+     "teiv": {
+      "name": "smo-teiv-ingestion"
+     }
+    }
+   }
+  }
+ }
+}
