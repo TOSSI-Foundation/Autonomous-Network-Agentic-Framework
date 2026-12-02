@@ -49,7 +49,6 @@ class Service:
         # the answers a deployed core was read back from (its record + the NMS), per server and deploy: read once
         self._read_back: dict[tuple, dict | None] = {}
         self._linker: ranlink.Linker | None = None
-        self._kb = None                                     # TossiKB on this server (kb_local), made on first use
         self._plan = None                              # the network builder's plan runner (plan.py), made on first use
         self._links_seen: tuple[float, dict] | None = None   # the last read of the cores and RAN stacks (20 s)
         self._lmf_notes: set[str] = set()                    # why a cell is not placed: said once (sync_lmf)
@@ -568,34 +567,6 @@ class Service:
                                           nms_for=self.nms_factory, state_dir=self.dir)
         return self._linker
 
-    def kb(self):
-        """TossiKB on this server (kb_local): its packs follow the stacks TossiANAF watches or this agent deployed."""
-        if self._kb is None:
-            from deploy_agent import kb_local
-
-            def image() -> str:
-                return blueprint._release_image(blueprint.load(self.site, kind="platform"), "tossikb")
-
-            def stacks() -> set[str]:
-                import urllib.request
-                out: set[str] = set()
-                if any(t.get("deployed") for t in self.targets()["targets"]):
-                    out.add("tossicore")
-                base = os.getenv("TOSSIANAF_MASTER_URL", "http://127.0.0.1:30890").rstrip("/")
-                tok = os.getenv("AGENT_TOKEN", "")
-                try:
-                    req = urllib.request.Request(f"{base}/api/v1/agents/servers/registry",
-                                                 headers={"Authorization": f"Bearer {tok}"} if tok else {})
-                    with urllib.request.urlopen(req, timeout=5) as r:
-                        reg = json.loads(r.read() or b"{}")
-                    for s in [*(reg.get("servers") or []), reg.get("self") or {}]:
-                        out |= set(s.get("watch_stacks") or [])
-                except Exception:  # noqa: BLE001 — the master not answering: what this agent deployed only
-                    pass
-                return out
-            self._kb = kb_local.KbLocal(self.run, image, stacks)
-        return self._kb
-
     def plan(self):
         """The network builder (Q104): one plan -> TossiCore, the RAN, RIC, SMO and xApps, each by its own deploy agent."""
         if self._plan is None:
@@ -917,8 +888,6 @@ def handler(svc: Service, token: str):
                 return self._send(200, svc.links(query.get("fresh") == "1"))
             if path == "/api/deploy/links/prepare":
                 return self._send(200, svc.prepare_view(query.get("stack") or "", query.get("server") or ""))
-            if path == "/api/deploy/kb":
-                return self._send(200, svc.kb().view())
             self._send(404, {"ok": False, "why": "no such endpoint"})
 
         def _post(self):
@@ -974,9 +943,6 @@ def handler(svc: Service, token: str):
                 if self.path == "/api/deploy/links/prepare":
                     return self._send(*svc.prepare(str(body.get("core") or ""), str(body.get("server") or ""),
                                                    str(body.get("stack") or "")))
-                if self.path == "/api/deploy/kb/run":
-                    chosen = body.get("packs")
-                    return self._send(*svc.kb().start([str(x) for x in chosen] if isinstance(chosen, list) else None))
             except ValueError as e:                       # a server the agents do not reach: said, never a trace
                 return self._send(400, {"ok": False, "why": str(e)})
             self._send(404, {"ok": False, "why": "no such endpoint"})

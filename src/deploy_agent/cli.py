@@ -8,8 +8,7 @@ cli.py — `tossi-core`: the one command.
   tossi-core plan | status            what a deploy would do / what is deployed (changes nothing)
   sudo tossi-core destroy             remove TossiCore (lists it first, asks to confirm, backs up subscribers)
   sudo tossi-core platform            the NMS and the agents on this server, with Kubernetes (./tossi install); on a
-                                      terminal it asks once about TossiKB (--kb off|local|online [--kb-url ADDRESS],
-                                      the key from TOSSI_KB_KEY, answers it); --products core,ran,smo: which products'
+                                      --products core,ran,smo: which products'
                                       agents it installs (a new server: every one; then the ones it has — only grows)
   tossi-core targets                  where TossiCore can go: this host and every server the agents reach
   --target <server>                   deploy / plan / status / destroy on that server instead of this one
@@ -19,7 +18,6 @@ Non-interactive: --preset tossicore|oai, --subscribers sims.csv, --skip-subscrib
 from __future__ import annotations
 
 import argparse
-import getpass
 import json
 import os
 import shlex
@@ -137,32 +135,6 @@ def _kube(bp: dict) -> list[str]:
     return shlex.split(bp.get("kube") or "kubectl")
 
 
-def _ask(prompt: str) -> str:
-    try:
-        return input(prompt)
-    except EOFError:
-        return ""
-
-
-def _ask_secret(prompt: str) -> str:
-    try:
-        return getpass.getpass(prompt)
-    except EOFError:
-        return ""
-
-
-def _kb_choice(args, bp: dict, say) -> None:
-    """TossiKB's question (kb.py): asked once on a terminal, or answered by --kb. Never stops the install."""
-    try:
-        a = kb.choose(args.kb, args.kb_url, os.getenv("TOSSI_KB_KEY", ""),
-                      tty=sys.stdin.isatty() and sys.stdout.isatty(), ask=_ask, ask_secret=_ask_secret,
-                      have_secret=lambda: kb.have_secret(_kube(bp)), say=say)
-        if a is not None:
-            kb.keep(a)
-    except Exception as e:  # noqa: BLE001 — optional: the install goes on without it
-        say(f"  WARN TossiKB: not set ({type(e).__name__}): set it on the NMS Knowledge base page")
-
-
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="tossi-core", description="Deploy TossiCore with one command.")
     ap.add_argument("action", nargs="?", default="deploy",
@@ -181,9 +153,6 @@ def main(argv=None) -> int:
     ap.add_argument("--yes", "-y", action="store_true", help="do not ask (destroy: no confirmation)")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--state-dir", default=STATE_DIR)
-    # not choices=: a typo must not stop the install over an optional part (kb.choose says what is wrong)
-    ap.add_argument("--kb", default="", help="platform: TossiKB for the agents: off, local or online (key: TOSSI_KB_KEY)")
-    ap.add_argument("--kb-url", default="", help="platform: TossiKB's address, with --kb local or online")
     ap.add_argument("--products", default="",
                     help="platform: the products whose agents it installs, e.g. core,ran (core is always in; the choice "
                          "only grows: what this server has stays). Without it: every product on a new server, else "
@@ -250,11 +219,8 @@ def main(argv=None) -> int:
         d.confirm = (lambda steps: True) if args.yes else (lambda steps: sys.stdin.isatty() and input(
             "Kubernetes needs these changes on this server: " + "; ".join(steps) + ". Go ahead? [Y/n]: "
         ).strip().lower() in ("", "y", "yes"))
-        _kb_choice(args, bp, say)
         out = d.apply([])
-        if out["ok"]:
-            kb.settled()
-        else:
+        if not out["ok"]:
             say(f"Stopped at {out.get('stopped_at')}: {out.get('why')}")
         if args.json:
             print(json.dumps(out, default=str))
