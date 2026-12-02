@@ -198,5 +198,8 @@ def decide(run: Run, flag: str, ask: Callable[[str], str] | None, say: Callable[
 # the Kubernetes step's check on a cluster TOSSI uses (not its own: no Calico, its Multus left as it is)
 USE_CHECK = ("command -v crictl >/dev/null && {kube} get nodes --no-headers 2>/dev/null | grep -qw Ready && "
              "{kube} get ds -A -o name 2>/dev/null "
-             "| grep -q multus && {kube} -n default create service nodeport tossi-nodeport-probe --tcp=5000:5000 "
-             "--node-port=5000 --dry-run=server -o name >/dev/null 2>&1")
+             "| grep -q multus && ({kube} get svc -A --no-headers -o custom-columns=P:.spec.ports[*].nodePort "
+             "2>/dev/null | tr ',' '\\n' | grep -qx 5000 || ({kube} -n default delete svc tossi-nodeport-probe "
+             "--ignore-not-found >/dev/null 2>&1; {kube} -n default create service nodeport tossi-nodeport-probe "
+             "--tcp=5000:5000 --node-port=5000 >/dev/null 2>&1 && {kube} -n default delete svc tossi-nodeport-probe "
+             ">/dev/null 2>&1))")
