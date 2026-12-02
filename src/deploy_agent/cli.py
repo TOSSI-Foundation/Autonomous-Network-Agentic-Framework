@@ -143,6 +143,14 @@ def _ask(prompt: str) -> str:
 
 
 def main(argv=None) -> int:
+    try:
+        return _main(argv)
+    except engine.Busy as e:
+        print(f"{e}: wait until it ends, then run it again", file=sys.stderr)
+        return 1
+
+
+def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="tossi-core", description="Deploy TossiCore with one command.")
     ap.add_argument("action", nargs="?", default="deploy",
                     choices=["deploy", "plan", "status", "destroy", "platform", "targets"])
