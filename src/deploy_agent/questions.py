@@ -67,6 +67,9 @@ SCHEMA = [
     {"id": "ims_stack", "group": "when-needed", "ask": "Deploy our IMS (Kamailio + SETU) with the core?", "default": "no",
      "type": "choice", "options": [{"value": "no", "label": "No - another IMS, or none"},
                                    {"value": "yes", "label": "Yes - our IMS on this server (needs the ims data network)"}]},
+    # Q241: TossiCore MCX with the core, as the End-to-End deploy offers it; absent = left as it is (the MCX page owns it)
+    {"id": "mcx", "group": "when-needed", "ask": "Turn on TossiCore MCX (push-to-talk, messages, video) with the core?",
+     "default": "no", "type": "choice", "options": [{"value": "no", "label": "No"}, {"value": "yes", "label": "Yes"}]},
     {"id": "setu", "group": "when-needed", "ask": "SETU address (our IMS bridge: SMS for phones)", "default": "",
      "type": "ipv4", "help": "Only with the ims data network and our IMS (Kamailio + SETU): the core sends SMS to SETU "
                             "here. Empty: the P-CSCF's server."},
@@ -191,6 +194,8 @@ def apply_answers(bp: dict, answers: dict) -> dict:
     n["pcscf"] = str(a.get("pcscf") or ("host" if any(d["dnn"] == "ims" for d in n["dnns"]) else ""))
     n["setu"] = str(a.get("setu") or "") if n["pcscf"] else ""          # SETU's SMSF; "" = with the P-CSCF
     bp.setdefault("ims", {})["enabled"] = a.get("ims_stack") == "yes"   # our IMS on this server (Q177)
+    if a.get("mcx") == "yes":                                           # Q241: MCX with the core (never turned off here)
+        bp.setdefault("mcx", {})["enabled"] = True
     bp.setdefault("upf", {})["mode"] = str(a["upf_mode"])
     if a.get("upf_type"):
         bp["upf"]["type"] = str(a["upf_type"])
