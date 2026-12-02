@@ -19,7 +19,7 @@ from contextlib import contextmanager
 
 from deploy_agent import blueprint as bpmod
 from deploy_agent import nms as nmsmod
-from deploy_agent import netplan, preflight, upf_modes
+from deploy_agent import k8s_other, netplan, preflight, upf_modes
 from deploy_agent import report as reportmod
 
 
@@ -249,6 +249,8 @@ class Deployer:
         self.report = report or reportmod.post
         # the user's yes to preparing the host (load a module, reserve hugepages, bring a NIC up); none = never asked = no
         self.confirm = confirm or (lambda steps: False)
+        self.ask_k8s = None        # another Kubernetes here: the operator's use/replace/stop (k8s_other), on a terminal
+        self._k8s_mode = ""       # decided once per run: '' not yet, 'none', 'use' or 'replace'
         self._relinks = 0
         self._recovers = 0                             # times the core step was run again for its UPF (_upf_recover)
         os.makedirs(os.path.join(state_dir, "logs"), mode=0o700, exist_ok=True)
@@ -816,8 +818,18 @@ class Deployer:
         k8s = next((s for s in self.bp.get("steps") or [] if s["name"] == "kubernetes"), None)
         # is there a cluster at all (its `present` probe): not the same as fully configured (its check), which can fail
         # on a running cluster that only lacks a setting a newer release adds
+        if k8s and not self._k8s_mode:
+            # another Kubernetes running here (not kubeadm): asked once, only then (operator 2026-12-02); 'use' takes
+            # it as it is, so the step checks what TOSSI needs on any cluster, not its own kubeadm/Calico setup
+            self._k8s_mode, why = k8s_other.decide(self.run, str(self.bp.get("k8s_choice") or ""), self.ask_k8s, self.say)
+            if why:
+                return [], why
+        if k8s and self._k8s_mode == "use":
+            k8s["check"] = k8s_other.USE_CHECK
+            k8s.pop("present", None)
         probe = (k8s.get("present") or k8s.get("check")) if k8s else None
-        present = (self._sh(probe, f"{tag}-kubernetes-present.log", 60, k8s.get("check_on"))[0] == 0) if probe else None
+        present = True if (k8s and self._k8s_mode == "use") else (
+            (self._sh(probe, f"{tag}-kubernetes-present.log", 60, k8s.get("check_on"))[0] == 0) if probe else None)
         pre = preflight.run(self.bp, self.run, k8s_present=present)
 
         def blocking(cs):

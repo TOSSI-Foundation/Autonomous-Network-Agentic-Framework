@@ -135,6 +135,13 @@ def _kube(bp: dict) -> list[str]:
     return shlex.split(bp.get("kube") or "kubectl")
 
 
+def _ask(prompt: str) -> str:
+    try:
+        return input(prompt)
+    except EOFError:
+        return ""
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="tossi-core", description="Deploy TossiCore with one command.")
     ap.add_argument("action", nargs="?", default="deploy",
@@ -153,6 +160,7 @@ def main(argv=None) -> int:
     ap.add_argument("--yes", "-y", action="store_true", help="do not ask (destroy: no confirmation)")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--state-dir", default=STATE_DIR)
+    ap.add_argument("--k8s", default="", help="another Kubernetes already runs here: use it, replace it (deletes it and everything in it) or stop; asked on a terminal when it is there, never otherwise")
     ap.add_argument("--products", default="",
                     help="platform: the products whose agents it installs, e.g. core,ran (core is always in; the choice "
                          "only grows: what this server has stays). Without it: every product on a new server, else "
@@ -214,6 +222,8 @@ def main(argv=None) -> int:
                 + (f" (later: ./tossi add {' '.join('--' + r for r in rest)})" if rest else ""))
     d = engine.Deployer(bp, run, state_dir, say=say, host_run=host_run,
                         progress=getattr(say, "progress", None))
+    d.bp["k8s_choice"] = args.k8s
+    d.ask_k8s = _ask if sys.stdin.isatty() and sys.stdout.isatty() else None
     if args.action == "platform":
         # what Kubernetes needs on this server (swap off, kernel modules, settings): --yes, or the operator's yes here
         d.confirm = (lambda steps: True) if args.yes else (lambda steps: sys.stdin.isatty() and input(
@@ -279,6 +289,8 @@ def main(argv=None) -> int:
                 ).strip().lower() in ("", "y", "yes"))
             d = engine.Deployer(bp, run, state_dir, say=say, confirm=ask_yes, host_run=host_run,
                                 progress=getattr(say, "progress", None), answers=a)
+            d.bp["k8s_choice"] = args.k8s
+            d.ask_k8s = _ask if sys.stdin.isatty() and sys.stdout.isatty() else None
         sims = subscribers.expand(a.get("subscribers") or {}) if a else []
         try:
             out = d.apply(sims)
