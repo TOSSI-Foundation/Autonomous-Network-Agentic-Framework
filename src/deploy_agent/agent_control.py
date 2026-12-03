@@ -79,6 +79,17 @@ def listing() -> dict:
         if len(f) >= 4 and f[0].endswith(".service"):
             out["services"].append({"name": f[0], "kind": "service", "state": f[3], "active": f[2],
                                     "controllable": f[0] != SELF_UNIT})
+    # installed but neither running nor enabled (a domain's deploy agent laid down off, Q125): systemd has not loaded
+    # it, so list-units leaves it out and the NMS said "not installed" - its switch could never turn it on (live
+    # 2026-12-03: three, .62, .63). Its unit file is there: it is listed, off
+    seen = {x["name"] for x in out["services"]}
+    rc, txt = _run(["systemctl", "list-unit-files", "tossi-*.service", "--no-legend", "--plain"])
+    for line in (txt or "").splitlines() if rc == 0 else []:
+        f = line.split()
+        if len(f) >= 2 and f[0].endswith(".service") and "@" not in f[0] and f[0] not in seen:
+            out["services"].append({"name": f[0], "kind": "service", "state": "dead", "active": "inactive",
+                                    "controllable": f[0] != SELF_UNIT})
+    out["services"].sort(key=lambda x: x["name"])
     out["agents"].sort(key=lambda a: a["name"])
     return out
 

@@ -73,3 +73,22 @@ def test_on_and_off_from_the_nms_stay_after_a_reboot(monkeypatch):
     monkeypatch.setattr(ac, "_run", fake(calls))
     assert ac.act("tossi-smo-deploy.service", "stop")[0] == 200
     assert calls[-1] == ["systemctl", "disable", "--now", "tossi-smo-deploy.service"]
+
+
+def test_an_installed_agent_that_is_off_is_listed_and_can_be_turned_on(monkeypatch):
+    """A deploy agent laid down off (Q125) is not loaded by systemd: list-units leaves it out, and the NMS said "not
+    installed" with its switch dead (live 2026-12-03). Its unit file lists it, off; start enables and starts it."""
+    calls = []
+    base = fake(calls)
+
+    def run(argv, timeout=30):
+        if argv[:2] == ["systemctl", "list-unit-files"]:
+            calls.append(argv)
+            return 0, "tossi-ran-deploy.service disabled enabled\ntossi-agent-control@.service static -\n"
+        return base(argv, timeout)
+    monkeypatch.setattr(ac, "_run", run)
+    svc = {x["name"]: x for x in ac.listing()["services"]}
+    assert svc["tossi-ran-deploy.service"]["active"] == "inactive" and svc["tossi-ran-deploy.service"]["controllable"]
+    assert not any("@" in n for n in svc)                                   # a template is not an agent
+    code, body = ac.act("tossi-ran-deploy.service", "start")
+    assert code == 200 and ["systemctl", "enable", "--now", "tossi-ran-deploy.service"] in calls
