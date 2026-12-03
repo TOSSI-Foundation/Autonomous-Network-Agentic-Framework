@@ -152,6 +152,8 @@ def decide(run: Run, flag: str, ask: Callable[[str], str] | None, say: Callable[
     if k is None:
         return "none", ""
     c = kept(run)
+    if c.get("mode") == "own" and c.get("kind") == k["kind"]:
+        return "none", ""                           # TOSSI's own cluster (deps/k8s/roles/rke2 marked it): nothing to ask
     again = c.get("mode") == "use" and c.get("kind") == k["kind"]
     flag = (flag or "").strip().lower()
     if again and flag in ("", "use"):

@@ -11,6 +11,7 @@ Run:  python3 -m pytest tests/test_deploy_k8s_other.py
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 
@@ -148,3 +149,11 @@ def test_a_hand_deployed_tossicore_is_named_with_its_fix():
     mode, why = ko.decide(srv, "", lambda q: "use", lambda x: None)
     assert mode == "use" and "make remove in TOSSI-CORE/deploy" in why and "did not make" not in why
     assert srv.kept == ""
+
+
+def test_tossis_own_rke2_is_never_another_kubernetes():
+    srv = Server(kind="rke2")
+    srv.kept = json.dumps({"kind": "rke2", "mode": "own"})
+    asked = []
+    assert ko.decide(srv, "", lambda q: asked.append(q) or "replace", lambda x: None) == ("none", "")
+    assert asked == [] and not any("uninstall" in c for c in srv.ran)

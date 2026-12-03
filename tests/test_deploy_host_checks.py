@@ -6,6 +6,7 @@ described as data — no site, no vendor in the code.
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
@@ -1051,3 +1052,15 @@ def test_a_server_not_migrated_yet_keeps_its_old_state_folder_and_settings(monke
     importlib.reload(names)
     import os
     assert os.environ["TOSSIANAF_KB_MODE"] == "local"                     # an old setting read under the new name
+
+
+def test_tossis_own_rke2_that_is_down_is_not_another_kubernetes():
+    # deps/k8s/roles/rke2 marks it (/etc/tossi/k8s.json, mode own): its Kubernetes step starts it again
+    class Own(Server):
+        def __call__(self, cmd, timeout=600):
+            if cmd.startswith("cat /etc/tossi/k8s.json"):
+                return 0, json.dumps({"kind": "rke2", "mode": "own"})
+            return super().__call__(cmd, timeout)
+    srv = Own()
+    srv.k8s["other"] = "/etc/rancher/rke2/rke2.yaml\n/usr/local/bin/rke2\nrke2-server.service\n"
+    assert {x["name"]: x for x in preflight.kubeadm(srv)}["kubeadm: other Kubernetes"]["ok"]

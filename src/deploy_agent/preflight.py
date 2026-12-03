@@ -109,6 +109,9 @@ def kubeadm(run) -> list[dict]:
                    "2>/dev/null; systemctl list-unit-files rke2-server.service rke2-agent.service k3s.service "
                    "k3s-agent.service --no-legend 2>/dev/null | cut -d' ' -f1")
     kinds = sorted({k for k in ("rke2", "k3s") if k in (other or "")})
+    _, mark = run("cat /etc/tossi/k8s.json 2>/dev/null")
+    if '"mode": "own"' in (mark or "") and '"kind": "rke2"' in (mark or ""):
+        kinds = [k for k in kinds if k != "rke2"]   # TOSSI's own RKE2 (deps/k8s/roles/rke2): its step starts it
     add("other Kubernetes", not kinds, ", ".join(x.upper() for x in kinds) or "none", "none",
         why=f"this server already has {' and '.join(x.upper() for x in kinds)}, not running now: start or repair it "
             "(it is used as it is once it runs). TOSSI never installs a second Kubernetes beside it")

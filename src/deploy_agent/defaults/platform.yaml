@@ -17,7 +17,7 @@ steps:
   - name: kubernetes
     title: Kubernetes
     present: "{kube} get nodes --no-headers 2>/dev/null | grep -qw Ready"   # a cluster runs here (preflight)
-    check: "{kube} get nodes --no-headers 2>/dev/null | grep -qw Ready && {kube} -n kube-system get ds kube-multus-ds >/dev/null 2>&1 && test -z \"$({kube} -n kube-system get ds kube-multus-ds -o jsonpath='{{.spec.template.spec.containers[0].resources.limits.memory}}' 2>/dev/null)\" && test \"$({kube} get felixconfigurations.crd.projectcalico.org default -o jsonpath='{{.spec.iptablesMarkMask}}' 2>/dev/null)\" = 2130706432"
+    check: "{kube} get nodes --no-headers 2>/dev/null | grep -qw Ready && {kube} -n kube-system get ds -o name 2>/dev/null | grep -q multus && test -z \"$({kube} -n kube-system get ds kube-multus-ds -o jsonpath='{{.spec.template.spec.containers[0].resources.limits.memory}}' 2>/dev/null)\" && test \"$({kube} get felixconfigurations.crd.projectcalico.org default -o jsonpath='{{.spec.iptablesMarkMask}}' 2>/dev/null)\" = 2130706432"
     run_on: host
     apply: "{release.dir}/tossi make --target host k8s-install"
     timeout_s: 2400
