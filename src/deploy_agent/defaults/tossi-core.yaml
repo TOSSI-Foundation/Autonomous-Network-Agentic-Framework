@@ -60,7 +60,7 @@ namespace: tossi-core
 preflight:
   cpus: 4
   memory_gb: 8
-  disk_gb: 40
+  disk_gb: 20      # every TOSSI image is 3.4 GB, the agents' model 2.2 GB: pods pull as they start, nothing is pre-loaded
 
 # The deploy, in order. Each step: `check` (exit 0 = already done: skipped — that is what makes a second deploy do
 # nothing), `apply` (makes it so), `health` (exit 0 = working; waited for up to `wait_s`), `undo` (what `destroy`

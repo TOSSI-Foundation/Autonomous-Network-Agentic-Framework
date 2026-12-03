@@ -43,6 +43,17 @@ def run(bp: dict, run, k8s_present: bool | None = None) -> list[dict]:
     disk = _num(out)
     add("disk", disk is not None and disk >= need.get("disk_gb", 0), f"{disk:.0f} GB free" if disk else "?",
         f"{need.get('disk_gb')} GB free", why="free space on / (images and logs need it)")
+    # Kubernetes and TOSSI's pods watch many files: Ubuntu's 128 inotify instances run out on a busy node ("Too many
+    # open files", live 2026-12-02 on a cluster TOSSI used). Raised to what TOSSI's own Kubernetes sets, on every server
+    for key, want in (("fs.inotify.max_user_instances", 512), ("fs.inotify.max_user_watches", 524288)):
+        rc, out = run(f"sysctl -n {key} 2>/dev/null")
+        have = _num(out)
+        add(key, have is None or have >= want, f"{have:.0f}" if have is not None else "?", f"{want} or more",
+            why="the server runs out of file watches (Too many open files)",
+            fix={"does": f"raise {key} to {want} (kept at boot)",
+                 "cmds": [f"sysctl -w {key}={want}",
+                          f"grep -q '^{key}' /etc/sysctl.d/90-tossi-inotify.conf 2>/dev/null || "
+                          f"echo '{key} = {want}' >> /etc/sysctl.d/90-tossi-inotify.conf"]})
     if k8s_present is False:
         checks += kubeadm(run)
     if not any(s.get("builtin") == "netplan" for s in bp.get("steps") or []):

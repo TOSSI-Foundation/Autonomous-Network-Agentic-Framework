@@ -57,6 +57,8 @@ class Server:
             return 0, self.k8s["swap"] + "\n"
         if cmd.startswith("lsmod"):
             return 0, self.k8s["lsmod"] + "\n"
+        if cmd.startswith("sysctl -n fs.inotify"):          # a set-up server's file-watch limits
+            return 0, ("8192" if "instances" in cmd else "1048576") + "\n"
         if cmd.startswith("sysctl -n"):
             return 0, self.k8s["sysctl"] + "\n"
         if cmd.startswith("ss -Hltn"):
