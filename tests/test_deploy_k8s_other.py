@@ -25,6 +25,7 @@ class Server:
     def __init__(self, kind="canonical-k8s", nodes="crl-20 Ready control-plane 9d v1.32\n", ds="daemonset.apps/kube-multus-ds\n",
                  ns="namespace/default\nnamespace/kube-system\n", svc="default amf-ngap 31592\n", port5000="0", exclusive=""):
         self.running = kind
+        self.pods, self.secrets = PODS, ""
         self.kept = ""
         self.ran: list[str] = []
         self.ports_free_after = True
@@ -44,7 +45,9 @@ class Server:
             self.kept = ""
             return 0, ""
         if " get pods -A" in cmd:
-            return 0, PODS
+            return 0, self.pods
+        if " get secret" in cmd:
+            return 0, self.secrets
         if " get nodes" in cmd:
             return 0, self.nodes
         if " get ds -A" in cmd:
@@ -126,3 +129,22 @@ def test_stop_changes_nothing():
     srv = Server()
     (mode, why), _ = go(srv, typed=["stop"])
     assert "nothing changed" in why and srv.kept == "" and srv.running == "canonical-k8s"
+
+
+def test_a_cluster_running_tossi_is_used_without_a_question():
+    srv = Server(kind="rke2", ns="namespace/default\nnamespace/tossi-ran\n")
+    srv.pods = PODS + "tossi-ran du-0\ntossi-ran cu-0\n"
+    asked, said = [], []
+    mode, why = ko.decide(srv, "", lambda q: asked.append(q) or "replace", said.append)
+    assert (mode, why) == ("use", "") and asked == []
+    assert any("already runs TOSSI (tossi-ran)" in x for x in said)
+    assert not any(c for c in srv.ran if "uninstall" in c or "rke2-killall" in c)
+
+
+def test_a_hand_deployed_tossicore_is_named_with_its_fix():
+    srv = Server(kind="rke2", ns="namespace/default\nnamespace/tossi-core\n")
+    srv.pods = PODS + "tossi-core amf-1\n"
+    srv.secrets = "secret/sh.helm.release.v1.tossi-core.v2\n"
+    mode, why = ko.decide(srv, "", lambda q: "use", lambda x: None)
+    assert mode == "use" and "make remove in TOSSI-CORE/deploy" in why and "did not make" not in why
+    assert srv.kept == ""

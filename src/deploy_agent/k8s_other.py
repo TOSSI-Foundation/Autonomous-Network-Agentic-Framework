@@ -116,6 +116,14 @@ def safety(run: Run, k: dict, again: bool) -> list[str]:
     if not again:
         _, out = run(f"{kc} get ns -o name")
         taken = [n for n in NAMESPACES if f"namespace/{n}\n" in (out or "") + "\n"]
+        if "tossi-core" in taken:
+            # TossiCore deployed by hand (TOSSI-CORE/deploy, make install): its own Helm release in that namespace;
+            # the NMS's TossiCore would collide with it, so the exact way out, not only the namespace's name
+            _, rel = run(f"{kc} -n tossi-core get secret -o name")
+            if "sh.helm.release.v1.tossi-core." in (rel or ""):
+                taken.remove("tossi-core")
+                why.append("TossiCore deployed by hand (TOSSI-CORE/deploy) runs in it: remove that one first "
+                           "(make remove in TOSSI-CORE/deploy); TossiCore is then deployed from the NMS")
         if taken:
             why.append(f"it already has namespaces TOSSI uses ({', '.join(taken)}) that TOSSI did not make")
     _, out = run(f"{kc} get svc -A --no-headers -o custom-columns=NS:.metadata.namespace,N:.metadata.name,"
@@ -149,6 +157,16 @@ def decide(run: Run, flag: str, ask: Callable[[str], str] | None, say: Callable[
     inv = inventory(run, k)
     pods = sum(len(v) for v in inv.values())
     cores = other_core(inv)
+    ours = sorted(ns for ns in inv if ns.startswith("tossi"))
+    if ours and flag in ("", "use"):
+        # TOSSI's own stacks run in it (put there by its deploy agents or by hand): replacing it would delete them,
+        # so there is nothing to choose (operator 2026-12-03: ask only on a real choice)
+        say(f"Kubernetes: the {k['label']} here, which already runs TOSSI ({', '.join(ours)})")
+        why = safety(run, k, again=False)
+        if why:
+            return "use", (f"TOSSI cannot go on this {k['label']} as it is: " + "; ".join(why) + ". Nothing changed")
+        _keep(run, {"mode": "use", "kind": k["kind"], "kubectl": k["kubectl"], "kubeconfig": k["kubeconfig"]})
+        return "use", ""
     say(f"This server already runs Kubernetes: {k['label']}, {pods} pods in {len(inv)} namespaces.")
     if cores:
         say(f"  It runs another 5G core ({', '.join(cores)}): TossiCore itself then goes on another server.")
