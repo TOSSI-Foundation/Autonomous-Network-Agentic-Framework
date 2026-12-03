@@ -1115,3 +1115,25 @@ def test_the_install_starts_the_agents_and_leaves_only_the_learning_memory_for_l
     r = dep.apply([])
     assert r["ok"] and [c for c in srv.cmds if c.startswith("apply")] == ["apply learning"]
     assert dep.state().get("fingerprint") == dep.fp
+
+
+def test_the_background_is_said_only_for_what_is_not_in_place_yet():
+    """A second install says nothing about the background when every step left for it is in place already."""
+    bp = blueprint.load(kind="platform")
+    bp["nms"]["address"] = ""
+    for s in bp["steps"]:
+        key = s["name"].replace("-", "_")
+        s.update(check=f"check {key}", apply=f"apply {key}")
+        s.pop("undo", None)
+    srv, d, said = Server(), tempfile.mkdtemp(), []
+    dep = engine.Deployer(bp, srv, d, say=said.append, sleep=lambda s: None, report=lambda *a: None, host_run=srv)
+    dep.bp["later"] = ["agents", "learning"]
+    assert dep.apply([])["ok"]
+    assert any(x.startswith("  In the background: Agents, Learning memory") for x in said)
+    dep.bp["later"] = []
+    assert dep.apply([])["ok"]                                       # the background run: both in place now
+    said.clear()
+    dep.bp["later"] = ["agents", "learning"]
+    assert dep.apply([])["ok"]
+    assert not any("In the background" in x for x in said)
+    assert dep.state().get("fingerprint") == dep.fp

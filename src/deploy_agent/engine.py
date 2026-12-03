@@ -419,7 +419,7 @@ class Deployer:
             until, partial = str(self.bp.get("until") or ""), False
             # `later`: steps this run leaves for a later one (the install: the learning memory, its 2.3 GB model; the
             # agents use it only when it is there - operator 2026-12-03: "if agents didnt start nothing will deploy")
-            later = set(self.bp.get("later") or [])
+            later, pending = set(self.bp.get("later") or []), []
             for s in self.bp.get("steps") or []:
                 name = s["name"]
                 if partial and until:
@@ -427,7 +427,13 @@ class Deployer:
                 if until and name == until:
                     partial = True
                 if name in later and self._wanted(s):
+                    # already in place: nothing for the background (live 2026-12-03: a second install said the learning
+                    # memory was downloading when it ran for an hour already)
+                    if self._done(s, tag):
+                        run["steps"].append({"step": name, "result": "already done"})
+                        continue
                     run["steps"].append({"step": name, "result": "later"})
+                    pending.append(s.get("title") or name)
                     partial = True
                     continue
                 if not self._wanted(s):
@@ -511,7 +517,9 @@ class Deployer:
                 if not s.get("quiet"):
                     self.say(f"  {s.get('title') or name}: done")
             if partial:
-                run["partial"] = until                      # not the whole blueprint: no fingerprint, no record yet
+                run["partial"] = until or ",".join(sorted(later))   # not the whole blueprint: no fingerprint, no record yet
+                if pending:
+                    self.say(f"  In the background: {', '.join(pending)} (a few minutes; the NMS shows each one)")
                 return self._end(st, run, True, None, "")
             st["fingerprint"] = self.fp
             if self.answers is not None:
