@@ -50,10 +50,12 @@ def run(bp: dict, run, k8s_present: bool | None = None) -> list[dict]:
         have = _num(out)
         add(key, have is None or have >= want, f"{have:.0f}" if have is not None else "?", f"{want} or more",
             why="the server runs out of file watches (Too many open files)",
-            fix={"does": f"raise {key} to {want} (kept at boot)",
-                 "cmds": [f"sysctl -w {key}={want}",
+            # done without asking and without a line (auto, quiet); a server whose kernel settings cannot change
+            # (an unprivileged container) is never stopped by it (the commands never fail; soft: not re-judged)
+            fix={"does": f"raise {key} to {want} (kept at boot)", "auto": True, "quiet": True, "soft": True,
+                 "cmds": [f"sysctl -w {key}={want} >/dev/null 2>&1 || true",
                           f"grep -q '^{key}' /etc/sysctl.d/90-tossi-inotify.conf 2>/dev/null || "
-                          f"echo '{key} = {want}' >> /etc/sysctl.d/90-tossi-inotify.conf"]})
+                          f"echo '{key} = {want}' >> /etc/sysctl.d/90-tossi-inotify.conf 2>/dev/null || true"]})
     if k8s_present is False:
         checks += kubeadm(run)
     if not any(s.get("builtin") == "netplan" for s in bp.get("steps") or []):

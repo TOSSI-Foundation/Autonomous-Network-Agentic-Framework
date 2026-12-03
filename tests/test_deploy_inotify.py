@@ -37,3 +37,9 @@ def test_set_up_limits_are_left_alone():
 
 def test_unreadable_limits_never_block():
     assert all(x["ok"] for x in checks({}).values())
+
+
+def test_raised_without_asking_or_a_line_and_never_stops_a_deploy():
+    i = checks({"instances": "128", "watches": "121459"})["fs.inotify.max_user_instances"]
+    assert i["auto"] and i["quiet"] and i["soft"]
+    assert all(c.endswith("|| true") for c in i["cmds"])          # a kernel that refuses: no failed step

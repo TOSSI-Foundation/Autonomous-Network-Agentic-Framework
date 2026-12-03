@@ -858,7 +858,7 @@ class Deployer:
             if steps and not self.confirm(steps):
                 return pre, ("the server needs these steps first, and they were not confirmed: " + "; ".join(steps)
                              + " — run again and confirm (or pass --yes)")
-            auto = [c["does"] for c in todo if c.get("auto")]
+            auto = [c["does"] for c in todo if c.get("auto") and not c.get("quiet")]
             if auto:
                 self.say("  preparing: " + "; ".join(auto))
             for c in todo:
@@ -878,11 +878,12 @@ class Deployer:
                             return self._preflight(tag)
                         return pre, f"preparing the server failed at '{c['does']}' (exit {rc}): {out.strip()[-200:]}"
                 done_steps.add(c["does"])
-                self.say(f"  {c['does'][:1].upper()}{c['does'][1:]}: done")
+                if not c.get("quiet"):
+                    self.say(f"  {c['does'][:1].upper()}{c['does'][1:]}: done")
             pre = preflight.run(self.bp, self.run, k8s_present=present)
             todo = [c for c in blocking(pre) if c.get("fixable")]
         if done_steps:
-            left = blocking(pre)
+            left = [c for c in blocking(pre) if not c.get("soft")]   # a soft one never stops the deploy
             if any(_upf_check(c) for c in left) and self._upf_fallback(
                     "it is still not ready after preparing: " + _upf_why([c for c in left if _upf_check(c)])):
                 return self._preflight(tag)
