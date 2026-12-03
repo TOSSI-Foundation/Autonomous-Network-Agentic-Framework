@@ -8,6 +8,7 @@
 steps:
   - name: target
     title: This server's settings
+    quiet: true                     # no line on the install's screen (operator 2026-12-03): only real steps show
     run_on: host
     check_on: host
     check: "grep -qs 'tossi-target local$' {release.dir}/targets/host.ini"

@@ -454,12 +454,14 @@ class Deployer:
                     continue
                 if self._done(s, tag):
                     run["steps"].append({"step": name, "result": "already done"})
-                    self.say(f"  {s.get('title') or name}: already in place")
+                    if not s.get("quiet"):
+                        self.say(f"  {s.get('title') or name}: already in place")
                     continue
                 if not s.get("apply"):
                     return self._end(st, run, False, name, f"{s.get('title') or name} is not in place and this "
                                      f"blueprint has no command for it yet (steps.{name}.apply)")
-                self.say(f"  {s.get('title') or name} …")
+                if not s.get("quiet"):
+                    self.say(f"  {s.get('title') or name} …")
                 title = s.get("title") or name
                 failed = self._apply_step(s, tag, title)
                 # the UPF did not start: make it start (more memory) or run the mode every server runs, and go again
@@ -492,7 +494,8 @@ class Deployer:
                 if name not in had:
                     applied_now.append(name)
                 run["steps"].append({"step": name, "result": "applied"})
-                self.say(f"  {s.get('title') or name}: done")
+                if not s.get("quiet"):
+                    self.say(f"  {s.get('title') or name}: done")
             st["fingerprint"] = self.fp
             if self.answers is not None:
                 st["answers"] = {"at": self.clock(), "values": self.answers}

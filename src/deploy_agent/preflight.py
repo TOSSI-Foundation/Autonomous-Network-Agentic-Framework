@@ -83,20 +83,20 @@ def kubeadm(run) -> list[dict]:
 
     _, sw = run("swapon --noheadings --show=NAME 2>/dev/null | wc -l")
     add("swap", sw.strip() == "0", f"{sw.strip()} swap device(s) on", "swap off",
-        fix={"does": "turn swap off (and keep it off at boot)",
+        fix={"does": "turn swap off (and keep it off at boot)", "quiet": True,
              "cmds": ["swapoff -a", "sed -ri '/^[^#].*\\sswap\\s/s/^/#tossi# /' /etc/fstab"]})
     for mod in ("overlay", "br_netfilter"):
         _, lo = run(f"lsmod | grep -qw {mod} && echo loaded || (modinfo {mod} >/dev/null 2>&1 && echo available "
                     f"|| echo missing)")
         st = lo.strip()
         add(f"module {mod}", st == "loaded", st, "loaded",
-            fix={"does": f"load {mod} (persistent)", "cmds": [f"modprobe {mod}",
+            fix={"does": f"load {mod} (persistent)", "quiet": True, "cmds": [f"modprobe {mod}",
                                                               f"echo {mod} >> /etc/modules-load.d/tossi-k8s.conf"]}
             if st == "available" else None, why=f"this kernel has no {mod} module")
     for key in ("net.ipv4.ip_forward", "net.bridge.bridge-nf-call-iptables"):
         _, val = run(f"sysctl -n {key} 2>/dev/null")
         add(key, val.strip() == "1", val.strip() or "unset", "1",
-            fix={"does": f"set {key} = 1 (persistent)",
+            fix={"does": f"set {key} = 1 (persistent)", "quiet": True,
                  "cmds": [f"sysctl -w {key}=1", f"echo '{key} = 1' >> /etc/sysctl.d/90-tossi-k8s.conf"]})
     for port in (6443, 10250):
         _, used = run(f"ss -Hltn 'sport = :{port}' | wc -l")
