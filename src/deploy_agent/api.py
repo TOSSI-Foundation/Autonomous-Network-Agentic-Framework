@@ -89,6 +89,9 @@ class Service:
             out["running"] = True
             addr = str((bp.get("mcx") or {}).get("address") or (ready[0].get("status") or {}).get("hostIP") or "")
             out["access"] = mcx_site.access(addr, mcc, mnc)
+            # the TOSSI MCX app's setup code for this site (its public CA, no secret): the NMS shows it as a QR code
+            rc, ca = run(f"cat {mcx_site.CA_PEM}", 15)
+            out["setup"] = mcx_site.setup(addr, mcc, mnc, ca if rc == 0 else "")
             rc, txt = run(f"{k} exec deploy/mcx -c mcx -- mcx-users -file /var/lib/tossi-mcx/users.yaml list", 30)
             out["users"] = mcx_site.parse_list(txt) if rc == 0 else []
         return out

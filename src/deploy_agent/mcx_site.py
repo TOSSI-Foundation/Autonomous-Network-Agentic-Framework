@@ -75,6 +75,26 @@ def access(address: str, mcc: str, mnc: str) -> dict:
             "sip_udp": f"{address}:5070", "domain": domain(mcc, mnc)}
 
 
+# where the deploy keeps TossiCore MCX's CA (public certificate only) on the core's server
+CA_PEM = "/var/lib/tossi/mcx/certs/ca.pem"
+
+
+def setup(address: str, mcc: str, mnc: str, ca_pem: str) -> dict | None:
+    """This site's setup code for the TOSSI MCX app (its SetupCode; the values tools/make-provisioning.sh writes for a
+    build for one site), so one app works at every site: {code, link, server}. None without one public CA certificate
+    (key material is never put in a code)."""
+    pem = (ca_pem or "").strip()
+    if not address or "PRIVATE KEY" in pem or pem.count("BEGIN CERTIFICATE") != 1:
+        return None
+    import base64
+    d = domain(mcc, mnc)
+    prov = {"sipHost": address, "sipPort": 5071, "idmsBaseUrl": f"https://{address}:8443/idms",
+            "clientId": "tossi-mcx-android", "redirectUri": "org.tossi.mcx:/oauth2redirect", "domain": d,
+            "mcpttPsi": f"sip:mcptt@{d}", "groups": [], "contacts": [], "caPem": pem + "\n"}
+    body = base64.urlsafe_b64encode(json.dumps(prov, separators=(",", ":")).encode()).decode().rstrip("=")
+    return {"code": "TOSSIMCX1." + body, "link": "org.tossi.mcx.setup:v1?c=" + body, "server": address}
+
+
 def parse_list(text: str) -> list[dict]:
     """mcx-users list -> [{username, mcpttId}] (its lines: "<username>  <mcpttId>"; anything else is skipped)."""
     out = []
