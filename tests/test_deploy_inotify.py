@@ -26,7 +26,7 @@ def checks(inotify):
 def test_ubuntu_defaults_are_raised_and_kept_at_boot():
     c = checks({"instances": "128", "watches": "121459"})
     i = c["fs.inotify.max_user_instances"]
-    assert not i["ok"] and i["fixable"] and "sysctl -w fs.inotify.max_user_instances=512" in i["cmds"]
+    assert not i["ok"] and i["fixable"] and i["cmds"][0].startswith("sysctl -w fs.inotify.max_user_instances=512")
     assert any("/etc/sysctl.d/90-tossi-inotify.conf" in x for x in i["cmds"])
     assert not c["fs.inotify.max_user_watches"]["ok"]
 
