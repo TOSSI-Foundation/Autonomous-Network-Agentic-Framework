@@ -39,6 +39,9 @@ LEFTOVERS = [
     "ip link del \"$l\" 2>/dev/null; done; true",
     "for t in iptables ip6tables; do command -v $t-save >/dev/null || continue; "
     "$t-save | grep -vE 'KUBE-|CILIUM|cali-|flannel|FLANNEL' | $t-restore 2>/dev/null; done; true",
+    # the removed cluster's own uninstaller may delete the CNI folder itself: containerd's watch on it is then gone
+    # for good and the new cluster's network config is never read (node NotReady, "cni plugin not initialized")
+    "mkdir -p /etc/cni/net.d && systemctl is-active -q containerd && systemctl restart containerd; true",
 ]
 KINDS: dict[str, dict] = {
     "canonical-k8s": {"label": "Canonical Kubernetes (snap k8s)", "unit": "snap.k8s.kubelet.service",
