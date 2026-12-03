@@ -174,6 +174,7 @@ def _main(argv=None) -> int:
     ap.add_argument("--state-dir", default=STATE_DIR)
     ap.add_argument("--k8s", default="", help="another Kubernetes already runs here: use it, replace it (deletes it and everything in it) or stop; asked on a terminal when it is there, never otherwise")
     ap.add_argument("--until", default="", help="platform: end after this step (the rest: a later run)")
+    ap.add_argument("--later", default="", help="platform: steps left for a later run, e.g. learning")
     ap.add_argument("--products", default="",
                     help="platform: the products whose agents it installs, e.g. core,ran (core is always in; the choice "
                          "only grows: what this server has stays). Without it: every product on a new server, else "
@@ -237,6 +238,7 @@ def _main(argv=None) -> int:
                         progress=getattr(say, "progress", None))
     d.bp["k8s_choice"] = args.k8s
     d.bp["until"] = args.until if args.action == "platform" else ""
+    d.bp["later"] = [x.strip() for x in args.later.split(",") if x.strip()] if args.action == "platform" else []
     d.ask_k8s = _ask if sys.stdin.isatty() and sys.stdout.isatty() else None
     if args.action == "platform":
         # what Kubernetes needs on this server (swap off, kernel modules, settings): --yes, or the operator's yes here

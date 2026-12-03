@@ -417,11 +417,19 @@ class Deployer:
             # `until`: this run ends after that step (the install waits only for the NMS; the rest goes on in a second
             # run in the background, operator 2026-12-03: "max 2-3 min")
             until, partial = str(self.bp.get("until") or ""), False
+            # `later`: steps this run leaves for a later one (the install: the learning memory, its 2.3 GB model; the
+            # agents use it only when it is there - operator 2026-12-03: "if agents didnt start nothing will deploy")
+            later = set(self.bp.get("later") or [])
             for s in self.bp.get("steps") or []:
                 name = s["name"]
-                if partial:
+                if partial and until:
                     break
-                partial = bool(until) and name == until
+                if until and name == until:
+                    partial = True
+                if name in later and self._wanted(s):
+                    run["steps"].append({"step": name, "result": "later"})
+                    partial = True
+                    continue
                 if not self._wanted(s):
                     run["steps"].append({"step": name, "result": "not wanted"})
                     continue

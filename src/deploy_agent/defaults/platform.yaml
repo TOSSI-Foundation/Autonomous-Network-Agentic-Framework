@@ -62,14 +62,6 @@ steps:
     apply: "{release.dir}/tossi make --target host tossi-monitoring-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiANAF/TossiANAF.yml {release.dir}/deps/TossiANAF/templates/monitoring.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/monitoring.done"
     owned: true
     undo: "{release.dir}/tossi make --target host tossi-monitoring-uninstall"
-  - name: learning
-    title: Learning memory
-    check: "test \"$(cat {state_dir}/learning.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiANAF/TossiANAF.yml {release.dir}/deps/TossiANAF/templates/learning.yaml.j2 | sha256sum | cut -c1-12)\" && {kube} -n tossi-anaf get deploy tei-embed >/dev/null 2>&1"
-    run_on: host
-    apply: "{release.dir}/tossi make --target host tossi-learning-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiANAF/TossiANAF.yml {release.dir}/deps/TossiANAF/templates/learning.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/learning.done"
-    timeout_s: 1200
-    owned: true
-    undo: "{release.dir}/tossi make --target host tossi-learning-uninstall"
   - name: agents
     title: Agents
     check: "test \"$(cat {state_dir}/agents.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/vars/main.yml {release.dir}/deps/TossiANAF/TossiANAF.yml {release.dir}/deps/TossiANAF/templates/agents.yaml.j2 | sha256sum | cut -c1-12)\" && {kube} -n tossi-anaf get deploy master-agent >/dev/null 2>&1"
@@ -144,3 +136,11 @@ steps:
     owned: true
     undo: "{release.dir}/tossi make --target host tossi-o1-agent-uninstall"
     optional: true                # an extra: if it fails, the NMS and the agents still go on
+  - name: learning
+    title: Learning memory
+    check: "test \"$(cat {state_dir}/learning.done 2>/dev/null)\" = \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiANAF/TossiANAF.yml {release.dir}/deps/TossiANAF/templates/learning.yaml.j2 | sha256sum | cut -c1-12)\" && {kube} -n tossi-anaf get deploy tei-embed >/dev/null 2>&1"
+    run_on: host
+    apply: "{release.dir}/tossi make --target host tossi-learning-install && echo \"{fingerprint}-$(cat {release.dir}/release.yaml {release.dir}/deps/TossiANAF/TossiANAF.yml {release.dir}/deps/TossiANAF/templates/learning.yaml.j2 | sha256sum | cut -c1-12)\" > {state_dir}/learning.done"
+    timeout_s: 1200
+    owned: true
+    undo: "{release.dir}/tossi make --target host tossi-learning-uninstall"
