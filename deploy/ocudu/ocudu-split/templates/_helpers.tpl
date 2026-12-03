@@ -1,3 +1,5 @@
+{{/* SPDX-FileCopyrightText: 2026 TOSSI Foundation */}}
+{{/* SPDX-License-Identifier: Apache-2.0 */}}
 {{- define "ocudu.labels" -}}
 app.kubernetes.io/part-of: ocudu
 app.kubernetes.io/instance: {{ .Release.Name }}

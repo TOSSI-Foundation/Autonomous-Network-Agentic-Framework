@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # srsUE (srsRAN_4G) with the ZeroMQ radio only — the soft UE for OCUDU split-8 tests without hardware.
 #   docker build -t srsue:23.11 deploy/ocudu/images/srsue
 # AUTO_DETECT_ISA=ON tunes the build to the build machine's CPU (fast, but the image then needs a CPU with the same

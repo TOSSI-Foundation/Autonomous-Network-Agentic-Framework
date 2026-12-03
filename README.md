@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # tossi-anaf-agents — the Tossi ANAF autonomous agents: master, infra, TossiCore core (cp, upf) and RAN (cu, du)
 
 Product-grade telecom domain agents that make an **TossiCore 5G core** self-operating under
@@ -61,5 +64,7 @@ sending a Task-T `remediate` intent.
   proofs.
 
 ## License
-Apache-2.0 (`LICENSE`), © 2026 TOSSI Foundation. Every file in this repository is the TOSSI Foundation's; the A2A-T
-SDK and its workflow engine (`workflow-exec-engine`) are installed as libraries, like every other dependency.
+Apache-2.0 (`LICENSE`), © 2026 TOSSI Foundation, for the files the TOSSI Foundation wrote (they carry its
+copyright line). A few files come from other projects and keep their own notices; they are listed in
+[NOTICE](NOTICE). The A2A-T SDK and its workflow engine (`workflow-exec-engine`) are installed as libraries,
+like every other dependency.

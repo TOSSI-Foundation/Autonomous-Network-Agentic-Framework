@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 {{- if .Values.cu.enabled }}
 {{- $v := .Values }}
 {{- $ran := include "ocudu.ranAddr" . }}

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # How TossiANAF reads, checks and changes a release of this chart (Change Engine, `deploy` adapter, kind HelmRelease).
 # Data, not code: nothing here names a radio model or a vendor. Equipment values come from the operator (a profile or
 # the values themselves); this file only says where in this chart's values each OCUDU section lives.

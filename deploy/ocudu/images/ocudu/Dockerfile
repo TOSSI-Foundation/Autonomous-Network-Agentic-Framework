@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 # OCUDU (TOSSI-Foundation/OCUDU-RAN) for the ocudu-split chart. Same build as OCUDU-RAN's docker/Dockerfile —
 # UHD + DPDK, every split binary — plus ZeroMQ, which the split-8 ZMQ radio and dev's Sionna channel link against
 # but OCUDU-RAN's build stage does not install, and without its SBOM stages. Build context = an OCUDU-RAN checkout:

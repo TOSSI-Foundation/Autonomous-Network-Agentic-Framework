@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # Split 7.2 (O-RAN Open Fronthaul) with DPDK. ru_ofh / hal are passed through as written — take them from the RU
 # vendor's OCUDU config (configs/gnb_ru_*.yml in OCUDU-RAN) and fill in your fronthaul NIC (VF PCI address), MACs,
 # VLANs and timing windows.

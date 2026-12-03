@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 {{- if .Values.du.enabled }}
 {{- $v := .Values }}
 {{- $du := $v.du }}

@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # TOSSI SMO ops agent
 
 Watches the O-RAN SC SMO that the [SMO deploy agent](../smo-agent) installed, and fixes what breaks. **It uses an LLM** (the

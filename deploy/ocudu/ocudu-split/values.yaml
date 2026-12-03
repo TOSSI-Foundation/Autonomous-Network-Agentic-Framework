@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # OCUDU CU/DU split — every value that depends on a site is here; nothing is assumed about the host, its NICs or its
 # addresses. A site = one values file (see examples/). Missing required values fail the render with a clear message.
 

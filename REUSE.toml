@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+version = 1
+
+# TOSSI data files that cannot carry a comment header.
+[[annotations]]
+path = [
+  "tests/bench/**",
+  "tests/fixtures/**",
+  "workflows/*.json",
+  "agents/ric/ric-agent/tests/golden/image-map-ric.json",
+  "agents/ric/ric-agent/tests/golden/rendered-images-hub-on.json",
+  "agents/ric/ric-agent/tests/golden/rendered-images-upstream.json",
+  "agents/smo/smo-agent/smo_agent/hub_overrides.json",
+  "agents/smo/smo-agent/tests/fixtures/live-smo-images.txt",
+]
+SPDX-FileCopyrightText = "2026 TOSSI Foundation"
+SPDX-License-Identifier = "Apache-2.0"

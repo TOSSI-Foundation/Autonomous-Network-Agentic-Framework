@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # N2 + N3 on a dedicated RAN network (Multus) — the CU gets its own address next to the UPF's access side.
 # Combine with any radio file:  -f multus-ran.yaml -f zmq-soft-ue.yaml
 ranNetwork:

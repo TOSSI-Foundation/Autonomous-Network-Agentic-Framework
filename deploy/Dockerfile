@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # Build from the tossi-anaf/ folder (the agents repo root):
 #   docker build -f deploy/Dockerfile -t tossi-anaf-agents:0.1 .
 FROM python:3.12-slim

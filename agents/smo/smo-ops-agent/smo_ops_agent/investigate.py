@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """The model's part: an agent loop in the manner of the unified dashboard's fault-fix agent. The model reads the cluster with tools,
 decides what would recover the workload, calls the tool that does it, reads the result, checks the workload again and goes on until
 it has recovered it or says what a person must do.

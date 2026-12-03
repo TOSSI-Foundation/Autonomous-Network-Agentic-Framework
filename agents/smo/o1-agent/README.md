@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # TOSSI O1 integration agent
 
 Connects a RAN to the O-RAN SC SMO over O1, and keeps watching that it works. **Rule-based, no LLM**: the checks are fixed, and every

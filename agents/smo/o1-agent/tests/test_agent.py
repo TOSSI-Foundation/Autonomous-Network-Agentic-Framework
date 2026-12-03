@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """The O1 integration agent against a fake world: every failure the agent must explain is a scenario here."""
 from __future__ import annotations
 

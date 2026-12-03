@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # TOSSI Near-RT RIC deploy agent
 
 Deploys the O-RAN SC **Near-RT RIC** (`ric-plt/ric-dep`, **m-release**, pinned to one commit; the N release of the Near-RT RIC does

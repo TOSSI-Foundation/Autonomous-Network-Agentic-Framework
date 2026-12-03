@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """A fake world for the O1 agent: a RAN's cluster with its O1 pod, SDNC with a mount that connects in time, the gNB's WebSocket.
 
 Time is simulated: the agent's sleep() advances it, so a deploy that waits minutes runs in milliseconds. Every failure the agent

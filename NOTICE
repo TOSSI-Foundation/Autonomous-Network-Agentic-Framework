@@ -1,0 +1,28 @@
+TOSSI ANAF (Autonomous Network Agentic Framework)
+Copyright 2026 TOSSI Foundation
+
+Licensed under the Apache License, Version 2.0 (LICENSE). Files written by the TOSSI Foundation
+carry its copyright line. The files below come from other projects and keep their own notices.
+
+O-RAN Software Community RIC xApp charts (Apache-2.0):
+- agents/ric/ric-agent/ric_agent/xapp_std/ and xapp_charts/handover-xapp/
+  Copyright (c) 2019 AT&T Intellectual Property and Nokia.
+- agents/ric/ric-agent/ric_agent/patches/ric-dep-m-release-ingress.patch: a change to O-RAN SC ric-dep.
+- agents/ric/ric-agent/tests/golden/example_recipe_oran_m_release.yaml (AT&T).
+
+O-RAN SC it/dep SMO installation (Apache-2.0), test fixtures only:
+- agents/smo/smo-agent/tests/fixtures/it-dep/
+  Copyright AT&T Intellectual Property; Amdocs, Bell Canada; OpenInfra Foundation Europe.
+- agents/smo/smo-agent/smo_agent/patches/*.patch: changes to that installation.
+
+OCUDU (BSD-3-Clause-Open-MPI, see LICENSES/BSD-3-Clause-Open-MPI.txt):
+- deploy/ocudu/images/ocudu/Dockerfile is derived from OCUDU-RAN docker/Dockerfile,
+  Copyright (C) 2021-2026 Software Radio Systems Limited.
+
+Container images built from deploy/ocudu/images/ include third-party software under its own
+licence, notably srsRAN_4G (srsUE, AGPL-3.0) in the srsue image and OCUDU (BSD-3-Clause-Open-MPI)
+in the ocudu image. Anyone distributing those images must meet those licences, including
+offering the corresponding source of srsRAN_4G.
+
+TOSSI ANAF is not affiliated with or endorsed by the O-RAN Alliance, the O-RAN Software
+Community, the Linux Foundation, OCUDU, Software Radio Systems or the OpenAN project.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # Split 8 over ZeroMQ + a soft UE: the whole RAN in pods, no radio. Fill in your core's AMF and one subscriber.
 amf:
   address: <amf N2 address>

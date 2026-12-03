@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 # Split 8 with a real USRP. The DU gets the radio's network (or USB) and real-time CPUs.
 amf:
   address: <amf N2 address>

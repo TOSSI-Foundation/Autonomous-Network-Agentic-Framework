@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """Q139: Keycloak lost its realms -> the SMO ops agent makes them again with the install's own Job, only when every fact is read."""
 import json
 

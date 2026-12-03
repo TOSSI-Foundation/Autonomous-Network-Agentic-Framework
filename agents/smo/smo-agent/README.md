@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # TOSSI SMO deploy agent
 
 Deploys the O-RAN SC SMO (`it/dep`, `smo-install`) on a Kubernetes cluster and keeps it honest. No LLM: the steps, the

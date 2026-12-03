@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # OCUDU CU/DU on Kubernetes, watched by the Tossi ANAF agents
 
 `ocudu-split/` is a Helm chart that runs the OCUDU gNB (TOSSI-Foundation/OCUDU-RAN, `dev` a91a0f8e5) as two pods:
