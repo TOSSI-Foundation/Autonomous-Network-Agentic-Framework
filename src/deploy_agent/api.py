@@ -287,7 +287,9 @@ class Service:
             ran = "mcx" in (self._state(t).get("steps") or {})
         except Exception:  # noqa: BLE001 — unknown: kept as the blueprint says
             ran = bool((bp.get("mcx") or {}).get("enabled"))
-        bp.setdefault("mcx", {})["enabled"] = mcx_site.enabled(self.dir, ran)
+        # this deploy's own yes (the TossiCore page's MCX add-on, Q241) wins: it was overwritten here and MCX never came
+        # (live 2026-12-03 three: Review said "Add-ons: IMS - MCX", the run said MCX not wanted)
+        bp.setdefault("mcx", {})["enabled"] = True if (answers or {}).get("mcx") == "yes" else mcx_site.enabled(self.dir, ran)
         # the SenF's service area and authorized AFs, as the operator set them in the NMS (Sensing page)
         from deploy_agent import senf_site
         sv = senf_site.load(self.dir)

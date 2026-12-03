@@ -363,3 +363,12 @@ def test_the_light_status_says_progress_and_the_end_without_reading_the_server(s
     assert code == 200 and len(svc.srv.cmds) == before                    # nothing ran on the server
     assert st["action"] == "kubernetes" and st["last"]["ok"] and not st["running"] and "plan" not in st
     assert any("Kubernetes runs on this host" in x for x in st["lines"])
+
+
+def test_the_mcx_add_on_of_a_deploy_turns_mcx_on(svc, monkeypatch):
+    """The TossiCore page's MCX add-on (Q241): this deploy's yes wins over "not running yet" (live 2026-12-03 three)."""
+    from deploy_agent import questions
+    monkeypatch.setattr(questions, "apply_answers", lambda bp, a: bp)
+    assert svc._bp({"mcx": "yes"})["mcx"]["enabled"] is True
+    assert svc._bp({"mcx": "no"})["mcx"]["enabled"] is False      # not running, no choice made on the MCX page
+    assert svc._bp(None)["mcx"]["enabled"] is False
