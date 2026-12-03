@@ -1026,7 +1026,9 @@ class Deployer:
 
     def _end(self, st: dict, run: dict, ok: bool, stopped: str | None, why: str, undo: list[str] | None = None) -> dict:
         self._window(False)
-        if undo and not ok:
+        # the platform keeps what works when a later step fails (live 2026-12-03 .62: the agents' image was slow, and the
+        # background run took Metrics down on its way out); a core deploy still takes back a first install that stopped
+        if undo and not ok and self.bp.get("rollback", True):
             # a FIRST install that fails half-way takes back what this run put in, newest first; an upgrade keeps
             # what ran before (its own undo would remove a working core): `undo` holds only the steps new in this run
             by = {s["name"]: s for s in self.bp.get("steps") or []}

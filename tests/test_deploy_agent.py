@@ -1137,3 +1137,18 @@ def test_the_background_is_said_only_for_what_is_not_in_place_yet():
     assert dep.apply([])["ok"]
     assert not any("In the background" in x for x in said)
     assert dep.state().get("fingerprint") == dep.fp
+
+
+def test_the_platform_keeps_what_works_when_a_later_step_fails():
+    """Live 2026-12-03 .62: the agents step stopped on a slow image and the run took Metrics down on its way out."""
+    bp = blueprint.load(kind="platform")
+    bp["nms"]["address"] = ""
+    for s in bp["steps"]:
+        key = s["name"].replace("-", "_")
+        s.update(check=f"check {key}", apply=f"apply {key}", undo=f"undo {key}")
+    srv, d = Server(fail={"agents"}), tempfile.mkdtemp()
+    dep = engine.Deployer(bp, srv, d, say=lambda *_: None, sleep=lambda s: None, report=lambda *a: None, host_run=srv)
+    r = dep.apply([])
+    assert not r["ok"] and r["stopped_at"] == "agents"
+    assert "monitoring" in srv.installed and "nms" in srv.installed          # kept
+    assert not [c for c in srv.cmds if c.startswith("undo")]

@@ -24,7 +24,9 @@ def load(site: str | None = None, kind: str = "core") -> dict:
     the same values with the platform's own steps (NMS and agents on this host, no core)."""
     bp = yaml.safe_load((DEFAULTS / "tossi-core.yaml").read_text())
     if kind == "platform":
-        bp["steps"] = yaml.safe_load((DEFAULTS / "platform.yaml").read_text())["steps"]
+        plat = yaml.safe_load((DEFAULTS / "platform.yaml").read_text())
+        bp["steps"] = plat["steps"]
+        bp["rollback"] = plat.get("rollback", True)        # the platform keeps what works when a later step fails
     if site:
         merge(bp, yaml.safe_load(Path(site).read_text()) or {})
     return bp

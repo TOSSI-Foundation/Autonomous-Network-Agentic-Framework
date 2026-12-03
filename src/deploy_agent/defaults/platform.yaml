@@ -5,6 +5,9 @@
 # images, the TOSSI NMS (with its own database, at the one fixed address), the agents. No core: TossiCore is deployed
 # from the NMS (or `tossi-core deploy --target <server>`) to this host or any server the agents reach.
 # Only `steps` are here; every other value is the TossiCore defaults (tossi-core.yaml) and the site file.
+# a step that fails never takes back the ones before it: the NMS, the deploy agents and the rest keep working, and
+# the next run (./tossi install, or its background part) goes on from the step that stopped
+rollback: false
 steps:
   - name: target
     title: This server's settings
