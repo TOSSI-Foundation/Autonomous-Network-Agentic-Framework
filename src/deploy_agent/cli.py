@@ -148,6 +148,10 @@ def main(argv=None) -> int:
     except engine.Busy as e:
         print(f"{e}: wait until it ends, then run it again", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        # Ctrl+C: one line, never a Python traceback; the next run goes on from where this one stopped
+        print("\n  stopped (Ctrl+C)", file=sys.stderr)
+        return 130
 
 
 def _main(argv=None) -> int:
