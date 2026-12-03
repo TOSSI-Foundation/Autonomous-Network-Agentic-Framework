@@ -690,8 +690,8 @@ def test_a_core_on_another_server_is_refused_until_the_nms_is_reachable_from_the
 
 def test_the_platform_installs_nms_and_agents_with_no_user_plane_checks():
     bp = blueprint.load(kind="platform")
-    assert [s["name"] for s in bp["steps"]] == ["target", "kubernetes", "images", "agent-control", "nms", "monitoring", "learning", "agents", "ran-agent",
-                                               "ran-services", "smo-agent", "smo-ops-agent", "ric-agent", "o1-agent", "nms-address"]
+    assert [s["name"] for s in bp["steps"]] == ["target", "kubernetes", "images", "agent-control", "nms", "nms-address", "monitoring", "learning", "agents", "ran-agent",
+                                               "ran-services", "smo-agent", "smo-ops-agent", "ric-agent", "o1-agent"]
     from deploy_agent import preflight
     names = [c["name"] for c in preflight.run(bp, Server())]
     assert not any(n.startswith("upf") or n == "earlier core's host network" for n in names)
@@ -1066,3 +1066,29 @@ def test_on_a_terminal_a_step_is_one_line_with_its_time_never_the_task():
     text = out.getvalue()
     assert "their token" not in text
     assert text.endswith("\r\033[K  TOSSI RAN services (live RAN data, RAN layer agents) … done · 0 s\n")
+
+
+def test_the_install_waits_only_for_the_nms_and_a_second_run_does_the_rest():
+    """./tossi install ends after the NMS and its address (operator 2026-12-03: "max 2-3 min"); the run it starts in
+    the background then installs the rest, and touches nothing the first one did."""
+    bp = blueprint.load(kind="platform")
+    bp["nms"]["address"] = "10.0.0.5"
+    for s in bp["steps"]:
+        key = s["name"].replace("-", "_")
+        s.update(check=f"check {key}", apply=f"apply {key}")
+        s.pop("undo", None)
+    srv, d = Server(), tempfile.mkdtemp()
+    dep = engine.Deployer(bp, srv, d, say=lambda *_: None, sleep=lambda s: None, report=lambda *a: None, host_run=srv)
+    dep.bp["until"] = "nms-address"
+    r = dep.apply([])
+    first = [c for c in srv.cmds if c.startswith("apply")]
+    assert r["ok"] and first[-2:] == ["apply nms", "apply nms_address"]
+    assert "apply agents" not in first and "apply learning" not in first
+    assert dep.state().get("fingerprint") is None                  # not the whole platform yet
+    srv.cmds.clear()
+    dep.bp["until"] = ""
+    r = dep.apply([])
+    second = [c for c in srv.cmds if c.startswith("apply")]
+    assert r["ok"] and "apply agents" in second and "apply learning" in second
+    assert not set(first) & set(second)                             # what the first run did is not done again
+    assert dep.state().get("fingerprint") == dep.fp

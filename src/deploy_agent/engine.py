@@ -414,8 +414,14 @@ class Deployer:
             # that failed at its last step undid the NMS and the agents that had run for weeks)
             had = set(st.get("steps") or {})
             carried: list[str] = []                         # IMSIs moved from the core's earlier NMS (carry step)
+            # `until`: this run ends after that step (the install waits only for the NMS; the rest goes on in a second
+            # run in the background, operator 2026-12-03: "max 2-3 min")
+            until, partial = str(self.bp.get("until") or ""), False
             for s in self.bp.get("steps") or []:
                 name = s["name"]
+                if partial:
+                    break
+                partial = bool(until) and name == until
                 if not self._wanted(s):
                     run["steps"].append({"step": name, "result": "not wanted"})
                     continue
@@ -496,6 +502,9 @@ class Deployer:
                 run["steps"].append({"step": name, "result": "applied"})
                 if not s.get("quiet"):
                     self.say(f"  {s.get('title') or name}: done")
+            if partial:
+                run["partial"] = until                      # not the whole blueprint: no fingerprint, no record yet
+                return self._end(st, run, True, None, "")
             st["fingerprint"] = self.fp
             if self.answers is not None:
                 st["answers"] = {"at": self.clock(), "values": self.answers}

@@ -36,7 +36,7 @@ def test_an_unreadable_record_is_no_record(tmp_path):
 def test_the_platform_steps_of_a_core_only_install():
     bp = blueprint.load(kind="platform")
     names = [s["name"] for s in products.steps_for(bp, {"core"})["steps"]]
-    assert names == ["target", "kubernetes", "images", "agent-control", "nms", "monitoring", "learning", "agents", "nms-address"]
+    assert names == ["target", "kubernetes", "images", "agent-control", "nms", "nms-address", "monitoring", "learning", "agents"]
     assert products.left_out(bp, {"core"}) == ["ran", "smo"]
     ran = [s["name"] for s in products.steps_for(bp, {"core", "ran"})["steps"]]
     assert "ran-agent" in ran and "ran-services" in ran and "smo-agent" not in ran
