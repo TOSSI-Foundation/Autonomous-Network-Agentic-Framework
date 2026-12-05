@@ -322,7 +322,7 @@ def test_a_folder_answer_becomes_a_choice_then_a_profile_then_a_concrete_change(
     sa._create_intent({"reading_id": rec["id"], "_by": "nitin", "answers": {"0": "gnb_n310_tossicore.yml"}})
     rec = _wait(rec["id"], {"planned", "failed"})
     assert rec["status"] == "planned", rec.get("error")
-    assert profiles.get("gnb-n310-tossicore")["source"] == "file:/opt/ocudu/configs/gnb_n310_tossicore.yml"
+    assert profiles.get("gnb-n310-tossicore")["source"] == "file:/home/three/ocudu/configs/gnb_n310_tossicore.yml"
     assert "ocudu-du" in asks.seen[-1] and "profile:gnb-n310-tossicore" in asks.seen[-1]   # read again WITH answers
     reading, text = planned[0]
     assert reading["reading"]["kind"] == "change" and reading["answers"]["0"] == "profile:gnb-n310-tossicore"
