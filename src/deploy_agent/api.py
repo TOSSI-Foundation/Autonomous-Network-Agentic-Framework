@@ -54,6 +54,30 @@ class Service:
         self._plan = None                              # the network builder's plan runner (plan.py), made on first use
         self._links_seen: tuple[float, dict] | None = None   # the last read of the cores and RAN stacks (20 s)
         self._lmf_notes: set[str] = set()                    # why a cell is not placed: said once (sync_lmf)
+        self._load_last()
+
+    # the last run's lines and result, kept on disk: a restart (the self-update right after a deploy) shows them again
+    # instead of an empty page (live 2026-12-05 seven: the deploy's lines vanished the moment it ended)
+    def _keep_last(self) -> None:
+        p = os.path.join(self.dir, "last-run.json")
+        try:
+            with open(p + ".tmp", "w") as fh:
+                os.chmod(p + ".tmp", 0o600)
+                json.dump({"lines": self.lines[-300:], "last": self.last, "last_target": self.last_target,
+                           "last_host": self.last_host, "action": getattr(self, "action", "deploy")}, fh)
+            os.replace(p + ".tmp", p)
+        except OSError:
+            pass                                    # only what a restart shows: never a reason to fail a run
+
+    def _load_last(self) -> None:
+        try:
+            with open(os.path.join(self.dir, "last-run.json")) as fh:
+                k = json.load(fh)
+            self.lines, self.last = list(k.get("lines") or []), dict(k.get("last") or {})
+            self.last_target, self.last_host = k.get("last_target"), bool(k.get("last_host"))
+            self.action = k.get("action") or "deploy"
+        except (OSError, ValueError, AttributeError):
+            pass
 
     def _target(self, name: str | None) -> dict:
         return targets.find(name) if name and name != "host" else dict(targets.HOST)
@@ -470,6 +494,7 @@ class Service:
                 self.last.update(action="deploy", ended_at=time.time())
                 self._say((f"done, but {fb}" if fb else "done") if self.last.get("ok")
                           else f"stopped: {self.last.get('why', '')[:300]}")
+                self._keep_last()
             runner.STOP.clear()                     # a new job: an earlier Stop is over
             self.running = threading.Thread(target=work, daemon=True)
             self.running.start()
@@ -506,6 +531,7 @@ class Service:
                 self.last.update(action="kubernetes", ended_at=time.time())
                 self._say(f"done: Kubernetes runs on {where}" if self.last.get("ok")
                           else f"stopped: {self.last.get('why', '')[:300]}")
+                self._keep_last()
             runner.STOP.clear()                     # a new job: an earlier Stop is over
             self.running = threading.Thread(target=work, daemon=True)
             self.running.start()
@@ -874,6 +900,7 @@ class Service:
                 self.last.update(action="destroy", ended_at=time.time())
                 self._say("done: TossiCore removed" if self.last.get("ok")
                           else f"stopped: {str(self.last.get('why') or '')[:300]}")
+                self._keep_last()
             runner.STOP.clear()                     # a new job: an earlier Stop is over
             self.running = threading.Thread(target=work, daemon=True)
             self.running.start()

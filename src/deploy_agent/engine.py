@@ -525,7 +525,13 @@ class Deployer:
                                   if x.strip() and not x.strip().endswith("failed:")), failed.strip() or "?")[:200]
                     run["steps"].append({"step": name, "result": "failed (optional)", "detail": failed[-600:]})
                     run.setdefault("warnings", []).append(f"{title}: {first}")
-                    self.say(f"  {title}: not ready ({first}). The rest goes on; ./tossi install tries it again")
+                    # a core deploy's extra (IMS, MCX) is the core's: deployed again from the NMS, never by ./tossi
+                    # install, and not a failure of the core (live 2026-12-05 seven: "FAILED ... ./tossi install tries
+                    # it again" for the IMS while TossiCore was deployed)
+                    if self.bp.get("kind") == "platform":
+                        self.say(f"  {title}: not ready ({first}). The rest goes on; ./tossi install tries it again")
+                    else:
+                        self.say(f"  {title}: not up yet ({first}). TossiCore runs without it; deploy again to finish it")
                     continue
                 if failed:
                     return self._end(st, run, False, name, failed, undo=applied_now)

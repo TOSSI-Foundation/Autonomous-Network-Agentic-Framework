@@ -23,6 +23,7 @@ def load(site: str | None = None, kind: str = "core") -> dict:
     """The defaults, with the site file's keys over them (dicts merge key by key; steps merge by name). kind "platform":
     the same values with the platform's own steps (NMS and agents on this host, no core)."""
     bp = yaml.safe_load((DEFAULTS / "tossi-core.yaml").read_text())
+    bp["kind"] = kind                                       # core | platform: how an extra that is not up is said
     if kind == "platform":
         plat = yaml.safe_load((DEFAULTS / "platform.yaml").read_text())
         bp["steps"] = plat["steps"]

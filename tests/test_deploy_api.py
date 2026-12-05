@@ -397,3 +397,14 @@ def test_status_runs_no_step_checks_while_a_deploy_runs(svc, monkeypatch):
     finally:
         gate.set()
         svc.running.join()
+
+
+
+def test_the_last_run_survives_a_restart(svc, monkeypatch, tmp_path):
+    """Live 2026-12-05 seven: the deploy agent updated itself right after a deploy and its page went empty."""
+    svc.lines[:] = ["14:41:48 stopped: core failed"]
+    svc.last, svc.last_target, svc.last_host = {"ok": False, "why": "core failed"}, "host", True
+    svc._keep_last()
+    again = api.Service(run=svc.run, state_dir=svc.dir)
+    assert again.lines == ["14:41:48 stopped: core failed"] and again.last["why"] == "core failed"
+    assert again.last_target == "host" and again.last_host
