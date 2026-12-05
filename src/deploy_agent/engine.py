@@ -234,6 +234,22 @@ def derived_answers(record: dict, read, device_group: str) -> dict | None:
 KUBERNETES_STEPS = ("target", "kubernetes")
 
 
+
+_NOTE = re.compile(r'"msg": "TOSSI-NOTE: (.*)"\s*$')
+
+
+def notes(out: str) -> list[str]:
+    """What a step's playbook says for the deploy's page: its `TOSSI-NOTE: ...` messages (a part that is not ready yet
+    but does not stop the deploy, live 2026-12-05 seven: Kafka's image still downloading)."""
+    found = []
+    for line in (out or "").splitlines():
+        m = _NOTE.search(line)
+        if m:
+            n = m.group(1).replace('\\"', '"')
+            if n not in found:
+                found.append(n)
+    return found
+
 class Deployer:
     def __init__(self, bp: dict, run, state_dir: str, nms_factory=None, say=print,
                  sleep=time.sleep, clock=time.time, report=None, confirm=None, host_run=None, progress=None,
@@ -744,6 +760,8 @@ class Deployer:
                            task=(lambda t, title=title: self.progress(title, t)) if self.progress else None)
         if rc != 0:
             return f"{name} failed: {_reason(out, rc)}"
+        for note in notes(out):
+            self.say(f"  {note}")
         if s.get("health") and not self._healthy(s, tag):
             return f"{name} was applied but is not healthy after {s.get('wait_s', 300)} s (log: logs/{tag}-{name}.log)"
         return ""

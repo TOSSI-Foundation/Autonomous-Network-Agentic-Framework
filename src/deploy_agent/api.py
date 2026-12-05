@@ -420,10 +420,7 @@ class Service:
             out["host_steps"] = [c["does"] for c in fixes if not c.get("auto")]     # these wait for the user's yes
             out["host_auto"] = [c["does"] for c in fixes if c.get("auto")]          # the deploy agent just does these
         out["kept_dnns"] = kept_dnns            # running networks the form left out: kept as they run
-        try:                                    # what of the NMS and the agents the release brings first
-            out["platform"] = engine.platform_due(self._platform())
-        except Exception:  # noqa: BLE001 — the check goes on; the deploy itself says it
-            out["platform"] = []
+        out["platform"] = []                    # the platform is ./tossi install's, not the core check's (2026-12-05)
         return out
 
     def _platform(self) -> engine.Deployer | None:
@@ -456,16 +453,10 @@ class Service:
 
             def work():
                 try:
-                    # a TossiCore deploy deploys TossiCore only (operator 2026-11-28: "why will my deploy agents be
-                    # brought up by my core? if I do not deploy my core then what?"): the NMS, the agents and every
-                    # domain's deploy agent come from ./tossi install alone; a newer release is said, never installed here
-                    try:
-                        due = engine.platform_due(self._platform())
-                    except Exception:  # noqa: BLE001 — only a note
-                        due = []
-                    if due:
-                        self._say("note: the release has newer platform parts (" + ", ".join(due) + "): "
-                                  "./tossi install updates them; this deploy changes TossiCore only")
+                    # a TossiCore deploy deploys TossiCore only (operator 2026-11-28): the NMS, the agents and every
+                    # domain's deploy agent come from ./tossi install alone, and are not spoken of here (operator
+                    # 2026-12-05: the "newer platform parts" note was irrelevant on the core's page, and wrong while the
+                    # install's background part was still bringing those parts up)
                     self.last = d.apply(sims)
                     if self.last.get("ok"):
                         ran_servers(say=self._say)       # a server that got Kubernetes now: the TossiRAN tab sees it

@@ -293,19 +293,20 @@ def _wait(svc):
 def test_a_tossicore_deploy_never_installs_the_platform(svc, monkeypatch):
     """Operator 2026-11-28: "why will my deploy agents be brought up by my core? if I do not deploy my core then what?"
     The NMS, the agents and every domain's deploy agent come from ./tossi install only: a TossiCore deploy deploys
-    TossiCore, and a newer release is only said (the check still lists what ./tossi install would update)."""
+    TossiCore, and the platform is not spoken of on the core's page (operator 2026-12-05: the "newer platform parts"
+    note was irrelevant there)."""
     from deploy_agent import engine
     calls, said = [], []
     monkeypatch.setattr(engine.Deployer, "apply", lambda self, subs: calls.append("core") or {"ok": True, "changed": True, "steps": []})
     monkeypatch.setattr(api.Service, "_platform", lambda self: FakePlatform(["nms"], calls=calls))
     st, body = call(svc, "POST", "/api/deploy/check", {"answers": {}, "target": "host"})
-    assert body["platform"] == ["nms"]
+    assert body["platform"] == []
     monkeypatch.setattr(svc, "_say", lambda m: said.append(m))
     st, body = call(svc, "POST", "/api/deploy/apply", {"answers": {}, "prepare": True, "target": "host"})
     assert st == 202
     _wait(svc)
     assert calls == ["core"] and svc.last["ok"]
-    assert any("./tossi install updates them" in m for m in said)
+    assert not any("platform" in m for m in said)
     # a platform that would fail to update changes nothing either: TossiCore deploys
     calls.clear()
     monkeypatch.setattr(api.Service, "_platform", lambda self: FakePlatform(["nms"], ok=False, calls=calls))
