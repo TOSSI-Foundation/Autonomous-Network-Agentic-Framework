@@ -87,3 +87,26 @@ def test_the_api_stops_only_a_running_deploy_and_never_a_destroy():
         assert svc.cancel("stop")[1].get("said") == "already stopping"
     finally:
         gate.set()
+
+
+def test_an_agent_not_installed_is_installed_by_its_platform_step_alone(monkeypatch):
+    """Operator 2026-12-05: the SMO agent's switch said "not installed" and could do nothing. Turning it on installs it."""
+    from deploy_agent import api
+    svc = api.Service.__new__(api.Service)
+    asked = []
+
+    class Platform:
+        def apply_step(self, name):
+            asked.append(name)
+            return {"ok": True, "changed": True, "why": ""}
+    svc._platform = lambda: Platform()
+    assert svc.agent_install("tossi-nms")[0] == 400                   # only agents, never anything else
+    code, body = svc.agent_install("tossi-smo-deploy.service")
+    assert code == 202 and body["step"] == "smo-agent"
+    for _ in range(50):
+        if svc.installs["tossi-smo-deploy"]["state"] != "running":
+            break
+        time.sleep(0.02)
+    assert asked == ["smo-agent"] and svc.agent_install()[1]["installs"]["tossi-smo-deploy"]["state"] == "done"
+    svc._platform = lambda: None
+    assert svc.agent_install("tossi-ric-deploy")[0] == 409            # a platform not installed by ./tossi install

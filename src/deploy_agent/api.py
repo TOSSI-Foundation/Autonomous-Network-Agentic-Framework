@@ -783,6 +783,41 @@ class Service:
         t = self._target(target)
         return {**self._deployer(self._bp(None, t), False, t).workloads(), "target": t["name"]}
 
+    # an agent the page's switch turns on but that is not on this server yet (operator 2026-12-05: "it shows a block sign,
+    # what is its use if it can't run it"): the platform step that installs it, alone
+    INSTALLS = {"tossi-ran-deploy": "ran-agent", "tossi-smo-deploy": "smo-agent", "tossi-smo-ops": "smo-ops-agent",
+                "tossi-ric-deploy": "ric-agent", "tossi-xapp-deploy": "ric-agent", "tossi-ric-ops": "ric-agent",
+                "tossi-o1-agent": "o1-agent"}
+
+    def agent_install(self, unit: str | None = None) -> tuple[int, dict]:
+        """POST {unit}: install that agent on this server (its platform step alone, in the background; what runs stays).
+        GET (unit None): each install asked here, {unit: {state: running | done | failed, why}}."""
+        if not hasattr(self, "installs"):
+            self.installs = {}
+        if unit is None:
+            return 200, {"installs": self.installs}
+        unit = unit.removesuffix(".service")
+        step = self.INSTALLS.get(unit)
+        if not step:
+            return 400, {"ok": False, "why": f"{unit} is not an agent this deploy agent installs"}
+        if (self.installs.get(unit) or {}).get("state") == "running":
+            return 200, {"ok": True, "said": "already installing"}
+        p = self._platform()
+        if p is None:
+            return 409, {"ok": False, "why": "the platform here was not installed by ./tossi install: install the agents with it"}
+        self.installs[unit] = {"state": "running", "why": "", "step": step, "at": time.time()}
+
+        def work():
+            try:
+                r = p.apply_step(step)
+                self.installs[unit] = {"state": "done" if r.get("ok") else "failed", "why": r.get("why", ""), "step": step,
+                                       "at": time.time()}
+            except Exception as e:  # noqa: BLE001 — the page is told, never a stack trace
+                self.installs[unit] = {"state": "failed", "why": f"the install stopped: {type(e).__name__}", "step": step,
+                                       "at": time.time()}
+        threading.Thread(target=work, daemon=True).start()
+        return 202, {"ok": True, "step": step}
+
     def cancel(self, confirm: str) -> tuple[int, dict]:
         """Stop the running TossiCore deploy (Q260, operator 2026-12-03: "I don't even have a cancel option"): as Ctrl+C
         in a terminal, the command that runs ends (with its children), no further step starts, what is done stays;
@@ -908,6 +943,8 @@ def handler(svc: Service, token: str):
                 return self._send(200, svc.plan().view())
             if path.startswith("/api/deploy/plan/jobs/"):     # an earlier plan job by its id (a page's earlier deploy window)
                 return self._send(*svc.plan().job_by_id(path.rsplit("/", 1)[1]))
+            if path == "/api/deploy/agents/install":         # the agent installs asked from the pages, and how they went
+                return self._send(*svc.agent_install())
             if path == "/api/deploy/agents":                 # every agent and TOSSI service here, running or why not
                 from deploy_agent import agent_control
                 return self._send(200, agent_control.listing())
@@ -929,6 +966,8 @@ def handler(svc: Service, token: str):
             try:
                 if self.path == "/api/deploy/plan/check":       # a whole-network plan checked: its problems, its steps
                     return self._send(*svc.plan().check(body.get("plan")))
+                if self.path == "/api/deploy/agents/install":   # install an agent that is not here yet (its platform step)
+                    return self._send(*svc.agent_install(str(body.get("unit") or "")))
                 if self.path == "/api/deploy/cancel":           # stop the running TossiCore deploy (confirm: stop)
                     return self._send(*svc.cancel(str(body.get("confirm") or "")))
                 if self.path == "/api/deploy/plan/cancel":      # stop the running deploy and take down what it made (confirm: cancel)
