@@ -76,7 +76,7 @@ steps:
     product: ran                  # installed with this product (deploy_agent/products.py)
     title: TOSSI RAN deploy agent
     # the release's TOSSI RAN package (ran/tossi-ran-helm) and how it is installed (deps/ran): a new one rolls it out
-    check: "test \"$(cat {state_dir}/ran-agent.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && find ran deps/ran -type f -print0 | sort -z | xargs -0 cat | sha256sum | cut -c1-12)\" && systemctl is-active -q tossi-ran-deploy"
+    check: "test \"$(cat {state_dir}/ran-agent.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && find ran deps/ran -type f -print0 | sort -z | xargs -0 cat | sha256sum | cut -c1-12)\" && test -f /etc/systemd/system/tossi-ran-deploy.service"
     run_on: host
     apply: "{release.dir}/tossi make --target host tossi-ran-agent-install && echo \"{fingerprint}-$(cd {release.dir} && find ran deps/ran -type f -print0 | sort -z | xargs -0 cat | sha256sum | cut -c1-12)\" > {state_dir}/ran-agent.done"
     owned: true
@@ -97,7 +97,7 @@ steps:
     title: TOSSI SMO deploy agent
     # the release's SMO deploy agent (smo/smo-agent), how it is installed (deps/smo) and the SMO it installs (release.smo):
     # a new one rolls it out. It only installs itself: the SMO is deployed from the NMS (TOSSI SMO, Deploy)
-    check: "test \"$(cat {state_dir}/smo-agent.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && {{ find smo deps/smo -type f -not -path '*/__pycache__/*' -print0 | sort -z | xargs -0 cat; sed -n '/^  smo:/,/^  [a-z_]*:/p' release.yaml; }} | sha256sum | cut -c1-12)\" && systemctl is-active -q tossi-smo-deploy"
+    check: "test \"$(cat {state_dir}/smo-agent.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && {{ find smo deps/smo -type f -not -path '*/__pycache__/*' -print0 | sort -z | xargs -0 cat; sed -n '/^  smo:/,/^  [a-z_]*:/p' release.yaml; }} | sha256sum | cut -c1-12)\" && test -f /etc/systemd/system/tossi-smo-deploy.service"
     run_on: host
     apply: "{release.dir}/tossi make --target host tossi-smo-agent-install && echo \"{fingerprint}-$(cd {release.dir} && {{ find smo deps/smo -type f -not -path '*/__pycache__/*' -print0 | sort -z | xargs -0 cat; sed -n '/^  smo:/,/^  [a-z_]*:/p' release.yaml; }} | sha256sum | cut -c1-12)\" > {state_dir}/smo-agent.done"
     owned: true
@@ -108,7 +108,7 @@ steps:
     title: TOSSI SMO ops agent
     # after the agents (it asks the AI Gateway and takes the change lock of the master) and the SMO deploy agent (it reads
     # its state and shares its lock): the release's ops agent (smo-ops/smo-ops-agent) and how it is installed (deps/smo-ops)
-    check: "test \"$(cat {state_dir}/smo-ops-agent.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && find smo-ops deps/smo-ops -type f -not -path '*/__pycache__/*' -print0 | sort -z | xargs -0 cat | sha256sum | cut -c1-12)\" && systemctl is-active -q tossi-smo-ops"
+    check: "test \"$(cat {state_dir}/smo-ops-agent.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && find smo-ops deps/smo-ops -type f -not -path '*/__pycache__/*' -print0 | sort -z | xargs -0 cat | sha256sum | cut -c1-12)\" && test -f /etc/systemd/system/tossi-smo-ops.service"
     run_on: host
     apply: "{release.dir}/tossi make --target host tossi-smo-ops-agent-install && echo \"{fingerprint}-$(cd {release.dir} && find smo-ops deps/smo-ops -type f -not -path '*/__pycache__/*' -print0 | sort -z | xargs -0 cat | sha256sum | cut -c1-12)\" > {state_dir}/smo-ops-agent.done"
     owned: true
@@ -120,7 +120,7 @@ steps:
     # the release's Near-RT RIC deploy agent (ric/ric-agent, nms185's) and how it is installed (deps/ric): a new one rolls it out. Its own
     # folders, so that a new RIC agent never restarts the SMO's. It only installs the agent: the RIC itself is deployed by the operator
     # from the NMS (TOSSI NRT RIC, Deploy), on this server or another, never on one that runs the RAN
-    check: "test \"$(cat {state_dir}/ric-agent.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && {{ find ric deps/ric -type f -not -path */__pycache__/* -print0 | sort -z | xargs -0 cat; sed -n /^ ric:/,/^ [a-z_]*:/p release.yaml; }} | sha256sum | cut -c1-12)\" && systemctl is-active -q tossi-ric-deploy"
+    check: "test \"$(cat {state_dir}/ric-agent.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && {{ find ric deps/ric -type f -not -path */__pycache__/* -print0 | sort -z | xargs -0 cat; sed -n /^ ric:/,/^ [a-z_]*:/p release.yaml; }} | sha256sum | cut -c1-12)\" && test -f /etc/systemd/system/tossi-ric-deploy.service"
     run_on: host
     apply: "{release.dir}/tossi make --target host tossi-ric-agent-install && echo \"{fingerprint}-$(cd {release.dir} && {{ find ric deps/ric -type f -not -path */__pycache__/* -print0 | sort -z | xargs -0 cat; sed -n /^ ric:/,/^ [a-z_]*:/p release.yaml; }} | sha256sum | cut -c1-12)\" > {state_dir}/ric-agent.done"
     owned: true
@@ -133,7 +133,7 @@ steps:
     # so that a new O1 agent never restarts the SMO or RIC agents. It runs on the SMO server (it reaches SDNC there) and only installs
     # itself: a RAN is added and connected by the operator from the NMS (TOSSI O1, Setup). An o1-agent/start.sh that already runs the same
     # unit name (tossi-o1-agent) is taken over, with its settings, token and state kept
-    check: "test \"$(cat {state_dir}/o1-agent.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && {{ find o1 deps/o1 -type f -not -path */__pycache__/* -print0 | sort -z | xargs -0 cat; sed -n /^ o1:/,/^ [a-z_]*:/p release.yaml; }} | sha256sum | cut -c1-12)\" && systemctl is-active -q tossi-o1-agent"
+    check: "test \"$(cat {state_dir}/o1-agent.done 2>/dev/null)\" = \"{fingerprint}-$(cd {release.dir} && {{ find o1 deps/o1 -type f -not -path */__pycache__/* -print0 | sort -z | xargs -0 cat; sed -n /^ o1:/,/^ [a-z_]*:/p release.yaml; }} | sha256sum | cut -c1-12)\" && test -f /etc/systemd/system/tossi-o1-agent.service"
     run_on: host
     apply: "{release.dir}/tossi make --target host tossi-o1-agent-install && echo \"{fingerprint}-$(cd {release.dir} && {{ find o1 deps/o1 -type f -not -path */__pycache__/* -print0 | sort -z | xargs -0 cat; sed -n /^ o1:/,/^ [a-z_]*:/p release.yaml; }} | sha256sum | cut -c1-12)\" > {state_dir}/o1-agent.done"
     owned: true

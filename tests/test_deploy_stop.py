@@ -110,3 +110,15 @@ def test_an_agent_not_installed_is_installed_by_its_platform_step_alone(monkeypa
     assert asked == ["smo-agent"] and svc.agent_install()[1]["installs"]["tossi-smo-deploy"]["state"] == "done"
     svc._platform = lambda: None
     assert svc.agent_install("tossi-ric-deploy")[0] == 409            # a platform not installed by ./tossi install
+
+
+def test_an_agent_the_operator_turned_off_counts_as_installed():
+    """Operator 2026-12-05: "I turn off my deploy agent, after 1-2 min it came up itself": the install check of each
+    agent asked "is it running?", so the background part of the install (or a deploy) installed and started it again.
+    Installed = its files and its unit; only Agent Control itself must run (the switches go through it)."""
+    from deploy_agent import blueprint
+    bp = blueprint.load(None, kind="platform")
+    checks = {s["name"]: s.get("check") or "" for s in bp["steps"]}
+    for step in ("ran-agent", "smo-agent", "smo-ops-agent", "ric-agent", "o1-agent"):
+        assert "is-active" not in checks[step] and "/etc/systemd/system/" in checks[step], step
+    assert "is-active -q tossi-agent-control" in checks["agent-control"]
