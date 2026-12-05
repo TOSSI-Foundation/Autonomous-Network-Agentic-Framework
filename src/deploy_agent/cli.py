@@ -81,71 +81,124 @@ def _took(seconds: float) -> str:
 
 
 class _Steps:
-    """Printing for a person. On a terminal a step is one line with its time: "  Kubernetes … 1 min 05 s", then
-    "  Kubernetes … done · 3 min 12 s" — never the task it is on (operator 2026-11-18: "useless data"; a task wider
-    than the terminal wrapped and every redraw left a broken line behind). Elsewhere (a log file) every task is a line;
-    the NMS Deploy page shows the tasks too."""
+    """Printing for a person. On a terminal each step is a small tree, like a log (operator 2026-12-05: "show its
+    process under it, like terminal logs, a little verbose; no cut lines"):
+
+      NMS
+      ├─ NMS and its database applied
+      ├─ downloading mongo:7.0 (tossi-nms/mongodb-0)
+      ├─ its database running
+      └─ running · 5 min 12 s          (the only line redrawn; at the end "└─ done · 7 min 10 s")
+
+    A task is shown once it has run DELAY seconds (an instant or skipped one is not), every image download and its end
+    always. A step with nothing under it stays one line: "  Images … done · 1 s". With --verbose every task at once.
+    Elsewhere (a log file) every task is a flat line, as before."""
+
+    DELAY = 1.0
 
     def __init__(self, out=None, verbose: bool = False):
         self.out = out or sys.stdout
         self.tty = self.out.isatty()
         self.verbose = verbose                             # ./tossi install -v: every task and image download too
-        self.open, self.task, self.t0 = "", "", 0.0
+        self.open, self.t0, self.tree = "", 0.0, False     # the step, since when, and whether lines are under it
+        self.task, self.task_t0, self.task_shown = "", 0.0, True
         self.lock = threading.Lock()
         if self.tty:
             threading.Thread(target=self._tick, daemon=True).start()
 
-    def _redraw(self) -> None:
-        self.out.write(f"\r\033[K{self.open} … {_took(time.monotonic() - self.t0)}")
+    def _pre(self) -> str:
+        return self.open[:len(self.open) - len(self.open.lstrip())]
+
+    def _live(self) -> None:
+        took = _took(time.monotonic() - self.t0)
+        self.out.write(f"\r\033[K{self._pre()}└─ running · {took}" if self.tree else f"\r\033[K{self.open} … {took}")
         self.out.flush()
+
+    def _line(self, text: str) -> None:
+        """A line under the open step (the lock held): on a terminal a branch of its tree."""
+        if not self.tty:
+            print(text, file=self.out, flush=True)
+            return
+        if self.open and not self.tree:
+            self.out.write(f"\r\033[K{self.open}\n")       # the step becomes the tree's head
+            self.tree = True
+        self.out.write(f"\r\033[K{(self._pre() + '├─ ') if self.open else '  '}{text}\n")
+        if self.open:
+            self._live()
+        else:
+            self.out.flush()
+
+    def _show_task(self) -> None:
+        if self.task and not self.task_shown:
+            self.task_shown = True
+            self._line(self.task)
 
     def _tick(self) -> None:
         while True:
-            time.sleep(1)
+            time.sleep(0.5)
             with self.lock:
                 if self.open:
-                    self._redraw()
+                    if not self.task_shown and time.monotonic() - self.task_t0 >= self.DELAY:
+                        self._show_task()
+                    self._live()
 
     def progress(self, title: str, task: str) -> None:
         with self.lock:
             if self.open != f"  {title}":
                 return
-            self.task = task
-            if self.tty and not self.verbose:
-                self._redraw()
-            elif task:                                     # empty: the last task was skipped (already printed)
-                self._line(f"      {task}")
-
-    def _line(self, text: str) -> None:
-        """A line under the open step (the lock held): on a terminal above the step's redrawn line."""
-        if self.tty:
-            self.out.write(f"\r\033[K{text}\n")
-            if self.open:
-                self._redraw()
-            else:
-                self.out.flush()
-        else:
-            print(text, file=self.out, flush=True)
+            if not self.tty:
+                if task:                                   # empty: the last task was skipped (already printed)
+                    print(f"      {task}", file=self.out, flush=True)
+                return
+            # a new task: shown at once with --verbose, else once it has run DELAY seconds (empty: the last one was
+            # skipped, so it is not shown)
+            self.task, self.task_t0, self.task_shown = task, time.monotonic(), not task
+            if self.verbose:
+                self._show_task()
 
     def detail(self, text: str) -> None:
         with self.lock:
-            self._line(f"      {text}")
+            self._line(text if self.tty else f"      {text}")
+
+    def image(self, what: str, img: str, where: str = "", took: str | None = None, msg: str = "") -> None:
+        """An image download Kubernetes reported (what: pulling | pulled | failed): a branch of the open step on a
+        terminal (what takes the minutes), a flat line with --verbose elsewhere."""
+        with self.lock:
+            if self.tty:
+                if not self.open and not self.verbose:
+                    return
+                short = img.rsplit("/", 1)[-1] if not self.verbose else img
+                self._show_task()                          # the task that waits on it first, then the download
+                self._line(f"downloading {short}" + (f" ({where})" if where else "") if what == "pulling" else
+                           f"downloaded {short}" + (f" in {took}" if took else "") if what == "pulled" else
+                           f"{msg[:200]}" + (f" ({where})" if where else ""))
+            elif self.verbose:
+                self._line("      image: " + (f"downloading {img} ({where})" if what == "pulling" else
+                                              f"downloaded {img}" + (f" in {took}" if took else "") if what == "pulled"
+                                              else f"{msg[:160]} ({where})"))
 
     def __call__(self, msg: str = "") -> None:
         with self.lock:
             if self.open and msg == f"{self.open}: done":
                 took = _took(time.monotonic() - self.t0)
-                print(f"\r\033[K{self.open} … done · {took}" if self.tty else f"{self.open}: done · {took}",
-                      file=self.out, flush=True)
+                if not self.tty:
+                    print(f"{self.open}: done · {took}", file=self.out, flush=True)
+                elif self.tree:
+                    print(f"\r\033[K{self._pre()}└─ done · {took}", file=self.out, flush=True)
+                else:
+                    print(f"\r\033[K{self.open} … done · {took}", file=self.out, flush=True)
                 self.open = ""
                 return
-            if self.open and self.tty:
-                print(file=self.out, flush=True)           # a failure: the step's last line stays, the reason below
+            if self.open and self.tty:                     # a failure: the step's end stays, the reason below
+                took = _took(time.monotonic() - self.t0)
+                print(f"\r\033[K{self._pre()}└─ stopped · {took}" if self.tree else f"\r\033[K{self.open} … stopped · {took}",
+                      file=self.out, flush=True)
             self.open = ""
             if msg.endswith(" …"):
-                self.open, self.task, self.t0 = msg[:-2], "", time.monotonic()
+                self.open, self.t0, self.tree = msg[:-2], time.monotonic(), False
+                self.task, self.task_t0, self.task_shown = "", 0.0, True
                 if self.tty:
-                    self._redraw()
+                    self._live()
                     return
             print(msg, file=self.out, flush=True)
 
@@ -181,12 +234,7 @@ def _watch_images(kube: list[str], steps: "_Steps", stop: threading.Event) -> No
             where = f"{obj.get('namespace', '')}/{obj.get('name', '')}"
             m = re.search(r'image "([^"]+)"(?: in ([0-9.hms]+))?', msg)
             img, took = (m.group(1), m.group(2)) if m else ("", None)
-            if reason == "Pulling":
-                steps.detail(f"image: downloading {img} ({where})")
-            elif reason == "Pulled":
-                steps.detail(f"image: downloaded {img}" + (f" in {took}" if took else ""))
-            else:
-                steps.detail(f"image: {msg[:160]} ({where})")
+            steps.image({"Pulling": "pulling", "Pulled": "pulled"}.get(reason, "failed"), img, where, took, msg)
 
 
 def _kube(bp: dict) -> list[str]:
@@ -310,7 +358,7 @@ def _main(argv=None) -> int:
             "Kubernetes needs these changes on this server: " + "; ".join(steps) + ". Go ahead? [Y/n]: "
         ).strip().lower() in ("", "y", "yes"))
         stop = threading.Event()
-        if args.verbose and isinstance(say, _Steps):
+        if isinstance(say, _Steps) and (args.verbose or say.tty):
             threading.Thread(target=_watch_images, args=(_kube(d.bp), say, stop), daemon=True).start()
         try:
             out = d.apply([])
