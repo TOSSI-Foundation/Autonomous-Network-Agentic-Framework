@@ -28,7 +28,7 @@ import sys
 import threading
 import time
 
-from deploy_agent import blueprint, engine, kb, products, questions, runner, selfupdate, subscribers, targets, wizard
+from deploy_agent import blueprint, engine, kb, kubectl_access, products, questions, runner, selfupdate, subscribers, targets, wizard
 
 STATE_DIR = os.getenv("TOSSI_DEPLOY_STATE", "/var/lib/tossi/deploy")
 
@@ -366,6 +366,12 @@ def _main(argv=None) -> int:
             stop.set()
         if not out["ok"]:
             say(f"Stopped at {out.get('stopped_at')}: {out.get('why')}")
+        # kubectl and sudo kubectl work now, on a server installed before too (operator 2026-12-05: nothing by hand)
+        if t.get("host") and os.geteuid() == 0:
+            got = kubectl_access.ensure(os.environ.get("HOME"))
+            if got:
+                say("  kubectl: ready for " + " and ".join("root" if h == "/root" else os.path.basename(h) for h in got)
+                    + " (kubectl get pods -A, or with sudo)")
         if args.json:
             print(json.dumps(out, default=str))
         return 0 if out["ok"] else 1
