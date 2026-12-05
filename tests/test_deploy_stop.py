@@ -1,0 +1,89 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+"""The operator's Stop of a running TossiCore deploy (Q260): as Ctrl+C in a terminal, the command that runs ends with
+its children, no further step starts, what is done stays, and Deploy again goes on from there."""
+from __future__ import annotations
+
+import os
+import sys
+import threading
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+sys.path.insert(0, os.path.dirname(__file__))
+from deploy_agent import runner  # noqa: E402
+from test_deploy_agent import Server, bp_with, deployer  # noqa: E402
+
+
+def setup_function():
+    runner.STOP.clear()
+
+
+def teardown_function():
+    runner.STOP.clear()
+
+
+def test_a_stop_ends_the_running_command_and_its_children_at_once():
+    out: dict = {}
+    t0 = time.time()
+    th = threading.Thread(target=lambda: out.update(r=runner._stream(
+        ["bash", "-c", "sleep 60 & echo started; wait"], 120, lambda line: None)))
+    th.start()
+    for _ in range(50):                                       # the command (and its child sleep) runs
+        if runner._GROUPS:
+            break
+        time.sleep(0.05)
+    runner.STOP.set()
+    assert runner.stop_all(grace=2.0) == 1
+    th.join(10)
+    rc, text = out["r"]
+    assert rc == runner.STOPPED_RC and "stopped by the operator" in text
+    assert time.time() - t0 < 8 and not runner._GROUPS          # not the 60 s of its child
+    assert runner._stream(["true"], 5, lambda line: None)[0] == runner.STOPPED_RC   # nothing new starts
+
+
+def test_after_a_stop_no_step_starts_nothing_is_undone_and_deploy_again_goes_on():
+    srv = Server()
+    d, _ = deployer(bp_with(), srv)
+    seen = []
+
+    def stop_at_core(cmd, timeout=600):
+        seen.append(cmd)
+        if cmd == "apply core":                   # the Stop comes while the core step runs
+            runner.STOP.set()
+            srv.cmds.append(cmd)
+            return runner.STOPPED_RC, "stopped by the operator"
+        return Server.__call__(srv, cmd, timeout)
+    d.run = d.host_run = stop_at_core                # the steps run on the host runner
+    r = d.apply([])
+    assert not r["ok"] and r["stopped_at"] == "core" and "stopped by the operator" in r["why"]
+    assert "apply nms" not in seen and not [c for c in seen if c.startswith("undo")]   # no next step, no undo
+    assert "kubernetes" in srv.installed
+    runner.STOP.clear()                           # Deploy again: on from where it stopped
+    d.run = d.host_run = srv
+    srv.cmds.clear()
+    assert d.apply([])["ok"]
+    assert [c for c in srv.cmds if c.startswith("apply")] == ["apply core", "apply nms", "apply nef"]
+
+
+def test_the_api_stops_only_a_running_deploy_and_never_a_destroy():
+    from deploy_agent import api
+    svc = api.Service.__new__(api.Service)
+    svc.lock, svc.running, svc.action, svc.last_target = threading.Lock(), None, None, "host"
+    svc.lines = []
+    svc._say = lambda text: svc.lines.append(text)
+    assert svc.cancel("stop")[0] == 409                                  # nothing runs
+    gate = threading.Event()
+    svc.running = threading.Thread(target=gate.wait, daemon=True)
+    svc.running.start()
+    try:
+        svc.action = "destroy"
+        assert svc.cancel("stop")[0] == 409 and not runner.STOP.is_set()
+        svc.action = "deploy"
+        code, body = svc.cancel("")                                       # {} = what would stop
+        assert code == 200 and body["running"] == "deploy" and not runner.STOP.is_set()
+        assert svc.cancel("stop")[0] == 202 and runner.STOP.is_set()
+        assert any("STOP asked" in x for x in svc.lines)
+        assert svc.cancel("stop")[1].get("said") == "already stopping"
+    finally:
+        gate.set()

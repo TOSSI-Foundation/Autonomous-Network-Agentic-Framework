@@ -21,6 +21,9 @@ from deploy_agent import blueprint as bpmod
 from deploy_agent import nms as nmsmod
 from deploy_agent import k8s_other, netplan, preflight, upf_modes
 from deploy_agent import report as reportmod
+from deploy_agent import runner
+
+STOPPED_WHY = "stopped by the operator: what was done stays; Deploy again goes on from here"
 
 
 class Busy(Exception):
@@ -422,6 +425,8 @@ class Deployer:
             later, pending = set(self.bp.get("later") or []), []
             for s in self.bp.get("steps") or []:
                 name = s["name"]
+                if runner.STOP.is_set():                 # the operator's Stop: no further step, what is done stays
+                    return self._end(st, run, False, name, STOPPED_WHY)
                 if partial and until:
                     break
                 if until and name == until:
@@ -1026,6 +1031,9 @@ class Deployer:
 
     def _end(self, st: dict, run: dict, ok: bool, stopped: str | None, why: str, undo: list[str] | None = None) -> dict:
         self._window(False)
+        if runner.STOP.is_set() and not ok:
+            # stopped by the operator (the NMS's Stop, Ctrl+C): what is done stays, as a Ctrl+C in a terminal leaves it
+            undo, why = None, STOPPED_WHY
         # the platform keeps what works when a later step fails (live 2026-12-03 .62: the agents' image was slow, and the
         # background run took Metrics down on its way out); a core deploy still takes back a first install that stopped
         if undo and not ok and self.bp.get("rollback", True):

@@ -6,16 +6,63 @@ string; the answer is (exit code, output). Nothing else in the deploy agent touc
 """
 from __future__ import annotations
 
+import os
 import shlex
+import signal
 import subprocess
 import threading
+import time
+
+# The operator's Stop (the NMS's Stop button, Ctrl+C): no further step starts, and the command that runs now ends with
+# its children (an Ansible run starts many), as Ctrl+C in a terminal does. What is done stays (Q260, 2026-12-05).
+STOP = threading.Event()
+_GROUPS: set[int] = set()
+_GLOCK = threading.Lock()
+STOPPED_RC = 130
+
+
+def stop_all(grace: float = 5.0, wait: bool = False) -> int:
+    """End every command running now, each with its children: SIGTERM, then SIGKILL after `grace` s for what is left.
+    -> how many commands were running. wait=False: the SIGKILL comes from a thread (an API answer never waits)."""
+    with _GLOCK:
+        groups = list(_GROUPS)
+    for g in groups:
+        try:
+            os.killpg(g, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+    def finish():
+        end = time.time() + grace
+        while time.time() < end:
+            with _GLOCK:
+                if not _GROUPS & set(groups):
+                    return
+            time.sleep(0.2)
+        for g in groups:
+            try:
+                os.killpg(g, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+    if groups:
+        if wait:
+            finish()
+        else:
+            threading.Thread(target=finish, daemon=True).start()
+    return len(groups)
 
 
 def _stream(argv: list[str], timeout: int, on_line, stdin: str | None = None) -> tuple[int, str]:
     """Runs argv and hands every output line to on_line as it comes (the CLI shows what is happening); the whole
-    output is returned too. Past `timeout` the command is stopped: exit 124."""
+    output is returned too. Past `timeout` the command is stopped: exit 124. The operator's Stop: exit 130."""
+    if STOP.is_set():
+        return STOPPED_RC, "stopped by the operator"
+    # its own process group, so a Stop ends its children too (and a Ctrl+C reaches it only through stop_all)
     p = subprocess.Popen(argv, stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
-                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+                         start_new_session=True)
+    with _GLOCK:
+        _GROUPS.add(p.pid)
     late = threading.Event()
     timer = threading.Timer(timeout, lambda: (late.set(), p.kill()))
     timer.start()
@@ -33,6 +80,10 @@ def _stream(argv: list[str], timeout: int, on_line, stdin: str | None = None) ->
         rc = p.wait()
     finally:
         timer.cancel()
+        with _GLOCK:
+            _GROUPS.discard(p.pid)
+    if STOP.is_set():
+        return STOPPED_RC, "".join(out) + "\nstopped by the operator"
     if late.is_set():
         return 124, "".join(out) + f"\ntimed out after {timeout} s"
     return rc, "".join(out)

@@ -149,7 +149,11 @@ def main(argv=None) -> int:
         print(f"{e}: wait until it ends, then run it again", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        # Ctrl+C: one line, never a Python traceback; the next run goes on from where this one stopped
+        # Ctrl+C: one line, never a Python traceback; the next run goes on from where this one stopped. The command
+        # that ran is in its own process group (so the NMS's Stop can end it): Ctrl+C ends it here
+        from deploy_agent import runner
+        runner.STOP.set()
+        runner.stop_all(grace=3.0, wait=True)
         print("\n  stopped (Ctrl+C)", file=sys.stderr)
         return 130
 

@@ -476,6 +476,7 @@ class Service:
                 self.last.update(action="deploy", ended_at=time.time())
                 self._say((f"done, but {fb}" if fb else "done") if self.last.get("ok")
                           else f"stopped: {self.last.get('why', '')[:300]}")
+            runner.STOP.clear()                     # a new job: an earlier Stop is over
             self.running = threading.Thread(target=work, daemon=True)
             self.running.start()
         return 202, {"ok": True, "started": True, "subscribers": len(sims), "target": t["name"]}
@@ -510,6 +511,7 @@ class Service:
                 self.last.update(action="kubernetes", ended_at=time.time())
                 self._say(f"done: Kubernetes runs on {where}" if self.last.get("ok")
                           else f"stopped: {self.last.get('why', '')[:300]}")
+            runner.STOP.clear()                     # a new job: an earlier Stop is over
             self.running = threading.Thread(target=work, daemon=True)
             self.running.start()
         return 202, {"ok": True, "started": True, "target": t["name"]}
@@ -781,6 +783,27 @@ class Service:
         t = self._target(target)
         return {**self._deployer(self._bp(None, t), False, t).workloads(), "target": t["name"]}
 
+    def cancel(self, confirm: str) -> tuple[int, dict]:
+        """Stop the running TossiCore deploy (Q260, operator 2026-12-03: "I don't even have a cancel option"): as Ctrl+C
+        in a terminal, the command that runs ends (with its children), no further step starts, what is done stays;
+        Deploy again goes on from there. {} = what would stop; confirm "stop" = stop it. A destroy is never stopped
+        half-way."""
+        with self.lock:
+            if not (self.running and self.running.is_alive()):
+                return 409, {"ok": False, "why": "no deploy is running"}
+            if self.action == "destroy":
+                return 409, {"ok": False, "why": "a destroy is running: it is not stopped half-way"}
+            if confirm != "stop":
+                return 200, {"ok": True, "running": self.action or "deploy", "target": self.last_target}
+            if runner.STOP.is_set():
+                return 200, {"ok": True, "said": "already stopping"}
+            runner.STOP.set()
+        n = runner.stop_all()
+        self._say("")
+        self._say("=== STOP asked: " + ("the running step ends now" if n else "no further step starts")
+                  + "; what is done stays")
+        return 202, {"ok": True}
+
     def destroy(self, confirm: str, target: str | None = None) -> tuple[int, dict]:
         t = self._target(target)
         d = self._deployer(self._bp(None, t), False, t)
@@ -806,6 +829,7 @@ class Service:
                 self.last.update(action="destroy", ended_at=time.time())
                 self._say("done: TossiCore removed" if self.last.get("ok")
                           else f"stopped: {str(self.last.get('why') or '')[:300]}")
+            runner.STOP.clear()                     # a new job: an earlier Stop is over
             self.running = threading.Thread(target=work, daemon=True)
             self.running.start()
         return 202, {"ok": True, "started": True, "target": t["name"]}
@@ -905,6 +929,8 @@ def handler(svc: Service, token: str):
             try:
                 if self.path == "/api/deploy/plan/check":       # a whole-network plan checked: its problems, its steps
                     return self._send(*svc.plan().check(body.get("plan")))
+                if self.path == "/api/deploy/cancel":           # stop the running TossiCore deploy (confirm: stop)
+                    return self._send(*svc.cancel(str(body.get("confirm") or "")))
                 if self.path == "/api/deploy/plan/cancel":      # stop the running deploy and take down what it made (confirm: cancel)
                     return self._send(*svc.plan().cancel(str(body.get("confirm") or ""), str(body.get("user") or "admin")))
                 if self.path == "/api/deploy/plan/destroy":     # the last deploy taken down ({} = what would go; confirm: destroy)
