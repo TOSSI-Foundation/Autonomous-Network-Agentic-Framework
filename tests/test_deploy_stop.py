@@ -143,3 +143,27 @@ def test_a_run_started_as_host_is_shown_to_the_page_that_asks_by_the_servers_lis
         assert not q["running"] and q["busy_on"] == "host" and q["lines"] == []
     finally:
         gate.set()
+
+
+def test_the_cores_panel_lists_our_ims_beside_the_core_when_it_is_on():
+    """Q270 (live 2026-12-03 .62): the panel showed only tossi-core; the IMS (tossi-ims) never appeared."""
+    import json as _json
+    pod = lambda name, image: {"metadata": {"name": name}, "spec": {"containers": [{"image": image}]},  # noqa: E731
+                               "status": {"phase": "Running", "containerStatuses": [{"ready": True, "restartCount": 0}]}}
+    pods = {"tossi-core": [pod("amf-6d9f8b7c5d-x2k4p", "r/amf:1.0.0")],
+            "tossi-ims": [pod("pcscf-7f8d9c6b5a-q1w2e", "r/kamailio-ims:1.0.0"), pod("ims-mysql-0", "r/mysql:8")]}
+
+    def run(cmd, timeout=600):
+        ns = cmd.split(" -n ")[1].split()[0]
+        return 0, _json.dumps({"items": pods.get(ns, [])})
+    bp = bp_with()
+    bp.setdefault("ims", {})["enabled"] = True
+    d, _ = deployer(bp, Server())
+    d.run = run
+    w = d.workloads()
+    got = {(x["nf"], x.get("group", "")) for x in w["nfs"]}
+    assert got == {("amf", ""), ("pcscf", "ims"), ("ims-mysql", "ims")}, got
+    bp["ims"]["enabled"] = False
+    d2, _ = deployer(bp, Server())
+    d2.run = run
+    assert {x["nf"] for x in d2.workloads()["nfs"]} == {"amf"}              # no IMS asked: only the core

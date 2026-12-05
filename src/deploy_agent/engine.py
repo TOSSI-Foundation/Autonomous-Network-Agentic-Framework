@@ -1090,7 +1090,27 @@ class Deployer:
                         "phase": str(ss.get("phase") or ""), "reason": waiting,
                         "restarts": sum(int(c.get("restartCount") or 0) for c in cs), "since": ss.get("startTime"),
                         "version": img.split(":", 1)[1] if ":" in img else "", "image": img.split(":", 1)[0]})
-        return {"ok": True, "namespace": ns, "nfs": sorted(nfs, key=lambda x: x["pod"])}
+        # our IMS runs beside the core in its own namespace (Q270, live 2026-12-03 .62: the panel never showed it)
+        if (self.bp.get("ims") or {}).get("enabled"):
+            rc, out = self.run(self._cmd("{kube} -n tossi-ims get pods -o json"), timeout=20)
+            try:
+                for p in (json.loads(out).get("items") or []) if rc == 0 else []:
+                    md, sp, ss = p.get("metadata") or {}, p.get("spec") or {}, p.get("status") or {}
+                    cs = ss.get("containerStatuses") or []
+                    name = str(md.get("name") or "")
+                    img = str(((sp.get("containers") or [{}])[0]).get("image") or "").rsplit("/", 1)[-1]
+                    waiting = next((str(c["state"]["waiting"].get("reason") or "") for c in cs
+                                    if (c.get("state") or {}).get("waiting")), "")
+                    nfs.append({"nf": re.sub(r"-[a-z0-9]{8,10}-[a-z0-9]{5}$|-\d+$", "", name), "pod": name,
+                                "ready": sum(1 for c in cs if c.get("ready")),
+                                "containers": len(cs) or len(sp.get("containers") or []),
+                                "phase": str(ss.get("phase") or ""), "reason": waiting,
+                                "restarts": sum(int(c.get("restartCount") or 0) for c in cs), "since": ss.get("startTime"),
+                                "version": img.split(":", 1)[1] if ":" in img else "", "image": img.split(":", 1)[0],
+                                "group": "ims"})
+            except ValueError:
+                pass
+        return {"ok": True, "namespace": ns, "nfs": sorted(nfs, key=lambda x: (x.get("group", ""), x["pod"]))}
 
     def deployed_answers(self) -> dict | None:
         """The answers the deployed core was made from: kept by the deploy that went through last, else read back from
