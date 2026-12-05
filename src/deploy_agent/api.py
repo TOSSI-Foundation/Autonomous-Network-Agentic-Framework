@@ -45,6 +45,7 @@ class Service:
         self._task_line: str | None = None                 # the last task line shown, taken back if it is skipped
         self.running: threading.Thread | None = None
         self.last: dict = {}
+        self.started_at = 0.0                              # when the running (or last) job started: the NMS's timer
         self.last_target: str | None = None                # the server the last run was on
         self.last_host = False                             # ... and whether that was this deploy agent's own server
         self.lock = threading.Lock()
@@ -496,6 +497,7 @@ class Service:
                           else f"stopped: {self.last.get('why', '')[:300]}")
                 self._keep_last()
             runner.STOP.clear()                     # a new job: an earlier Stop is over
+            self.started_at = time.time()
             self.running = threading.Thread(target=work, daemon=True)
             self.running.start()
         return 202, {"ok": True, "started": True, "subscribers": len(sims), "target": t["name"]}
@@ -533,6 +535,7 @@ class Service:
                           else f"stopped: {self.last.get('why', '')[:300]}")
                 self._keep_last()
             runner.STOP.clear()                     # a new job: an earlier Stop is over
+            self.started_at = time.time()
             self.running = threading.Thread(target=work, daemon=True)
             self.running.start()
         return 202, {"ok": True, "started": True, "target": t["name"]}
@@ -555,6 +558,7 @@ class Service:
                 "lines": self.lines[-60:] if mine else [],
                 "last": {k: v for k, v in (self.last or {}).items()
                          if k in ("ok", "changed", "stopped_at", "why", "action", "ended_at")} if mine else {},
+                "started_at": self.started_at if busy else None,
                 "target": t["name"]}
 
     def status(self, target: str | None = None) -> dict:
@@ -902,6 +906,7 @@ class Service:
                           else f"stopped: {str(self.last.get('why') or '')[:300]}")
                 self._keep_last()
             runner.STOP.clear()                     # a new job: an earlier Stop is over
+            self.started_at = time.time()
             self.running = threading.Thread(target=work, daemon=True)
             self.running.start()
         return 202, {"ok": True, "started": True, "target": t["name"]}

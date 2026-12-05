@@ -408,3 +408,21 @@ def test_the_last_run_survives_a_restart(svc, monkeypatch, tmp_path):
     again = api.Service(run=svc.run, state_dir=svc.dir)
     assert again.lines == ["14:41:48 stopped: core failed"] and again.last["why"] == "core failed"
     assert again.last_target == "host" and again.last_host
+
+
+
+def test_the_light_status_says_when_the_running_job_started(svc):
+    """The NMS's top bar shows a running TossiCore deploy with its time (operator 2026-12-05), from the light status."""
+    import threading
+    gate = threading.Event()
+    svc.running = threading.Thread(target=gate.wait, daemon=True)
+    svc.running.start()
+    svc.started_at, svc.last_target, svc.last_host = 1000.0, "host", True
+    try:
+        st, body = call(svc, "GET", "/api/deploy/status?target=host&light=1")
+        assert st == 200 and body["running"] and body["busy_on"] == "host" and body["started_at"] == 1000.0
+    finally:
+        gate.set()
+        svc.running.join()
+    st, body = call(svc, "GET", "/api/deploy/status?target=host&light=1")
+    assert body["started_at"] is None
