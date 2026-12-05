@@ -18,9 +18,12 @@ Non-interactive: --preset tossicore|oai, --subscribers sims.csv, --skip-subscrib
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
+import re
 import shlex
+import subprocess
 import sys
 import threading
 import time
@@ -83,9 +86,10 @@ class _Steps:
     than the terminal wrapped and every redraw left a broken line behind). Elsewhere (a log file) every task is a line;
     the NMS Deploy page shows the tasks too."""
 
-    def __init__(self, out=None):
+    def __init__(self, out=None, verbose: bool = False):
         self.out = out or sys.stdout
         self.tty = self.out.isatty()
+        self.verbose = verbose                             # ./tossi install -v: every task and image download too
         self.open, self.task, self.t0 = "", "", 0.0
         self.lock = threading.Lock()
         if self.tty:
@@ -107,10 +111,25 @@ class _Steps:
             if self.open != f"  {title}":
                 return
             self.task = task
-            if self.tty:
+            if self.tty and not self.verbose:
                 self._redraw()
             elif task:                                     # empty: the last task was skipped (already printed)
-                print(f"      {task}", file=self.out, flush=True)
+                self._line(f"      {task}")
+
+    def _line(self, text: str) -> None:
+        """A line under the open step (the lock held): on a terminal above the step's redrawn line."""
+        if self.tty:
+            self.out.write(f"\r\033[K{text}\n")
+            if self.open:
+                self._redraw()
+            else:
+                self.out.flush()
+        else:
+            print(text, file=self.out, flush=True)
+
+    def detail(self, text: str) -> None:
+        with self.lock:
+            self._line(f"      {text}")
 
     def __call__(self, msg: str = "") -> None:
         with self.lock:
@@ -129,6 +148,45 @@ class _Steps:
                     self._redraw()
                     return
             print(msg, file=self.out, flush=True)
+
+
+def _watch_images(kube: list[str], steps: "_Steps", stop: threading.Event) -> None:
+    """./tossi install -v: every image download as Kubernetes reports it ("downloading X (ns/pod)", "downloaded X in
+    6m49s"), each said once. Before Kubernetes runs there is nothing to read: tried again quietly."""
+    seen: set[str] = set()
+    since = time.time()
+    while not stop.wait(5):
+        try:
+            out = subprocess.run([*kube, "get", "events", "-A", "-o", "json"], capture_output=True, text=True,
+                                 timeout=20).stdout
+            items = json.loads(out or "{}").get("items") or []
+        except (OSError, ValueError, subprocess.SubprocessError):
+            continue
+        for e in sorted(items, key=lambda e: e.get("lastTimestamp") or e.get("eventTime") or ""):
+            reason, msg = e.get("reason") or "", e.get("message") or ""
+            if reason not in ("Pulling", "Pulled", "Failed") or (reason == "Failed" and "image" not in msg.lower()):
+                continue
+            if reason == "Pulled" and "already present" in msg:
+                continue
+            key = (e.get("metadata") or {}).get("uid", "") + str(e.get("count") or "")
+            ts = e.get("lastTimestamp") or e.get("eventTime") or ""
+            try:
+                fresh = datetime.datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp() >= since - 5
+            except ValueError:
+                fresh = False
+            if key in seen or not fresh:
+                continue
+            seen.add(key)
+            obj = e.get("involvedObject") or {}
+            where = f"{obj.get('namespace', '')}/{obj.get('name', '')}"
+            m = re.search(r'image "([^"]+)"(?: in ([0-9.hms]+))?', msg)
+            img, took = (m.group(1), m.group(2)) if m else ("", None)
+            if reason == "Pulling":
+                steps.detail(f"image: downloading {img} ({where})")
+            elif reason == "Pulled":
+                steps.detail(f"image: downloaded {img}" + (f" in {took}" if took else ""))
+            else:
+                steps.detail(f"image: {msg[:160]} ({where})")
 
 
 def _kube(bp: dict) -> list[str]:
@@ -179,12 +237,14 @@ def _main(argv=None) -> int:
     ap.add_argument("--k8s", default="", help="another Kubernetes already runs here: use it, replace it (deletes it and everything in it) or stop; asked on a terminal when it is there, never otherwise")
     ap.add_argument("--until", default="", help="platform: end after this step (the rest: a later run)")
     ap.add_argument("--later", default="", help="platform: steps left for a later run, e.g. learning")
+    ap.add_argument("--verbose", "-v", action="store_true",
+                    help="every task and every image download as it happens (./tossi install -v)")
     ap.add_argument("--products", default="",
                     help="platform: the products whose agents it installs, e.g. core,ran (core is always in; the choice "
                          "only grows: what this server has stays). Without it: every product on a new server, else "
                          "the ones it has")
     args = ap.parse_args(argv)
-    say = (lambda *_: None) if args.json else _Steps()
+    say = (lambda *_: None) if args.json else _Steps(verbose=args.verbose)
 
     if args.action == "targets":
         for t in targets.listing():
@@ -249,7 +309,13 @@ def _main(argv=None) -> int:
         d.confirm = (lambda steps: True) if args.yes else (lambda steps: sys.stdin.isatty() and input(
             "Kubernetes needs these changes on this server: " + "; ".join(steps) + ". Go ahead? [Y/n]: "
         ).strip().lower() in ("", "y", "yes"))
-        out = d.apply([])
+        stop = threading.Event()
+        if args.verbose and isinstance(say, _Steps):
+            threading.Thread(target=_watch_images, args=(_kube(d.bp), say, stop), daemon=True).start()
+        try:
+            out = d.apply([])
+        finally:
+            stop.set()
         if not out["ok"]:
             say(f"Stopped at {out.get('stopped_at')}: {out.get('why')}")
         if args.json:
