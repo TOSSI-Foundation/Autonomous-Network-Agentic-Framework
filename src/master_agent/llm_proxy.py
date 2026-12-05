@@ -26,7 +26,11 @@ def chat(body: dict, *, slot_wait_s: float = 120.0) -> tuple[int, dict]:
         return 400, {"error": {"message": "messages are required"}}
     payload = {**body, "model": config.LLM_MODEL}           # the chosen model, whatever the caller named
     payload.pop("stream", None)                              # one answer, never a stream through the master
-    slot = config._model_slot(config.LLM_BASE_URL, slot_wait_s)
+    # the NMS's chat: the operator is waiting for this answer, so it takes the operator lane (a slot kept free for the
+    # operator) instead of queueing behind the agents' background calls (operator 2026-12-04: the chat "stuck in loop")
+    operator = payload.pop("tossi_lane", None) == "operator"
+    with config.operator_lane(operator):
+        slot = config._model_slot(config.LLM_BASE_URL, slot_wait_s)
     if not slot.ok:
         return 429, {"error": {"message": f"the model is busy: {slot.why}"}}
     try:

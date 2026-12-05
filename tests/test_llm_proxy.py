@@ -74,3 +74,23 @@ def test_no_model_chosen_busy_or_bad_input_is_said_never_hung(monkeypatch):
     monkeypatch.setattr(config, "_model_slot", lambda url, wait: slot)
     code, out = llm_proxy.chat({"messages": [{"role": "user", "content": "x"}]})   # nothing listens on port 9
     assert code == 502 and slot.released
+
+
+def test_the_nms_chat_takes_the_operator_lane_and_the_field_stays_here(monkeypatch):
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _Model)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    lanes: list = []
+
+    def slot(url, wait):
+        lanes.append(config._OPERATOR_LANE.get())
+        return _Slot()
+
+    monkeypatch.setattr(config, "LLM_BASE_URL", f"http://127.0.0.1:{srv.server_address[1]}/v1")
+    monkeypatch.setattr(config, "_model_slot", slot)
+    try:
+        llm_proxy.chat({"messages": [{"role": "user", "content": "where is my core?"}], "tossi_lane": "operator"})
+        llm_proxy.chat({"messages": [{"role": "user", "content": "a RAN agent's call"}]})
+        assert lanes == [True, False]                       # the NMS chat in the operator lane, other callers not
+        assert config._OPERATOR_LANE.get() is False          # the lane ends with the call
+    finally:
+        srv.shutdown()
