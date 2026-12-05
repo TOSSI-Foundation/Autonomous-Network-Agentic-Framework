@@ -492,7 +492,7 @@ def test_the_core_the_tossi_deploy_agent_deployed_is_tossicore_not_other_5g():
     sd = {"namespace": "aether-5gc", "name": "amf-0", "kind": "core-cp", "images": ["example/5gc-amf:1.4.3"]}
     assert servers.stack_of(sd) == "other-5g" and servers.STACK_LABEL["tossicore"] == "TossiCore"
     gnb = {"namespace": "tossi-ran-test", "name": "rfsim-gnb-6bc4bb8cff-g8t8g", "kind": "ran-gnb",
-           "images": ["docker.io/adityagairola23/tossi-ran-rfsim-mono:ocudu-dev_26_10-0fc9ea0"]}
+           "images": ["docker.io/tossifoundation/tossi-ran-rfsim-mono:ocudu-dev_26_10-0fc9ea0"]}
     assert servers.stack_of(gnb) == "tossiran" and servers.STACK_LABEL["tossiran"] == "TossiRAN"     # not OCUDU
     assert servers.stack_of({"namespace": "ocudu", "name": "ocudu-cu-0", "kind": "ran-cu", "images": ["x/ocudu-cu:1"]}) == "ocudu"
     from TossiANAF_core import fleet

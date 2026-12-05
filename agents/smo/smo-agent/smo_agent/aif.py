@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """AIF, the agent identity gateway UNMS's agents call their tools through, set up on the SMO's server the way AIF
 installs itself (its Makefile: prerequisites, Fabric network, Keycloak, identity service, gateway, agent identities),
-with two differences: its own images come from Docker Hub (docker.io/adityagairola23/aif-*, built from the same commit)
+with two differences: its own images come from Docker Hub (docker.io/tossifoundation/aif-*, built from the same commit)
 instead of being built on the server, and the gateway is pointed at UNMS's tool server (mutual TLS, as on the SMO team's
 test server).
 
@@ -27,7 +27,7 @@ from pathlib import Path
 
 HOME = os.environ.get("TOSSI_AIF_HOME", "/var/lib/tossi-aif/AgentIdentityFabric")      # where AIF lives on the SMO's server (the UNMS chart mounts it)
 REF = "4200a26"
-REGISTRY = "docker.io/adityagairola23"
+REGISTRY = "docker.io/tossifoundation"
 # the AIF source: for now the TOSSI-Foundation copy on this agent's host; a git URL once it is published
 SOURCE = os.environ.get("TOSSI_AIF_SOURCE", "")
 APP = ("identity-service", "gateway", "mcp-demo")      # AIF's own images (the rest are the upstream Fabric, Keycloak)
@@ -156,7 +156,7 @@ def hub_cmd(home: str, hub: str) -> str:
             f"sed -i -e \"s#\\$(DOCKER_NS)/fabric-ccenv:\\$(TWO_DIGIT_VERSION)#docker.io/{hub}/fabric-ccenv:$v#\" "
             f"-e \"s#\\$(DOCKER_NS)/fabric-baseos:\\$(TWO_DIGIT_VERSION)#docker.io/{hub}/fabric-baseos:$v#\" network/peercfg/core.yaml")
 
-def steps(home: str = HOME, tool_port: int = 8181, hub: str = "adityagairola23") -> list[tuple[str, str]]:
+def steps(home: str = HOME, tool_port: int = 8181, hub: str = "tossifoundation") -> list[tuple[str, str]]:
     """The AIF install on the server, after its source is in `home`. Nothing waits for a terminal (stdin is /dev/null:
     configure-secrets takes its defaults, provisioning gets --yes)."""
     h = shlex.quote(home)

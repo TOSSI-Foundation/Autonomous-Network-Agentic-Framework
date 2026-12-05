@@ -39,7 +39,7 @@ CATALOG = [
     {"name": "handover-xapp", "title": "Handover xApp",
      "what": "Reads cell and per-phone measurements over E2 (KPM) and hands a phone over to another cell (E2SM-RC) when an "
              "A1 handover policy (type 20100) asks for it.",
-     "chart": "handover-xapp", "image": "docker.io/adityagairola23/handover-xapp:1.0.2", "a1_types": [HANDOVER_TYPE],
+     "chart": "handover-xapp", "image": "docker.io/tossifoundation/handover-xapp:1.0.2", "a1_types": [HANDOVER_TYPE],
      "source": "https://github.com/coranlabs/Handover_xapp"},
 ]
 BY_NAME = {x["name"]: x for x in CATALOG}

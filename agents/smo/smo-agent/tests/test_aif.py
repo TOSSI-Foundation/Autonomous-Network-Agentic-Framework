@@ -15,7 +15,7 @@ class Aif(unittest.TestCase):
     def test_the_override_pulls_our_images_and_points_the_gateway_at_unms(self):
         o = yaml.safe_load(aif.override(8181))["services"]
         self.assertEqual({s: o[s]["image"] for s in aif.APP},
-                         {s: f"docker.io/adityagairola23/aif-{s}:4200a26" for s in aif.APP})
+                         {s: f"docker.io/tossifoundation/aif-{s}:4200a26" for s in aif.APP})
         self.assertEqual(o["gateway"]["environment"]["DOWNSTREAM_URL"], "https://host.docker.internal:8181")
         self.assertIn("./unms-tool-tls/server.crt:/app/unms-tool-ca/server.crt:ro", o["gateway"]["volumes"])
 

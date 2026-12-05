@@ -10,13 +10,13 @@ from tests.test_agent import deployer, finish
 
 
 def refs():
-    return [r["target"] for r in images.required(components.selection({}), "adityagairola23")]
+    return [r["target"] for r in images.required(components.selection({}), "tossifoundation")]
 
 
 class Script(unittest.TestCase):
     def test_only_image_references_reach_the_script(self):
-        s = pull.script(["adityagairola23/kafka:0.45.0-kafka-3.9.0", "x/y:1; reboot", "$(id)/z:2"])
-        self.assertIn("adityagairola23/kafka:0.45.0-kafka-3.9.0", s)
+        s = pull.script(["tossifoundation/kafka:0.45.0-kafka-3.9.0", "x/y:1; reboot", "$(id)/z:2"])
+        self.assertIn("tossifoundation/kafka:0.45.0-kafka-3.9.0", s)
         self.assertNotIn("reboot", s)
         self.assertNotIn("$(id)", s)
 

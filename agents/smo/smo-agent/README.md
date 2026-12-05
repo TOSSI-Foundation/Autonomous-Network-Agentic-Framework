@@ -87,7 +87,7 @@ an SMO of this agent's. `target` selects the server for `GET /pms` and `POST /pm
 | `TOSSI_SMO_FAIL_GRACE_S` | `600` (an error state is given this long to clear) |
 | `TOSSI_SMO_CONVERGE_S` | `3600` (every pod up within this, per attempt) |
 | `TOSSI_SMO_DEDICATED_CLUSTER` | unset |
-| `TOSSI_SMO_IMAGE_HUB` | `adityagairola23` (the Docker Hub account every image comes from; empty = this default, it is never off) |
+| `TOSSI_SMO_IMAGE_HUB` | `tossifoundation` (the Docker Hub account every image comes from; empty = this default, it is never off) |
 | `TOSSI_SMO_IS_RAN` | unset (`1`: the server the agent runs on is a RAN server, the SMO is never deployed on it) |
 | `TOSSI_SMO_RAN_SERVERS` | unset (`name,name`: servers that are RAN servers, beside a server's `role`) |
 | `TOSSI_SMO_RIC_URL`, `TOSSI_SMO_RIC_TOKEN` | unset (no RIC agent asked), e.g. `http://127.0.0.1:8102` and its token |
@@ -148,10 +148,10 @@ it.
 ## Images from our Docker Hub
 
 **On any server.** The Docker Hub lookup runs on the server the SMO goes on (its network does it), the patch of it/dep's scripts is written next to the it/dep clone there (`<it-dep>.hub.patch`) and applied there by `git`, and the flavour files are written there, all through the server's runner. A server whose Docker Hub lookup fails or that lacks an image is blocked before anything is changed on it.
-**Every image of the SMO comes from our Docker Hub account (`adityagairola23`), always.** There is no off switch and no fallback to the
+**Every image of the SMO comes from our Docker Hub account (`tossifoundation`), always.** There is no off switch and no fallback to the
 ONAP, O-RAN SC, quay.io, ghcr.io or Docker Hub of others: an image that is not on our account stops the deploy. `TOSSI_SMO_IMAGE_HUB` can
 name another account; an **empty value means the default**, never "off". An image `nexus3.onap.org:10001/onap/sdnc-image:2.6.1` is
-`adityagairola23/sdnc-image:2.6.1`: Docker Hub names are flat, so the last part of the path, and **the same tag**.
+`tossifoundation/sdnc-image:2.6.1`: Docker Hub names are flat, so the last part of the path, and **the same tag**.
 
 **Until the images are on the hub a deploy is blocked at the check, and nothing is changed on the server.** The check asks Docker Hub for the
 manifest of every image of the choice (a 200 is there; a 404 or a 401, a tag or a repository that is not there yet or is private, is
@@ -179,63 +179,63 @@ ghcr.io and Docker Hub registries to `docker.io/<account>/<name>:<same tag>`.
 
 **Coverage of the 53 images the live SMO pulled** (the recommended choice): every one is covered; none is "not covered". The one more image
 the install pulls is OpenEBS's pre-upgrade hook, `bitnamilegacy/kubectl:1.25.15` (a pod that is gone when the install ends, so the live pods
-never showed it): it is required too, as `adityagairola23/kubectl:1.25.15`.
+never showed it): it is required too, as `tossifoundation/kubectl:1.25.15`.
 
 | Source image | New image | How it reaches the hub |
 |---|---|---|
-| `ghcr.io/mariadb-operator/mariadb-operator:26.10.2` | `adityagairola23/mariadb-operator:26.10.2` | preconfigure-smo.sh: `--set image.repository`, `webhook.image.repository`, `certController.image.repository` |
-| `nexus3.o-ran-sc.org:10001/alpine:3.22.1` | `adityagairola23/alpine:3.22.1` | values (oran flavour): `global.nexusProxyRepo` |
-| `nexus3.o-ran-sc.org:10001/bitnamilegacy/os-shell:11-debian-11-r45` | `adityagairola23/os-shell:11-debian-11-r45` | values (oran flavour): `kong.kong.postgresql.volumePermissions.image.repository` |
-| `nexus3.o-ran-sc.org:10001/bitnamilegacy/os-shell:12-debian-12-r22` | `adityagairola23/os-shell:12-debian-12-r22` | values (oran flavour): `kong.kong.postgresql.volumePermissions.image.repository` |
-| `nexus3.o-ran-sc.org:10001/bitnamilegacy/postgresql:13.11.0-debian-11-r20` | `adityagairola23/postgresql:13.11.0-debian-11-r20` | values (oran flavour): `kong.kong.postgresql.image.repository` |
-| `nexus3.o-ran-sc.org:10001/bitnamilegacy/postgresql:16.3.0-debian-12-r14` | `adityagairola23/postgresql:16.3.0-debian-12-r14` | values (oran flavour): `kong.kong.postgresql.image.repository` |
-| `nexus3.o-ran-sc.org:10001/busybox:1.28` | `adityagairola23/busybox:1.28` | values (oran flavour): `global.nexusProxyRepo` |
-| `nexus3.o-ran-sc.org:10001/hightec/smo-topology-api-v2:2.0.2-SNAPSHOT-20210315T160448Z` | `adityagairola23/smo-topology-api-v2:2.0.2-SNAPSHOT-20210315T160448Z` | values (oran flavour): `topology.image.name` |
-| `nexus3.o-ran-sc.org:10001/kong/kubernetes-ingress-controller:3.0` | `adityagairola23/kubernetes-ingress-controller:3.0` | values (oran flavour): `kong.kong.ingressController.image.repository` |
-| `nexus3.o-ran-sc.org:10001/kong:3.4` | `adityagairola23/kong:3.4` | values (oran flavour): `kong.kong.image.repository` |
-| `nexus3.o-ran-sc.org:10001/openebs/linux-utils:4.2.0` | `adityagairola23/linux-utils:4.2.0` | preconfigure-smo.sh: openebs `--set localpv-provisioner.helperPod.image.repository` |
-| `nexus3.o-ran-sc.org:10001/openebs/provisioner-localpv:4.3.0` | `adityagairola23/provisioner-localpv:4.3.0` | preconfigure-smo.sh: openebs `--set localpv-provisioner.localpv.image.repository` |
-| `nexus3.o-ran-sc.org:10002/o-ran-sc/a1-simulator:2.8.1` | `adityagairola23/a1-simulator:2.8.1` | post-renderer `tossi-image-hub.sh` (no value reaches it: the chart resolves its repository inside a `range`) |
-| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-controlpanel:2.5.0` | `adityagairola23/nonrtric-controlpanel:2.5.0` | values (oran flavour): `controlpanel.image.name` |
-| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-gateway:1.2.0` | `adityagairola23/nonrtric-gateway:1.2.0` | values (oran flavour): `nonrtricgateway.image.name` |
-| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-a1policymanagementservice:2.11.0` | `adityagairola23/nonrtric-plt-a1policymanagementservice:2.11.0` | values (oran flavour): `policymanagementservice.image.name` |
-| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-dmaapadapter:1.4.0` | `adityagairola23/nonrtric-plt-dmaapadapter:1.4.0` | values (oran flavour): `dmaapadapterservice.image.name` |
-| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-informationcoordinatorservice:1.6.1` | `adityagairola23/nonrtric-plt-informationcoordinatorservice:1.6.1` | values (oran flavour): `informationservice.image.name` |
-| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-participant-impl-dme:0.4.1` | `adityagairola23/nonrtric-plt-participant-impl-dme:0.4.1` | values (oran flavour): `dmeparticipant.image.name` |
-| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-rappmanager:0.4.1` | `adityagairola23/nonrtric-plt-rappmanager:0.4.1` | values (oran flavour): `rappmanager.image.name` |
-| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-servicemanager:0.2.2` | `adityagairola23/nonrtric-plt-servicemanager:0.2.2` | values (oran flavour): `servicemanager.image.name` |
-| `nexus3.o-ran-sc.org:10002/o-ran-sc/smo-focom-to-teiv-adapter:0.1.0` | `adityagairola23/smo-focom-to-teiv-adapter:0.1.0` | values (oran flavour): `topology-exposure-inventory.focom-to-teiv-adapter.image.name` |
-| `nexus3.o-ran-sc.org:10002/o-ran-sc/smo-ncmp-to-teiv-adapter:0.0.2` | `adityagairola23/smo-ncmp-to-teiv-adapter:0.0.2` | values (oran flavour): `topology-exposure-inventory.ncmp-to-teiv-adapter.image.name` |
-| `nexus3.o-ran-sc.org:10002/o-ran-sc/smo-teiv-exposure:0.3.0` | `adityagairola23/smo-teiv-exposure:0.3.0` | values (oran flavour): `topology-exposure-inventory.topology-exposure.image.teiv.name` |
-| `nexus3.o-ran-sc.org:10002/o-ran-sc/smo-teiv-ingestion:0.3.0` | `adityagairola23/smo-teiv-ingestion:0.3.0` | values (oran flavour): `topology-exposure-inventory.topology-ingestion.image.teiv.name` |
-| `nexus3.o-ran-sc.org:10004/o-ran-sc/nonrtric-plt-capifcore:1.4.0` | `adityagairola23/nonrtric-plt-capifcore:1.4.0` | values (oran flavour): `capifcore.image.name` |
-| `nexus3.onap.org:10001/busybox:1.37.0` | `adityagairola23/busybox:1.37.0` | values (onap flavour): `global.busyboxImage` |
-| `nexus3.onap.org:10001/crunchydata/crunchy-postgres:centos8-13.2-4.6.1` | `adityagairola23/crunchy-postgres:centos8-13.2-4.6.1` | values (onap flavour): `global.postgresImage` |
-| `nexus3.onap.org:10001/dibi/envsubst:latest` | `adityagairola23/envsubst:latest` | values (onap flavour): `global.envsubstImage` |
-| `nexus3.onap.org:10001/library/postgres:17.2` | `adityagairola23/postgres:17.2` | values (onap flavour): `policy.policy-api.postgresImage` |
-| `nexus3.onap.org:10001/mariadb:11.1.2` | `adityagairola23/mariadb:11.1.2` | values (onap flavour): `mariadb-galera.mariadbOperator.image` |
-| `nexus3.onap.org:10001/onap/cps-and-ncmp:3.5.4` | `adityagairola23/cps-and-ncmp:3.5.4` | values (onap flavour): `cps.cps-core.image` |
-| `nexus3.onap.org:10001/onap/cps-temporal:1.2.1` | `adityagairola23/cps-temporal:1.2.1` | values (onap flavour): `cps.cps-temporal.image` |
-| `nexus3.onap.org:10001/onap/ncmp-dmi-plugin:1.5.0` | `adityagairola23/ncmp-dmi-plugin:1.5.0` | values (onap flavour): `cps.ncmp-dmi-plugin.image` |
-| `nexus3.onap.org:10001/onap/oom/readiness:6.2.0` | `adityagairola23/readiness:6.2.0` | values (onap flavour): `global.readinessImage` |
-| `nexus3.onap.org:10001/onap/org.onap.dcaegen2.collectors.ves.vescollector:1.12.4` | `adityagairola23/org.onap.dcaegen2.collectors.ves.vescollector:1.12.4` | values (onap flavour): `dcaegen2-services.dcae-ves-collector.image` |
-| `nexus3.onap.org:10001/onap/policy-apex-pdp:4.2.0` | `adityagairola23/policy-apex-pdp:4.2.0` | values (onap flavour): `policy.policy-apex-pdp.image` |
-| `nexus3.onap.org:10001/onap/policy-api:4.2.0` | `adityagairola23/policy-api:4.2.0` | values (onap flavour): `policy.policy-api.image` |
-| `nexus3.onap.org:10001/onap/policy-clamp-ac-a1pms-ppnt:8.2.0` | `adityagairola23/policy-clamp-ac-a1pms-ppnt:8.2.0` | values (onap flavour): `policy.policy-clamp-ac-a1pms-ppnt.image` |
-| `nexus3.onap.org:10001/onap/policy-clamp-ac-http-ppnt:8.2.0` | `adityagairola23/policy-clamp-ac-http-ppnt:8.2.0` | values (onap flavour): `policy.policy-clamp-ac-http-ppnt.image` |
-| `nexus3.onap.org:10001/onap/policy-clamp-ac-k8s-ppnt:8.2.0` | `adityagairola23/policy-clamp-ac-k8s-ppnt:8.2.0` | values (onap flavour): `policy.policy-clamp-ac-k8s-ppnt.image` |
-| `nexus3.onap.org:10001/onap/policy-clamp-ac-kserve-ppnt:8.2.0` | `adityagairola23/policy-clamp-ac-kserve-ppnt:8.2.0` | values (onap flavour): `policy.policy-clamp-ac-kserve-ppnt.image` |
-| `nexus3.onap.org:10001/onap/policy-clamp-ac-pf-ppnt:8.2.0` | `adityagairola23/policy-clamp-ac-pf-ppnt:8.2.0` | values (onap flavour): `policy.policy-clamp-ac-pf-ppnt.image` |
-| `nexus3.onap.org:10001/onap/policy-clamp-runtime-acm:8.2.0` | `adityagairola23/policy-clamp-runtime-acm:8.2.0` | values (onap flavour): `policy.policy-clamp-runtime-acm.image` |
-| `nexus3.onap.org:10001/onap/policy-db-migrator:4.2.0` | `adityagairola23/policy-db-migrator:4.2.0` | values (onap flavour): `policy.policy-api.dbmigrator.image` |
-| `nexus3.onap.org:10001/onap/policy-pap:4.2.0` | `adityagairola23/policy-pap:4.2.0` | values (onap flavour): `policy.policy-pap.image` |
-| `nexus3.onap.org:10001/onap/sdnc-ansible-server-image:2.6.1` | `adityagairola23/sdnc-ansible-server-image:2.6.1` | values (onap flavour): `sdnc.sdnc-ansible-server.image` |
-| `nexus3.onap.org:10001/onap/sdnc-image:2.6.1` | `adityagairola23/sdnc-image:2.6.1` | values (onap flavour): `sdnc.image` |
-| `nexus3.onap.org:10001/onap/sdnc-web-image:2.6.1` | `adityagairola23/sdnc-web-image:2.6.1` | values (onap flavour): `sdnc.sdnc-web.image` |
-| `nexus3.onap.org:10001/prom/mysqld-exporter:v0.15.1` | `adityagairola23/mysqld-exporter:v0.15.1` | post-renderer `tossi-image-hub.sh` (no value reaches it: the name is written in the common MariaDB template) |
-| `nexus3.onap.org:10001/timescale/timescaledb:2.16.1-pg14` | `adityagairola23/timescaledb:2.16.1-pg14` | values (onap flavour): `cps.cps-temporal.timescaledb.image` |
-| `quay.io/strimzi/kafka:0.45.0-kafka-3.9.0` | `adityagairola23/kafka:0.45.0-kafka-3.9.0` | install-onap.sh: strimzi `--set defaultImageRegistry/defaultImageRepository` (the Kafka image the operator runs) |
-| `quay.io/strimzi/operator:0.45.0` | `adityagairola23/operator:0.45.0` | install-onap.sh: strimzi `--set defaultImageRegistry/defaultImageRepository` |
+| `ghcr.io/mariadb-operator/mariadb-operator:26.10.2` | `tossifoundation/mariadb-operator:26.10.2` | preconfigure-smo.sh: `--set image.repository`, `webhook.image.repository`, `certController.image.repository` |
+| `nexus3.o-ran-sc.org:10001/alpine:3.22.1` | `tossifoundation/alpine:3.22.1` | values (oran flavour): `global.nexusProxyRepo` |
+| `nexus3.o-ran-sc.org:10001/bitnamilegacy/os-shell:11-debian-11-r45` | `tossifoundation/os-shell:11-debian-11-r45` | values (oran flavour): `kong.kong.postgresql.volumePermissions.image.repository` |
+| `nexus3.o-ran-sc.org:10001/bitnamilegacy/os-shell:12-debian-12-r22` | `tossifoundation/os-shell:12-debian-12-r22` | values (oran flavour): `kong.kong.postgresql.volumePermissions.image.repository` |
+| `nexus3.o-ran-sc.org:10001/bitnamilegacy/postgresql:13.11.0-debian-11-r20` | `tossifoundation/postgresql:13.11.0-debian-11-r20` | values (oran flavour): `kong.kong.postgresql.image.repository` |
+| `nexus3.o-ran-sc.org:10001/bitnamilegacy/postgresql:16.3.0-debian-12-r14` | `tossifoundation/postgresql:16.3.0-debian-12-r14` | values (oran flavour): `kong.kong.postgresql.image.repository` |
+| `nexus3.o-ran-sc.org:10001/busybox:1.28` | `tossifoundation/busybox:1.28` | values (oran flavour): `global.nexusProxyRepo` |
+| `nexus3.o-ran-sc.org:10001/hightec/smo-topology-api-v2:2.0.2-SNAPSHOT-20210315T160448Z` | `tossifoundation/smo-topology-api-v2:2.0.2-SNAPSHOT-20210315T160448Z` | values (oran flavour): `topology.image.name` |
+| `nexus3.o-ran-sc.org:10001/kong/kubernetes-ingress-controller:3.0` | `tossifoundation/kubernetes-ingress-controller:3.0` | values (oran flavour): `kong.kong.ingressController.image.repository` |
+| `nexus3.o-ran-sc.org:10001/kong:3.4` | `tossifoundation/kong:3.4` | values (oran flavour): `kong.kong.image.repository` |
+| `nexus3.o-ran-sc.org:10001/openebs/linux-utils:4.2.0` | `tossifoundation/linux-utils:4.2.0` | preconfigure-smo.sh: openebs `--set localpv-provisioner.helperPod.image.repository` |
+| `nexus3.o-ran-sc.org:10001/openebs/provisioner-localpv:4.3.0` | `tossifoundation/provisioner-localpv:4.3.0` | preconfigure-smo.sh: openebs `--set localpv-provisioner.localpv.image.repository` |
+| `nexus3.o-ran-sc.org:10002/o-ran-sc/a1-simulator:2.8.1` | `tossifoundation/a1-simulator:2.8.1` | post-renderer `tossi-image-hub.sh` (no value reaches it: the chart resolves its repository inside a `range`) |
+| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-controlpanel:2.5.0` | `tossifoundation/nonrtric-controlpanel:2.5.0` | values (oran flavour): `controlpanel.image.name` |
+| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-gateway:1.2.0` | `tossifoundation/nonrtric-gateway:1.2.0` | values (oran flavour): `nonrtricgateway.image.name` |
+| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-a1policymanagementservice:2.11.0` | `tossifoundation/nonrtric-plt-a1policymanagementservice:2.11.0` | values (oran flavour): `policymanagementservice.image.name` |
+| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-dmaapadapter:1.4.0` | `tossifoundation/nonrtric-plt-dmaapadapter:1.4.0` | values (oran flavour): `dmaapadapterservice.image.name` |
+| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-informationcoordinatorservice:1.6.1` | `tossifoundation/nonrtric-plt-informationcoordinatorservice:1.6.1` | values (oran flavour): `informationservice.image.name` |
+| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-participant-impl-dme:0.4.1` | `tossifoundation/nonrtric-plt-participant-impl-dme:0.4.1` | values (oran flavour): `dmeparticipant.image.name` |
+| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-rappmanager:0.4.1` | `tossifoundation/nonrtric-plt-rappmanager:0.4.1` | values (oran flavour): `rappmanager.image.name` |
+| `nexus3.o-ran-sc.org:10002/o-ran-sc/nonrtric-plt-servicemanager:0.2.2` | `tossifoundation/nonrtric-plt-servicemanager:0.2.2` | values (oran flavour): `servicemanager.image.name` |
+| `nexus3.o-ran-sc.org:10002/o-ran-sc/smo-focom-to-teiv-adapter:0.1.0` | `tossifoundation/smo-focom-to-teiv-adapter:0.1.0` | values (oran flavour): `topology-exposure-inventory.focom-to-teiv-adapter.image.name` |
+| `nexus3.o-ran-sc.org:10002/o-ran-sc/smo-ncmp-to-teiv-adapter:0.0.2` | `tossifoundation/smo-ncmp-to-teiv-adapter:0.0.2` | values (oran flavour): `topology-exposure-inventory.ncmp-to-teiv-adapter.image.name` |
+| `nexus3.o-ran-sc.org:10002/o-ran-sc/smo-teiv-exposure:0.3.0` | `tossifoundation/smo-teiv-exposure:0.3.0` | values (oran flavour): `topology-exposure-inventory.topology-exposure.image.teiv.name` |
+| `nexus3.o-ran-sc.org:10002/o-ran-sc/smo-teiv-ingestion:0.3.0` | `tossifoundation/smo-teiv-ingestion:0.3.0` | values (oran flavour): `topology-exposure-inventory.topology-ingestion.image.teiv.name` |
+| `nexus3.o-ran-sc.org:10004/o-ran-sc/nonrtric-plt-capifcore:1.4.0` | `tossifoundation/nonrtric-plt-capifcore:1.4.0` | values (oran flavour): `capifcore.image.name` |
+| `nexus3.onap.org:10001/busybox:1.37.0` | `tossifoundation/busybox:1.37.0` | values (onap flavour): `global.busyboxImage` |
+| `nexus3.onap.org:10001/crunchydata/crunchy-postgres:centos8-13.2-4.6.1` | `tossifoundation/crunchy-postgres:centos8-13.2-4.6.1` | values (onap flavour): `global.postgresImage` |
+| `nexus3.onap.org:10001/dibi/envsubst:latest` | `tossifoundation/envsubst:latest` | values (onap flavour): `global.envsubstImage` |
+| `nexus3.onap.org:10001/library/postgres:17.2` | `tossifoundation/postgres:17.2` | values (onap flavour): `policy.policy-api.postgresImage` |
+| `nexus3.onap.org:10001/mariadb:11.1.2` | `tossifoundation/mariadb:11.1.2` | values (onap flavour): `mariadb-galera.mariadbOperator.image` |
+| `nexus3.onap.org:10001/onap/cps-and-ncmp:3.5.4` | `tossifoundation/cps-and-ncmp:3.5.4` | values (onap flavour): `cps.cps-core.image` |
+| `nexus3.onap.org:10001/onap/cps-temporal:1.2.1` | `tossifoundation/cps-temporal:1.2.1` | values (onap flavour): `cps.cps-temporal.image` |
+| `nexus3.onap.org:10001/onap/ncmp-dmi-plugin:1.5.0` | `tossifoundation/ncmp-dmi-plugin:1.5.0` | values (onap flavour): `cps.ncmp-dmi-plugin.image` |
+| `nexus3.onap.org:10001/onap/oom/readiness:6.2.0` | `tossifoundation/readiness:6.2.0` | values (onap flavour): `global.readinessImage` |
+| `nexus3.onap.org:10001/onap/org.onap.dcaegen2.collectors.ves.vescollector:1.12.4` | `tossifoundation/org.onap.dcaegen2.collectors.ves.vescollector:1.12.4` | values (onap flavour): `dcaegen2-services.dcae-ves-collector.image` |
+| `nexus3.onap.org:10001/onap/policy-apex-pdp:4.2.0` | `tossifoundation/policy-apex-pdp:4.2.0` | values (onap flavour): `policy.policy-apex-pdp.image` |
+| `nexus3.onap.org:10001/onap/policy-api:4.2.0` | `tossifoundation/policy-api:4.2.0` | values (onap flavour): `policy.policy-api.image` |
+| `nexus3.onap.org:10001/onap/policy-clamp-ac-a1pms-ppnt:8.2.0` | `tossifoundation/policy-clamp-ac-a1pms-ppnt:8.2.0` | values (onap flavour): `policy.policy-clamp-ac-a1pms-ppnt.image` |
+| `nexus3.onap.org:10001/onap/policy-clamp-ac-http-ppnt:8.2.0` | `tossifoundation/policy-clamp-ac-http-ppnt:8.2.0` | values (onap flavour): `policy.policy-clamp-ac-http-ppnt.image` |
+| `nexus3.onap.org:10001/onap/policy-clamp-ac-k8s-ppnt:8.2.0` | `tossifoundation/policy-clamp-ac-k8s-ppnt:8.2.0` | values (onap flavour): `policy.policy-clamp-ac-k8s-ppnt.image` |
+| `nexus3.onap.org:10001/onap/policy-clamp-ac-kserve-ppnt:8.2.0` | `tossifoundation/policy-clamp-ac-kserve-ppnt:8.2.0` | values (onap flavour): `policy.policy-clamp-ac-kserve-ppnt.image` |
+| `nexus3.onap.org:10001/onap/policy-clamp-ac-pf-ppnt:8.2.0` | `tossifoundation/policy-clamp-ac-pf-ppnt:8.2.0` | values (onap flavour): `policy.policy-clamp-ac-pf-ppnt.image` |
+| `nexus3.onap.org:10001/onap/policy-clamp-runtime-acm:8.2.0` | `tossifoundation/policy-clamp-runtime-acm:8.2.0` | values (onap flavour): `policy.policy-clamp-runtime-acm.image` |
+| `nexus3.onap.org:10001/onap/policy-db-migrator:4.2.0` | `tossifoundation/policy-db-migrator:4.2.0` | values (onap flavour): `policy.policy-api.dbmigrator.image` |
+| `nexus3.onap.org:10001/onap/policy-pap:4.2.0` | `tossifoundation/policy-pap:4.2.0` | values (onap flavour): `policy.policy-pap.image` |
+| `nexus3.onap.org:10001/onap/sdnc-ansible-server-image:2.6.1` | `tossifoundation/sdnc-ansible-server-image:2.6.1` | values (onap flavour): `sdnc.sdnc-ansible-server.image` |
+| `nexus3.onap.org:10001/onap/sdnc-image:2.6.1` | `tossifoundation/sdnc-image:2.6.1` | values (onap flavour): `sdnc.image` |
+| `nexus3.onap.org:10001/onap/sdnc-web-image:2.6.1` | `tossifoundation/sdnc-web-image:2.6.1` | values (onap flavour): `sdnc.sdnc-web.image` |
+| `nexus3.onap.org:10001/prom/mysqld-exporter:v0.15.1` | `tossifoundation/mysqld-exporter:v0.15.1` | post-renderer `tossi-image-hub.sh` (no value reaches it: the name is written in the common MariaDB template) |
+| `nexus3.onap.org:10001/timescale/timescaledb:2.16.1-pg14` | `tossifoundation/timescaledb:2.16.1-pg14` | values (onap flavour): `cps.cps-temporal.timescaledb.image` |
+| `quay.io/strimzi/kafka:0.45.0-kafka-3.9.0` | `tossifoundation/kafka:0.45.0-kafka-3.9.0` | install-onap.sh: strimzi `--set defaultImageRegistry/defaultImageRepository` (the Kafka image the operator runs) |
+| `quay.io/strimzi/operator:0.45.0` | `tossifoundation/operator:0.45.0` | install-onap.sh: strimzi `--set defaultImageRegistry/defaultImageRepository` |
 
 Held by tests (`tests/test_hub.py`): the 53 live images are all required and covered; the written flavour has no source registry in it; the patch
 applies to the upstream scripts with a real `git`, is applied once and comes off byte for byte; and, with the real charts rendered offline

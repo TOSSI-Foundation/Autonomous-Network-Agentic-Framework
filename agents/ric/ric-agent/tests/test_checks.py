@@ -163,7 +163,7 @@ class SharedCluster(unittest.TestCase):
 
     def test_an_image_missing_from_our_hub_blocks_for_each_of_the_18(self):
         from ric_agent import images
-        for name, tag in images.hub_images("adityagairola23"):
+        for name, tag in images.hub_images("tossifoundation"):
             w, d = setup()
             w.hub_drops(f"{name}:{tag}")
             c = check(d)["Images exist"]

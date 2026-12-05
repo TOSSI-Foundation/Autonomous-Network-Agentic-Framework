@@ -3,7 +3,7 @@
 """The RIC from our own Docker Hub: every image the RIC pulls, under `docker.io/<hub>/<name>:<same tag>`.
 
 This is the ONLY way the agent installs the RIC: there is no "off" mode and no fallback to the ONAP, O-RAN SC, quay or GHCR registries. The
-hub is `adityagairola23` (TOSSI_RIC_IMAGE_HUB may name another account; an empty value is the default, never "off"). The images must have been
+hub is `tossifoundation` (TOSSI_RIC_IMAGE_HUB may name another account; an empty value is the default, never "off"). The images must have been
 pushed by the admin team first (the archives and scripts are in /home/four/sushant/images-oci): a server that cannot find them stops at the
 preflight check "Images exist", before anything is installed or changed.
 
@@ -20,7 +20,7 @@ from __future__ import annotations
 import copy
 import re
 
-DEFAULT_HUB = "adityagairola23"
+DEFAULT_HUB = "tossifoundation"
 PUSH_FROM = "/home/four/sushant/images-oci"
 HUB_RE = re.compile(r"[a-z0-9][a-z0-9_.-]{1,60}")
 
@@ -64,7 +64,7 @@ def hub_name(source_name: str) -> str:
 
 
 def hub_ref(source: str, hub: str) -> str:
-    """'adityagairola23/sdnc-image:2.6.1' for a source image (no registry host: Docker Hub is the default)."""
+    """'tossifoundation/sdnc-image:2.6.1' for a source image (no registry host: Docker Hub is the default)."""
     name, tag = split(source)
     return f"{hub}/{hub_name(name)}:{tag}"
 

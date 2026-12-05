@@ -22,7 +22,7 @@ class Onboard(unittest.TestCase):
                          {"ok": True, "name": "kpimon", "version": "1.2.0", "private": False})
         kept = self.d.onboarded()
         self.assertEqual([x["name"] for x in kept], ["kpimon"])
-        self.assertEqual(kept[0]["image"], "docker.io/adityagairola23/kpimon:1.2.0")
+        self.assertEqual(kept[0]["image"], "docker.io/tossifoundation/kpimon:1.2.0")
         names = [x["name"] for x in self.d._all_xapps()]
         self.assertIn("handover-xapp", names)
         self.assertIn("kpimon", names)
@@ -56,12 +56,12 @@ class Onboard(unittest.TestCase):
         self.assertFalse(self.d.xapp_onboard(None, form={"name": "x", "version": "1.0.0", "image": "no tag"})["ok"])
 
     def test_a_site_that_allows_one_registry_refuses_others_and_keeps_nothing(self):
-        self.d.cfg.xapp_registry = "docker.io/adityagairola23"
+        self.d.cfg.xapp_registry = "docker.io/tossifoundation"
         bad = copy.deepcopy(DESC)
         bad["containers"][0]["image"].update(registry="ghcr.io", name="someone/kpimon")
         out = self.d.xapp_onboard(bad)
         self.assertFalse(out["ok"])
-        self.assertIn("must come from docker.io/adityagairola23", out["why"])
+        self.assertIn("must come from docker.io/tossifoundation", out["why"])
         self.assertEqual(self.d.onboarded(), [])
 
     def test_bad_a1_types_are_refused(self):

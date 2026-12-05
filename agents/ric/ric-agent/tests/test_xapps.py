@@ -10,7 +10,7 @@ class Xapps(unittest.TestCase):
         files = dict(xapps.chart_files("handover-xapp"))
         self.assertTrue({"Chart.yaml", "values.yaml", "templates/deployment.yaml", "config/config-file.json"} <= set(files))
         self.assertNotIn("127.0.0.1:5000", "".join(files.values()))
-        self.assertIn("registry: docker.io/adityagairola23", files["values.yaml"])
+        self.assertIn("registry: docker.io/tossifoundation", files["values.yaml"])
 
     def test_the_image_goes_into_the_first_container_which_keeps_its_name_and_command(self):
         import yaml

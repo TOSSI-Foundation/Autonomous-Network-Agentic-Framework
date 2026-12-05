@@ -16,7 +16,7 @@ from ric_agent import xapp_onboard as xo
 
 DESC = {
     "xapp_name": "kpimon", "version": "1.2.0",
-    "containers": [{"name": "kpimon", "image": {"registry": "docker.io", "name": "adityagairola23/kpimon", "tag": "1.2.0"}}],
+    "containers": [{"name": "kpimon", "image": {"registry": "docker.io", "name": "tossifoundation/kpimon", "tag": "1.2.0"}}],
     "livenessProbe": {"httpGet": {"path": "/ric/v1/health/alive", "port": 8080}, "initialDelaySeconds": 20, "periodSeconds": 15},
     "readinessProbe": {"httpGet": {"path": "/ric/v1/health/ready", "port": 8080}, "initialDelaySeconds": 10, "periodSeconds": 15},
     "messaging": {"ports": [
@@ -49,7 +49,7 @@ class Descriptor(unittest.TestCase):
     def test_the_image_must_come_from_the_allowed_registry(self):
         other = copy.deepcopy(DESC)
         other["containers"][0]["image"].update(registry="ghcr.io", name="someone/kpimon")
-        self.assertTrue(any("must come from docker.io/adityagairola23" in w for w in xo.check_descriptor(other)))
+        self.assertTrue(any("must come from docker.io/tossifoundation" in w for w in xo.check_descriptor(other)))
         self.assertEqual(xo.check_descriptor(other, registry="ghcr.io/someone"), [])   # another site's own registry
 
     def test_not_an_object_is_refused(self):
@@ -80,7 +80,7 @@ class Chart(unittest.TestCase):
         _, docs = self.render()
         dep = next(d for d in docs if d["kind"] == "Deployment")
         c = dep["spec"]["template"]["spec"]["containers"][0]
-        self.assertEqual(c["image"], "docker.io/adityagairola23/kpimon:1.2.0")
+        self.assertEqual(c["image"], "docker.io/tossifoundation/kpimon:1.2.0")
         self.assertEqual(c["livenessProbe"]["httpGet"]["path"], "/ric/v1/health/alive")
         self.assertEqual(c["readinessProbe"]["httpGet"]["port"], 8080)
 

@@ -24,7 +24,7 @@ TAG = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
 DEFAULT_SCHEMA = {"type": "object"}
 
 
-def check_descriptor(cfg, schema=None, registry: str = "docker.io/adityagairola23") -> list[str]:
+def check_descriptor(cfg, schema=None, registry: str = "docker.io/tossifoundation") -> list[str]:
     """Why this descriptor cannot be installed, one plain sentence each; [] when it can. `registry`: the only image
     registry (and account) xApps may come from (TOSSI: images only from our Docker Hub; a setting for other sites)."""
     bad: list[str] = []

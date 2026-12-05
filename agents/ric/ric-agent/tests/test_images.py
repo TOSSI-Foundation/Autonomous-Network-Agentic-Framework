@@ -22,7 +22,7 @@ from tests.test_agent import Base, finish
 GOLD = Path(__file__).parent / "golden"
 BASE = yaml.safe_load((GOLD / "example_recipe_oran_m_release.yaml").read_text())
 MAP = json.loads((GOLD / "image-map-ric.json").read_text())["images"]
-HUB = "adityagairola23"
+HUB = "tossifoundation"
 
 
 def on(hub=HUB, **kw):
@@ -41,27 +41,27 @@ def dig(d, path):
 
 class RecipeKeys(unittest.TestCase):
     def test_our_hub_is_the_default_and_the_recipe_never_names_an_upstream_registry(self):
-        self.assertEqual(Config().image_hub, "adityagairola23")
+        self.assertEqual(Config().image_hub, "tossifoundation")
         r = recipe.build(BASE, Config(), "192.0.2.10")
         dump = json.dumps(r)
-        self.assertIn("docker.io/adityagairola23", dump)
+        self.assertIn("docker.io/tossifoundation", dump)
         self.assertFalse([u for u in UPSTREAM if u in dump], [u for u in UPSTREAM if u in dump])
-        self.assertEqual(r["a1mediator"]["image"]["registry"], "docker.io/adityagairola23")
+        self.assertEqual(r["a1mediator"]["image"]["registry"], "docker.io/tossifoundation")
 
     def test_an_empty_hub_is_the_default_never_off(self):
-        self.assertEqual(Config(image_hub="").image_hub, "adityagairola23")
-        self.assertEqual(Config(image_hub="  ").image_hub, "adityagairola23")
+        self.assertEqual(Config(image_hub="").image_hub, "tossifoundation")
+        self.assertEqual(Config(image_hub="  ").image_hub, "tossifoundation")
         self.assertEqual(recipe.build(BASE, Config(image_hub=""), "192.0.2.10"), recipe.build(BASE, Config(), "192.0.2.10"))
         os.environ["TOSSI_RIC_IMAGE_HUB"] = ""
         try:
-            self.assertEqual(Config.from_env().image_hub, "adityagairola23")
+            self.assertEqual(Config.from_env().image_hub, "tossifoundation")
         finally:
             del os.environ["TOSSI_RIC_IMAGE_HUB"]
 
     def test_another_hub_account_can_be_named(self):
         r = recipe.build(BASE, Config(image_hub="tossi-images"), "192.0.2.10")
         self.assertEqual(r["kong"]["image"]["repository"], "docker.io/tossi-images/kong")
-        self.assertNotIn("adityagairola23", json.dumps(r))
+        self.assertNotIn("tossifoundation", json.dumps(r))
 
     def test_every_image_is_set_with_the_name_under_the_hub_and_the_same_tag(self):
         r = on()
@@ -113,7 +113,7 @@ class RecipeKeys(unittest.TestCase):
             self.assertEqual(Config.from_env().image_hub, "tossi-images")
         finally:
             del os.environ["TOSSI_RIC_IMAGE_HUB"]
-        self.assertEqual(Config.from_env().image_hub, "adityagairola23")
+        self.assertEqual(Config.from_env().image_hub, "tossifoundation")
 
 
 class Rendered(unittest.TestCase):
@@ -190,7 +190,7 @@ class HubCheck(Base):
         pr = [p for p in rep["problems"] if "Images exist" in p["text"]]
         self.assertTrue(pr and "are missing" in pr[0]["text"], rep["problems"])
         self.assertFalse([p for p in rep["problems"] if "not looked up" in p["text"]])
-        asked = [c for c in w.calls("curl") if "adityagairola23/kong/manifests/3.6" in c]
+        asked = [c for c in w.calls("curl") if "tossifoundation/kong/manifests/3.6" in c]
         self.assertEqual(len(asked), 1, asked)                                  # a 401 is an answer: it is not asked again
 
     def test_a_missing_tag_in_a_repository_that_is_there_answers_404_and_is_missing(self):

@@ -204,17 +204,17 @@ class HubPerServer(unittest.TestCase):
         self.assertEqual(next(c for c in rep["checks"] if c["name"].startswith("Images on Docker Hub"))["found"], "all there")
         self.assertGreater(len(w.ssh_calls()), n)
         sent = w.ssh_scripts()                                               # the lookup itself (a token for the repositories, a manifest per image) is inside it
-        self.assertIn("auth.docker.io/token?service=registry.docker.io&scope=repository:adityagairola23/", sent)
+        self.assertIn("auth.docker.io/token?service=registry.docker.io&scope=repository:tossifoundation/", sent)
         self.assertIn("/manifests/$tag", sent)
 
     def test_a_missing_image_stops_a_deploy_on_a_server_and_changes_nothing_there(self):
         w, d = setup("ok")
-        (w.fake / "hub-private").write_text("adityagairola23/sdnc-image:2.6.1\n")      # not pushed yet: the real hub answers 401
+        (w.fake / "hub-private").write_text("tossifoundation/sdnc-image:2.6.1\n")      # not pushed yet: the real hub answers 401
         with d.use("edge1"):
             job = finish(d, d.deploy({}))
             st = d.state()
         self.assertEqual(job.state, "failed")
-        self.assertIn("adityagairola23/sdnc-image:2.6.1", job.log_path.read_text())
+        self.assertIn("tossifoundation/sdnc-image:2.6.1", job.log_path.read_text())
         self.assertFalse(st.get("installed"))
         self.assertEqual(w.ran("install"), 0)
         self.assertFalse(any("clone" in c or "checkout" in c or "apply" in c for c in w.calls("git")))
@@ -231,7 +231,7 @@ class HubPerServer(unittest.TestCase):
         self.assertTrue(re.search(r"base64 -d > '?[^ ']*\.hub\.patch", sent), "the patch is written on the server, through its runner")
         self.assertIn("apply --check", sent)
         self.assertIn("oran-flavour-config.yaml", sent)
-        self.assertEqual(st["hub_patch"], {"hub": "adityagairola23", "v": 2})
+        self.assertEqual(st["hub_patch"], {"hub": "tossifoundation", "v": 2})
         with d.use("host"):
             self.assertNotIn("hub_patch", d.state())                           # this server's own state was not touched
 

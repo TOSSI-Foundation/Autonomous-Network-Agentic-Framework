@@ -91,7 +91,7 @@ containers:
   - '8091'
   image:
     name: handover-xapp
-    registry: docker.io/adityagairola23
+    registry: docker.io/tossifoundation
     tag: 1.0.2
   name: handover-xapp
 controls:

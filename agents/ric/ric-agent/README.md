@@ -135,7 +135,7 @@ and the A1 mediator still answers. The consumer compares `cluster_uid` with its 
 
 ## Images from our Docker Hub
 
-**Every image the RIC pulls comes from our Docker Hub, `docker.io/adityagairola23/<name>:<the same tag>`. This is the default and the only mode: there is
+**Every image the RIC pulls comes from our Docker Hub, `docker.io/tossifoundation/<name>:<the same tag>`. This is the default and the only mode: there is
 no "off" switch and no fallback.** The agent never pulls an image from the ONAP, O-RAN SC, quay.io, GHCR or any other registry. `TOSSI_RIC_IMAGE_HUB`
 may name a different Docker Hub account; an **empty value means the default**, it never turns the hub off.
 
@@ -210,7 +210,7 @@ Not tested for real: a pull from Docker Hub by a node (nothing is pushed yet).
 | `TOSSI_RIC_NAME` | `nearrt-ric-m` (the name PMS gets) |
 | `TOSSI_RIC_KONG_HTTP`, `TOSSI_RIC_KONG_TLS` | `32180`, `32543` |
 | `TOSSI_RIC_INGRESS_CLASS` | `ric-kong` (never `kong`) |
-| `TOSSI_RIC_IMAGE_HUB` | `adityagairola23` (our Docker Hub; empty = this default, never off) |
+| `TOSSI_RIC_IMAGE_HUB` | `tossifoundation` (our Docker Hub; empty = this default, never off) |
 | `TOSSI_RIC_EXTERNAL_IP` | this server's RIC: the first node's InternalIP (another server: always its node's) |
 | `TOSSI_RIC_KUBECONFIG` | this server: the environment's; another server: found there |
 | `TOSSI_RIC_CYCLES`, `_PARTIAL_PCT`, `_FAIL_GRACE_S`, `_CONVERGE_S`, `_VERIFY_S`, `_MONITOR_S` | `2`, `80`, `600`, `1800`, `300`, `60` |
@@ -230,7 +230,7 @@ Not tested for real: a pull from Docker Hub by a node (nothing is pushed yet).
 
 ## Not tested
 
-- **Our Docker Hub:** a real pull of the 18 images by a node from `docker.io/adityagairola23` (nothing is pushed yet, so a real deploy is blocked at the check today); a private repository (no pull secret is made); the images of the components the agent does not install.
+- **Our Docker Hub:** a real pull of the 18 images by a node from `docker.io/tossifoundation` (nothing is pushed yet, so a real deploy is blocked at the check today); a private repository (no pull secret is made); the images of the components the agent does not install.
 - **Nothing of this agent has run against a real cluster or over real SSH yet**: the tests use a fake world (a fake `kubectl`,
   `helm`, `sudo`, `curl`, `git` and a fake `ssh` that runs the command here). What WAS proven live, by hand, on the SMO server
   (2026-11-20): the same recipe, patch, isolated Helm state and local chart repository give a healthy RIC that answers through its

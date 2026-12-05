@@ -41,7 +41,7 @@ AGENT = HERE.parent
 sys.path.insert(0, str(AGENT))
 from smo_agent import components  # noqa: E402
 
-HUB_DEFAULT = "adityagairola23"
+HUB_DEFAULT = "tossifoundation"
 HUB = "@HUB@"                       # replaced by the agent with the hub's name when it writes the override files
 CHARTS = {"onap": "16.0.0", "nonrtric": "1.0.1", "smo": "1.0.0"}     # what the oran-release repository had on 2026-11-20
 OPERATORS = {"strimzi-kafka-operator": ("strimzi/strimzi-kafka-operator", "0.45.0"), "openebs": ("openebs/openebs", "4.3.0"),

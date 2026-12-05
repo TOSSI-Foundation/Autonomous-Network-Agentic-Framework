@@ -20,8 +20,8 @@ class Config:
     state_dir: Path = Path("/var/lib/tossi/o1-agent")
     # the two images each RAN gets (release.yaml pins them): the O1 adapter and the NETCONF server, both from the
     # TOSSI-Foundation forks, tagged 0.1.0-<commit>
-    adapter_image: str = "docker.io/adityagairola23/ocudu-o1-adapter:0.1.0-62906ab"
-    netconf_image: str = "docker.io/adityagairola23/ocudu-netconf:0.1.0-c3e17d3"
+    adapter_image: str = "docker.io/tossifoundation/ocudu-o1-adapter:0.1.0-62906ab"
+    netconf_image: str = "docker.io/tossifoundation/ocudu-netconf:0.1.0-c3e17d3"
     # on the RAN's cluster: the namespace the agent works in (made once when the RAN is onboarded) and the ports
     namespace: str = "tossi-o1"
     health_port: int = 5100               # the adapter's health API, inside its pod (read through the Kubernetes API)

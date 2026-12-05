@@ -237,18 +237,18 @@ class Check(Base):
 
     def test_an_image_that_is_not_on_our_hub_blocks_and_names_it(self):
         w, d = self.world()
-        w.hub_drops("adityagairola23/ric-plt-appmgr:0.5.10")
+        w.hub_drops("tossifoundation/ric-plt-appmgr:0.5.10")
         rep = d.check()
         self.assertEqual(rep["verdict"], "incompatible")
-        self.assertTrue(any("Images exist" in p["text"] and "docker.io/adityagairola23/ric-plt-appmgr:0.5.10 is missing" in p["text"]
+        self.assertTrue(any("Images exist" in p["text"] and "docker.io/tossifoundation/ric-plt-appmgr:0.5.10 is missing" in p["text"]
                             for p in rep["problems"]))
         w2, d2 = self.world()
-        w2.hub_drops("adityagairola23/kong:3.6")
+        w2.hub_drops("tossifoundation/kong:3.6")
         self.assertEqual(d2.check()["verdict"], "incompatible")
 
     def test_an_image_the_hub_does_not_answer_for_is_only_said(self):
         w, d = self.world()
-        w.route("/v2/adityagairola23/ric-plt-a1/manifests/", 500)
+        w.route("/v2/tossifoundation/ric-plt-a1/manifests/", 500)
         rep = d.check()
         self.assertEqual(rep["verdict"], "ready")
         self.assertTrue(any(p["level"] == "warn" and "ric-plt-a1:3.2.3" in p["text"] for p in rep["problems"]))

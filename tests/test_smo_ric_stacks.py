@@ -8,7 +8,7 @@ from TossiANAF_core import fleet, servers
 
 
 def test_smo_and_ric_workloads_are_found_by_their_namespaces():
-    sdnc = {"namespace": "onap", "name": "onap-sdnc-0", "images": ["docker.io/adityagairola23/sdnc-image:2.6.1"], "kind": "other"}
+    sdnc = {"namespace": "onap", "name": "onap-sdnc-0", "images": ["docker.io/tossifoundation/sdnc-image:2.6.1"], "kind": "other"}
     pms = {"namespace": "nonrtric", "name": "policymanagementservice-0", "images": [], "kind": "other"}
     e2 = {"namespace": "ricplt", "name": "deployment-ricplt-e2term-alpha", "images": [], "kind": "other"}
     assert servers.stack_of(sdnc) == "smo" and servers.stack_of(pms) == "smo"

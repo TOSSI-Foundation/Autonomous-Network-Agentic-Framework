@@ -23,7 +23,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-DEFAULT_HUB = "adityagairola23"
+DEFAULT_HUB = "tossifoundation"
 HUB_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,40}$")
 IMAGES_DIR = "/home/four/sushant/images-oci"
 PUSH_HINT = f"the admin team must push the images from {IMAGES_DIR} first"
