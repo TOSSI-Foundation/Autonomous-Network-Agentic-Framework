@@ -167,3 +167,23 @@ def test_the_cores_panel_lists_our_ims_beside_the_core_when_it_is_on():
     d2, _ = deployer(bp, Server())
     d2.run = run
     assert {x["nf"] for x in d2.workloads()["nfs"]} == {"amf"}              # no IMS asked: only the core
+
+
+def test_this_installs_own_cluster_never_blocks_its_next_run_and_another_program_on_its_ports_does():
+    """Live 2026-12-05 five: the cluster came up, Calico did not, and ./tossi install again refused ports 6443 and 10250
+    as "another cluster" - its own. Ours = our control plane and our kubeadm config; anything else on them stops it."""
+    from deploy_agent import preflight
+
+    def run_with(own):
+        def run(cmd, timeout=600):
+            if "tossi-kubeadm.yaml" in cmd:
+                return 0, "own\n" if own else ""
+            if cmd.startswith("ss -Hltn"):
+                return 0, "1\n"                                 # both ports in use
+            return 0, "0\n" if cmd.startswith("swapon") else "loaded\n" if "lsmod" in cmd else "1\n"
+        return run
+    ports = lambda checks: {c["name"]: c for c in checks if c["name"].startswith("kubeadm: port")}  # noqa: E731
+    mine = ports(preflight.kubeadm(run_with(True)))
+    assert all(c["ok"] for c in mine.values()) and mine["kubeadm: port 6443"]["found"] == "in use by this install's cluster"
+    other = ports(preflight.kubeadm(run_with(False)))
+    assert not any(c["ok"] for c in other.values()) and "another cluster" in other["kubeadm: port 10250"]["why"]

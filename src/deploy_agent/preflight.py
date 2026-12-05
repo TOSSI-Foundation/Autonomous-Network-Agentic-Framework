@@ -98,9 +98,16 @@ def kubeadm(run) -> list[dict]:
         add(key, val.strip() == "1", val.strip() or "unset", "1",
             fix={"does": f"set {key} = 1 (persistent)", "quiet": True,
                  "cmds": [f"sysctl -w {key}=1", f"echo '{key} = 1' >> /etc/sysctl.d/90-tossi-k8s.conf"]})
+    # this install's own cluster, made by an earlier run that stopped later on (live 2026-12-05 five: the cluster came up,
+    # Calico did not, and the next ./tossi install refused its own ports as "another cluster"): its ports are its own
+    _, own = run("test -f /etc/kubernetes/manifests/kube-apiserver.yaml && test -f /etc/kubernetes/tossi-kubeadm.yaml "
+                 "&& echo own || true")
+    own = own.strip() == "own"
     for port in (6443, 10250):
         _, used = run(f"ss -Hltn 'sport = :{port}' | wc -l")
-        add(f"port {port}", used.strip() == "0", "in use" if used.strip() != "0" else "free", "free",
+        free = used.strip() == "0"
+        add(f"port {port}", free or own, "free" if free else ("in use by this install's cluster" if own else "in use"),
+            "free",
             why=f"port {port} is already used by another program — Kubernetes needs it (is another cluster running?)")
     # another Kubernetes installed here but not running (live 2026-11-17: three's RKE2 down after a reboot, its clock in
     # 1970): kubeadm beside it would fight it for the node, its ports and containerd. That cluster is repaired, never
