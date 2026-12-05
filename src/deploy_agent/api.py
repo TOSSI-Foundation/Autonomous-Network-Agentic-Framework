@@ -45,6 +45,7 @@ class Service:
         self.running: threading.Thread | None = None
         self.last: dict = {}
         self.last_target: str | None = None                # the server the last run was on
+        self.last_host = False                             # ... and whether that was this deploy agent's own server
         self.lock = threading.Lock()
         # the answers a deployed core was read back from (its record + the NMS), per server and deploy: read once
         self._read_back: dict[tuple, dict | None] = {}
@@ -450,6 +451,7 @@ class Service:
             d = self._deployer(self._bp(a, t), prepare, t, answers=a)
             self.lines.clear()
             self.last, self.last_target, self.action = {}, t["name"], "deploy"
+            self.last_host = bool(t.get("host"))
             self._say(f"deploying TossiCore on {'this host' if t.get('host') else t['name']}")
 
             def work():
@@ -497,6 +499,7 @@ class Service:
             where = "this host" if t.get("host") else t["name"]
             self.lines.clear()
             self.last, self.last_target, self.action = {}, t["name"], "kubernetes"
+            self.last_host = bool(t.get("host"))
             self._say(f"installing Kubernetes on {where}")
 
             def work():
@@ -516,14 +519,20 @@ class Service:
             self.running.start()
         return 202, {"ok": True, "started": True, "target": t["name"]}
 
+    def _mine(self, t: dict) -> bool:
+        """Is the last run this server's? This deploy agent's own server has two names: "host" (before the master lists
+        it) and its listed name (192-168-4-62): one server (live 2026-12-03 .62: a run started as "host" was never
+        shown to the page that asked by the listed name, which then said a deploy ran on another server)."""
+        return self.last_target == t["name"] or (self.last_host and bool(t.get("host")))
+
     def progress(self, target: str | None = None) -> dict:
         """Only what runs on a server now and how its last run ended — no plan, so nothing is read over SSH (the RAN
         page polls this every few seconds while Kubernetes is installed; live 2026-11-18 the full status, which checks
         every step on the server, took longer than the page waited and the failure of the install was never shown)."""
         t = self._target(target)
         busy = bool(self.running and self.running.is_alive())
-        mine = self.last_target == t["name"]
-        return {"running": busy and mine, "busy_on": self.last_target if busy else None,
+        mine = self._mine(t)
+        return {"running": busy and mine, "busy_on": (t["name"] if mine else self.last_target) if busy else None,
                 "action": getattr(self, "action", "deploy") if mine else None,
                 "lines": self.lines[-60:] if mine else [],
                 "last": {k: v for k, v in (self.last or {}).items()
@@ -535,15 +544,15 @@ class Service:
         d = self._deployer(self._bp(None, t), False, t)
         st = d.status()
         plan = st.get("plan") or []
-        if self.last_target == t["name"] and self.last.get("ok") is False:
+        if self._mine(t) and self.last.get("ok") is False:
             # what a run that stopped later had finished is done (the checks only count a deploy that went through);
             # after a run that went through, the checks say it (a changed release is to do again)
             ran = {x.get("step"): x.get("result") for x in self.last.get("steps") or []}
             plan = [{**p, "status": "done"} if ran.get(p.get("step")) in ("applied", "already done") else p for p in plan]
         # the progress and the last run are those of this server only: another server's page never shows them
         busy = bool(self.running and self.running.is_alive())
-        mine = self.last_target == t["name"]
-        return {"running": busy and mine, "busy_on": self.last_target if busy else None,
+        mine = self._mine(t)
+        return {"running": busy and mine, "busy_on": (t["name"] if mine else self.last_target) if busy else None,
                 "action": getattr(self, "action", "deploy") if mine else None,     # what runs or ran last: deploy | destroy
                 "lines": self.lines[-60:] if mine else [],
                 "last": {k: v for k, v in (self.last or {}).items()
@@ -853,6 +862,7 @@ class Service:
                 return 409, {"ok": False, "why": "a RAN is being connected to TossiCore: destroy when it has finished"}
             self.lines.clear()
             self.last, self.last_target, self.action = {}, t["name"], "destroy"
+            self.last_host = bool(t.get("host"))
             self._say(f"destroying TossiCore on {'this host' if t.get('host') else t['name']}")
 
             def work():

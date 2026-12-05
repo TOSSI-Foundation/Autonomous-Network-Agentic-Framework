@@ -122,3 +122,24 @@ def test_an_agent_the_operator_turned_off_counts_as_installed():
     for step in ("ran-agent", "smo-agent", "smo-ops-agent", "ric-agent", "o1-agent"):
         assert "is-active" not in checks[step] and "/etc/systemd/system/" in checks[step], step
     assert "is-active -q tossi-agent-control" in checks["agent-control"]
+
+
+def test_a_run_started_as_host_is_shown_to_the_page_that_asks_by_the_servers_listed_name():
+    """Live 2026-12-03 .62 (Q271): the run began as "host" before the master listed the server; the page asked by
+    "192-168-4-62", got no lines and "a deploy runs on another server", and turned Deploy off."""
+    from deploy_agent import api
+    svc = api.Service.__new__(api.Service)
+    svc.lines, svc.last, svc.action = ["deploying TossiCore on this host"], {}, "deploy"
+    svc.last_target, svc.last_host = "host", True
+    gate = threading.Event()
+    svc.running = threading.Thread(target=gate.wait, daemon=True)
+    svc.running.start()
+    try:
+        svc._target = lambda name: {"name": "192-168-4-62", "host": True} if name else {"name": "host", "host": True}
+        p = svc.progress("192-168-4-62")
+        assert p["running"] and p["busy_on"] == "192-168-4-62" and p["lines"] == ["deploying TossiCore on this host"]
+        svc._target = lambda name: {"name": "edge-7", "host": False}
+        q = svc.progress("edge-7")                                       # another server: not its run
+        assert not q["running"] and q["busy_on"] == "host" and q["lines"] == []
+    finally:
+        gate.set()
