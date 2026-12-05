@@ -38,6 +38,7 @@ class Service:
     """One deploy agent: the blueprint, the host it runs on, the deploy in flight."""
 
     def __init__(self, run=None, state_dir: str = STATE_DIR, site: str | None = None, nms_factory=None, report=None):
+        self._plans: dict[str, list] = {}           # each server's last plan (shown while its deploy runs)
         self.run, self.dir, self.site = run or runner.Local(), state_dir, site or os.getenv("TOSSI_DEPLOY_SITE") or None
         self.nms_factory, self.report = nms_factory, report
         self.lines: list[str] = []
@@ -533,8 +534,16 @@ class Service:
     def status(self, target: str | None = None) -> dict:
         t = self._target(target)
         d = self._deployer(self._bp(None, t), False, t)
-        st = d.status()
-        plan = st.get("plan") or []
+        # while this server's deploy runs, its own lines say where it is: every step's check is not run again beside it
+        # (live 2026-12-05 seven: the page asks every 2 s, each answer ran ~15 kubectl/helm checks next to the deploy's
+        # own, the answers took over 30 s and piled up, and the NMS showed "no answer from the deploy agent")
+        running_here = bool(self.running and self.running.is_alive()) and self._mine(t)
+        st = d.status(plan=not running_here)
+        if running_here:
+            plan = self._plans.get(t["name"]) or []
+        else:
+            plan = st.get("plan") or []
+            self._plans[t["name"]] = plan
         if self._mine(t) and self.last.get("ok") is False:
             # what a run that stopped later had finished is done (the checks only count a deploy that went through);
             # after a run that went through, the checks say it (a changed release is to do again)

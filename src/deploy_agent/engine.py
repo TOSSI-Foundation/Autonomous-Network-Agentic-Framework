@@ -1146,11 +1146,12 @@ class Deployer:
         except Exception:  # noqa: BLE001 — an NMS that cannot be read: unknown, never a guess
             return None
 
-    def status(self) -> dict:
+    def status(self, plan: bool = True) -> dict:
+        """plan=False: without running every step's check (a deploy running beside it says where it is itself)."""
         st = self.state()
         return {"fingerprint_now": self.fp, "deployed_fingerprint": st.get("fingerprint"), "last": st.get("last"),
                 "steps": st.get("steps") or {}, "subscribers_added": len(st.get("subscribers") or []),
-                "answers": saved_answers(st), "plan": self.plan()}
+                "answers": saved_answers(st), "plan": self.plan() if plan else None}
 
     def destroy(self, dry: bool = True) -> dict:
         """Remove what this agent deployed — never the cluster, the NMS or the agents. dry=True lists it only."""

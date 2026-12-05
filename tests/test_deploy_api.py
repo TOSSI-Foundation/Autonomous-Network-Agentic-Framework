@@ -373,3 +373,27 @@ def test_the_mcx_add_on_of_a_deploy_turns_mcx_on(svc, monkeypatch):
     assert svc._bp({"mcx": "yes"})["mcx"]["enabled"] is True
     assert svc._bp({"mcx": "no"})["mcx"]["enabled"] is False      # not running, no choice made on the MCX page
     assert svc._bp(None)["mcx"]["enabled"] is False
+
+
+
+def test_status_runs_no_step_checks_while_a_deploy_runs(svc, monkeypatch):
+    """Live 2026-12-05 seven: every 2 s the page asked for the status, each answer ran every step's check beside the
+    running deploy, took over 30 s, and the NMS said the deploy agent did not answer."""
+    from deploy_agent import engine
+    import threading
+    planned = []
+    real = engine.Deployer.plan
+    monkeypatch.setattr(engine.Deployer, "plan", lambda self: planned.append(1) or real(self))
+    call(svc, "GET", "/api/deploy/status?target=host")
+    assert planned                                              # idle: the plan is computed
+    planned.clear()
+    gate = threading.Event()
+    svc.running = threading.Thread(target=gate.wait, daemon=True)
+    svc.running.start()
+    svc.last_target, svc.last_host = "host", True
+    try:
+        st, body = call(svc, "GET", "/api/deploy/status?target=host")
+        assert st == 200 and body["running"] and not planned  # running: no checks, the last plan is shown
+    finally:
+        gate.set()
+        svc.running.join()
