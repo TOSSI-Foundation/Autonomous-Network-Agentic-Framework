@@ -154,6 +154,7 @@ def plan() -> tuple[dict, dict]:
     b = _bindings()
     status: dict = {}
     restore: dict[str, dict[str, list[str]]] = {}        # a server whose Kubernetes is stopped: only its infra agent
+    watch_only: dict[str, dict[str, list[str]]] = {}     # stacks with no agent role here (SMO, RIC): the infra agent's watch
     for role, x in list(b.items()):                      # released: the stack is no longer watched (or the server went)
         if x["server"] not in reg or x["stack"] not in (reg[x["server"]].get("watch_stacks") or []):
             del b[role]
@@ -199,6 +200,12 @@ def plan() -> tuple[dict, dict]:
                     " — TossiANAF watches Kubernetes stacks in this version")}
                 continue
             _MISSING.pop(key, None)
+            if not spec.get("roles"):
+                # a stack its own ops agent repairs (SMO, Near-RT RIC: no role bound here): its server's infra agent
+                # watches it, read only as the catalog says. Before, such a stack never got a verdict, so the Servers
+                # page said "Waiting" for ever and the agents never watched it (operator 2026-12-04)
+                watch_only.setdefault(name, {})[stack] = nss
+                continue
             # every watched stack has its own agents (operator 2026-11-27: "two stacks, a third, a fourth ... I want all"):
             # the first stack of a kind keeps the plain role names (cu-agent ...), each further one <role>-<server>; one
             # stack's agents are named alike, never mixed
@@ -212,6 +219,9 @@ def plan() -> tuple[dict, dict]:
         if x["server"] in restore and x["stack"] in restore[x["server"]]:
             continue                                     # its cluster is down: its agents wait (the infra agent stays)
         per_server.setdefault(x["server"], {})[x["stack"]] = x["namespaces"]
+    for server, stacks in watch_only.items():
+        for stack, nss in stacks.items():
+            per_server.setdefault(server, {}).setdefault(stack, nss)
     for server, stacks in restore.items():               # the infra agent of a server whose cluster is stopped
         for stack, nss in stacks.items():
             per_server.setdefault(server, {}).setdefault(stack, nss)

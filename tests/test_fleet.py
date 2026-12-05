@@ -783,3 +783,21 @@ def test_an_old_discovery_never_stops_the_agents_of_a_stack_that_is_back(monkeyp
     for k in list(servers_api._reg()):
         del servers_api._reg()[k]
     servers_api._SEEN["discovery"] = {}
+
+
+def test_a_stack_its_own_ops_agent_repairs_is_watched_by_the_infra_agent_and_said_watched(monkeypatch):
+    """Operator 2026-12-04: the SMO ticked on a server stayed "Waiting" for ever: SMO and RIC have no role here, and
+    their stack never got a verdict. Now the server's infra agent watches them (read only) and they are bound."""
+    from TossiANAF_core import servers
+    sv = _fleet(monkeypatch, {"four": {**THREE, "address": "192.168.1.114", "watch_stacks": ["smo", "ric"]}},
+                {"four": {"discovered_at": 1.0}})
+    monkeypatch.setattr(servers, "stacks", lambda d: [{"id": "smo", "where": ["onap", "smo"]},
+                                                      {"id": "ric", "where": ["ricplt"]}])
+    inst, status = sv.plan()
+    assert set(inst) == {"infra-agent-four"}                          # no SMO/RIC role of ours: only the watch
+    assert status["four/smo"] == {"state": "bound", "why": "", "instances": ["infra-agent-four"]}
+    assert status["four/ric"]["state"] == "bound"
+    env = inst["infra-agent-four"]["env"]
+    assert env["TOSSIANAF_INFRA_SCOPE"] == "ric,smo"
+    assert set(env["TOSSIANAF_NAMESPACES"].split(",")) == {"onap", "smo", "ricplt"}
+    assert sv._bindings() == {}                                        # nothing bound that the ops agent repairs
