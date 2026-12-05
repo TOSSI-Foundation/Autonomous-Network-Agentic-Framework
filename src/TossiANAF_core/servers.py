@@ -200,7 +200,7 @@ def stack_of(w: dict) -> str:
 
 
 def _image(ref: str) -> str:
-    """'docker.io/adityagairola23/amf:3.3.2' -> 'amf:3.3.2'."""
+    """'docker.io/tossifoundation/amf:3.3.2' -> 'amf:3.3.2'."""
     return (ref or "").rsplit("/", 1)[-1][:60]
 
 
