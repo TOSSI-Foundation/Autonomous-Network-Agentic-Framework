@@ -12,6 +12,7 @@ api.py — the deploy agent for the TOSSI NMS: the same questions, checks and de
   GET  /api/deploy/status      deployed or not, the running deploy's progress lines, the last run (that server's)
   GET  /api/deploy/workloads   the core's network functions on that server now (ready, restarts, since, version)
   POST /api/deploy/destroy     {} -> what would be removed; {"confirm": "destroy"} -> removes it
+  POST /api/deploy/retry       the last deploy again with the same answers, only after it failed (the NMS copilot)
 Every call takes "target" (a server's name; none = this host): check / apply / destroy in the body, status as ?target=.
 
 Secure by default: listens on 127.0.0.1, every call needs TOSSI_DEPLOY_TOKEN (none set = every call refused), request
@@ -45,6 +46,9 @@ class Service:
         self._task_line: str | None = None                 # the last task line shown, taken back if it is skipped
         self.running: threading.Thread | None = None
         self.last: dict = {}
+        # the last deploy's answers, for a retry after it failed (the copilot): in memory only, never on disk (the
+        # answers can carry SIM keys); a restart forgets them, and a retry then needs the Deploy page again
+        self._last_apply: dict | None = None
         self.started_at = 0.0                              # when the running (or last) job started: the NMS's timer
         self.last_target: str | None = None                # the server the last run was on
         self.last_host = False                             # ... and whether that was this deploy agent's own server
@@ -476,6 +480,7 @@ class Service:
             self.last, self.last_target, self.action = {}, t["name"], "deploy"
             self.last_host = bool(t.get("host"))
             self._say(f"deploying TossiCore on {'this host' if t.get('host') else t['name']}")
+            self._last_apply = {"target": t["name"], "answers": dict(answers or {}), "prepare": bool(prepare)}
 
             def work():
                 try:
@@ -857,6 +862,23 @@ class Service:
         threading.Thread(target=work, daemon=True).start()
         return 202, {"ok": True, "step": step}
 
+    def retry(self, target: str | None = None) -> tuple[int, dict]:
+        """The last deploy again, with the same answers, only after it FAILED on that server and nothing runs (the NMS
+        copilot's safe fix; "Deploy again goes on from there", as after a Stop). Never a first deploy, never after one
+        that went through, never with answers it was not given."""
+        t = self._target(target)
+        with self.lock:
+            busy = bool(self.running and self.running.is_alive())
+            last, mine = dict(self.last or {}), self.last_target == t["name"]
+            saved = self._last_apply if (self._last_apply or {}).get("target") == t["name"] else None
+        if busy:
+            return 409, {"ok": False, "why": "a deploy or destroy runs now"}
+        if not mine or last.get("action") != "deploy" or last.get("ok") is not False:
+            return 409, {"ok": False, "why": f"the last deploy on {t['name']} did not fail: nothing to retry"}
+        if not saved:
+            return 409, {"ok": False, "why": "the deploy agent restarted since that deploy: deploy again from the Deploy page"}
+        return self.apply(saved["answers"], saved["prepare"], t["name"])
+
     def cancel(self, confirm: str) -> tuple[int, dict]:
         """Stop the running TossiCore deploy (Q260, operator 2026-12-03: "I don't even have a cancel option"): as Ctrl+C
         in a terminal, the command that runs ends (with its children), no further step starts, what is done stays;
@@ -1046,6 +1068,8 @@ def handler(svc: Service, token: str):
                     return self._send(200, svc.check(body.get("answers") or {}, tgt))
                 if self.path == "/api/deploy/apply":
                     return self._send(*svc.apply(body.get("answers") or {}, bool(body.get("prepare")), tgt))
+                if self.path == "/api/deploy/retry":            # the last deploy again, only after it failed (copilot)
+                    return self._send(*svc.retry(tgt))
                 if self.path == "/api/deploy/destroy":
                     return self._send(*svc.destroy(str(body.get("confirm") or ""), tgt))
                 if self.path == "/api/deploy/kubernetes":

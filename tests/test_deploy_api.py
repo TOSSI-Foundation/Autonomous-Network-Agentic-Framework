@@ -426,3 +426,33 @@ def test_the_light_status_says_when_the_running_job_started(svc):
         svc.running.join()
     st, body = call(svc, "GET", "/api/deploy/status?target=host&light=1")
     assert body["started_at"] is None
+
+
+def test_a_retry_runs_the_last_deploy_again_only_after_it_failed(svc, monkeypatch):
+    """The NMS copilot's safe fix: the same answers again, only after that server's deploy failed and nothing runs."""
+    from deploy_agent import targets
+    host = targets.HOST["name"]
+    assert call(svc, "POST", "/api/deploy/retry", {})[0] == 409          # nothing ran: nothing to retry
+    calls = []
+    monkeypatch.setattr(svc, "apply", lambda a, p, t=None: (calls.append((a, p, t)) or (202, {"ok": True})))
+    svc.last, svc.last_target = {"ok": True, "action": "deploy"}, host
+    svc._last_apply = {"target": host, "answers": {"plmn": "00101"}, "prepare": True}
+    assert svc.retry()[0] == 409 and not calls                          # it went through: no retry
+    svc.last = {"ok": False, "action": "destroy"}
+    assert svc.retry()[0] == 409 and not calls                          # a destroy is not retried
+    svc.last = {"ok": False, "action": "deploy", "why": "a step failed"}
+    svc._last_apply = None
+    code, out = svc.retry()
+    assert code == 409 and "restarted" in out["why"] and not calls       # answers forgotten: never a blind deploy
+    svc._last_apply = {"target": host, "answers": {"plmn": "00101"}, "prepare": True}
+    assert svc.retry() == (202, {"ok": True})
+    assert calls == [({"plmn": "00101"}, True, host)]
+
+
+def test_the_last_answers_are_never_written_to_disk(svc):
+    svc._last_apply = {"target": "host", "answers": {"subscribers": {"key": KEY}}, "prepare": True}
+    svc._keep_last()
+    for root, _, files in os.walk(svc.dir):
+        for f in files:
+            with open(os.path.join(root, f), errors="replace") as fh:
+                assert KEY not in fh.read()

@@ -11,6 +11,8 @@ This adds a structured view for the portal:
   GET  /api/v1/agents/handoffs   -> expert handoffs, PRIORITY-sorted (which needs attention first)
   GET  /api/v1/agents/activity   -> recent loop activity (detections, auto-heals, monitors, intents)
   POST /api/v1/agents/intent     -> run an intent: the Orchestration Center plans, validates and executes it
+  POST /api/v1/agents/copilot    -> the NMS copilot: one message (a turn); GET .../copilot/turn/<id> follows it,
+                                    POST .../copilot/turn/<id>/stop ends it, POST .../copilot/apply runs a proposal
   GET  /api/v1/agents/intent/<id> -> that run: every plan step's status and result, then the answer
   GET  /api/v1/agents/intents    -> the recent intents
   GET  /healthz
@@ -863,6 +865,13 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True})
         if p == "/api/v1/agents/status":
             return self._send(200, _status())
+        if p.startswith(_COPILOT + "/turn/"):              # the NMS copilot: one turn so far (operator token)
+            from TossiANAF_core import config as _cfg
+            if _cfg.operator_identity(self.headers.get("Authorization", "")) is None:
+                return self._send(401, {"ok": False, "error": "operator token required (open the portal)"})
+            from master_agent import copilot
+            v = copilot.view(p[len(_COPILOT + "/turn/"):])
+            return self._send(200 if v else 404, v or {"ok": False, "error": "no such turn (it ended long ago)"})
         if p == "/api/v1/agents/domain-agents":          # the agents on servers that introduced themselves, live or not
             from master_agent import domain_agents
             return self._send(200, {"agents": domain_agents.listing()})
@@ -1035,7 +1044,7 @@ class _Handler(BaseHTTPRequestHandler):
         # it); what agents publish needs the agent token. Reads (GET) stay open for the portal.
         from TossiANAF_core import config as _cfg
         hdr = self.headers.get("Authorization", "")
-        if p in _OPERATOR_ROUTES or p.startswith((_CHANGE_OPS, _PROFILE_OPS)):
+        if p in _OPERATOR_ROUTES or p.startswith((_CHANGE_OPS, _PROFILE_OPS, _COPILOT)):
             who = _cfg.operator_identity(hdr)
             if who is None:
                 return self._send(401, {"ok": False, "error": "operator token required"})
@@ -1067,6 +1076,16 @@ class _Handler(BaseHTTPRequestHandler):
         if p == "/api/v1/agents/model-slot":              # one model call's slot (agents; the agent token)
             from master_agent import llm_budget
             return self._send(200, llm_budget.slot(body))
+        if p == _COPILOT:                                    # the NMS copilot: one operator message (a turn)
+            from master_agent import copilot
+            return self._send(200, copilot.start(body))
+        if p == _COPILOT + "/apply":                         # one of its proposals, confirmed by an admin
+            from master_agent import copilot
+            res = copilot.apply(body)
+            return self._send(200 if res.get("ok") else 409, res)
+        if p.startswith(_COPILOT + "/turn/") and p.endswith("/stop"):
+            from master_agent import copilot
+            return self._send(200, copilot.stop(p[len(_COPILOT + "/turn/"):-len("/stop")]))
         if p == "/api/v1/agents/servers":
             from master_agent import servers_api
             return self._send(200, servers_api.operator(body))
@@ -1214,6 +1233,7 @@ class _Handler(BaseHTTPRequestHandler):
         return
 
 
+_COPILOT = "/api/v1/agents/copilot"                 # the NMS copilot (operator token): copilot.py
 _CHANGE_OPS = "/api/v1/agents/change-records/"   # POST <id>/<op>: the operator's decisions (operator token)
 _PROFILE_OPS = "/api/v1/agents/profiles"         # POST: add / replace / delete a profile (operator token)
 _TMF_BASE = "/tmf-api/intentManagement/v5/intent"     # TMF921 Intent Management API (and the same under the NMS proxy)

@@ -25,9 +25,16 @@ SKILLS = [
     ("status", "TossiCore status", "Whether TossiCore is deployed on a server, its user plane mode and its last deploy"),
     ("plan-status", "Whole-network deploy", "The running or last whole-network deploy (core, RAN, RIC, E2, xApps, SMO, A1): "
      "its steps and what each said"),
+    ("workloads", "TOSSI Core network functions", "The core's network functions on a server now: ready or not, restarts, "
+     "since when, version. Values: target (the server's name)"),
+    ("retry", "Retry the failed TOSSI Core deploy", "The last TOSSI Core deploy again with the same settings, only after it "
+     "failed on that server; it goes on from where it stopped. Values: target (the server's name)"),
+    ("cancel", "Stop the running TOSSI Core deploy", "Stops the deploy that runs now; what is done stays. Values: confirm "
+     "(stop)"),
 ]
 CALLS = {"ran-link": ("POST", "/links/prepare"), "links": ("GET", "/links"), "status": ("GET", "/status"),
-         "plan-status": ("GET", "/plan")}
+         "plan-status": ("GET", "/plan"), "workloads": ("GET", "/workloads"), "retry": ("POST", "/retry"),
+         "cancel": ("POST", "/cancel")}
 
 
 def _master() -> str:
