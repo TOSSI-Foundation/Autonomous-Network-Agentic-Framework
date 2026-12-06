@@ -23,17 +23,49 @@ HOST = {"name": "host", "address": "", "user": "", "port": 22, "host": True, "co
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 
 
-def listing(opener=urllib.request.urlopen) -> list[dict]:
-    """This host first, then every server the agents reach. Without the master (a first install): this host only."""
+# the NMS keeps the servers (operator 2026-12-06: "you are using the agents as the backend"): its list, read with this
+# deploy agent's own token
+NMS_URL = os.getenv("TOSSI_NMS_URL", "http://127.0.0.1:5000").rstrip("/")
+
+
+def _from_nms(opener) -> list[dict] | None:
+    """The servers the NMS keeps, as targets; None when the NMS does not answer (or is one from before it kept them)."""
+    req = urllib.request.Request(f"{NMS_URL}/api/internal/servers",
+                                 headers={"Authorization": f"Bearer {os.getenv('TOSSI_DEPLOY_TOKEN', '')}"})
+    try:
+        with opener(req, timeout=5) as r:
+            got = json.loads(r.read()).get("servers")
+    except (OSError, ValueError):
+        return None
+    if not isinstance(got, list):
+        return None
+    return [{"name": s["name"], "address": s.get("address") or "", "user": s.get("user") or "",
+             "port": int(s.get("port") or 22), "host": False, "connected": bool(s.get("connected")), "reachable": None}
+            for s in got if isinstance(s, dict) and _NAME.fullmatch(str(s.get("name") or ""))]
+
+
+def _from_master(opener) -> list[dict]:
     req = urllib.request.Request(f"{MASTER_URL}/api/v1/agents/servers/targets",
                                  headers={"Authorization": f"Bearer {os.getenv('AGENT_TOKEN', '')}"})
     try:
         with opener(req, timeout=5) as r:
             got = json.loads(r.read()).get("targets") or []
     except (OSError, ValueError):
-        return [dict(HOST)]
-    out = [t for t in got if isinstance(t, dict) and _NAME.fullmatch(str(t.get("name") or ""))]
-    return out if any(t.get("host") for t in out) else [dict(HOST)] + out
+        return []
+    return [t for t in got if isinstance(t, dict) and _NAME.fullmatch(str(t.get("name") or ""))]
+
+
+def listing(opener=urllib.request.urlopen) -> list[dict]:
+    """This host first, then the servers the NMS keeps; the agents' own list only adds a server the NMS has not taken
+    over yet (its one-time import waits for the agents). Neither answering: this host only."""
+    nms = _from_nms(opener)
+    master = _from_master(opener)
+    host = next((t for t in master if t.get("host")), None) or dict(HOST)
+    mine = own_names() if nms else set()
+    out = [host] + [t for t in nms or [] if t["name"] not in mine]
+    seen = {t.get("name") for t in out}
+    out += [t for t in master if not t.get("host") and t.get("name") not in seen]
+    return out
 
 
 def own_names() -> set[str]:

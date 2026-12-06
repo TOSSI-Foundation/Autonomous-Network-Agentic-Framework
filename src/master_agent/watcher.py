@@ -332,6 +332,8 @@ def loop() -> None:
     import threading as _th
     from master_agent import models_api as _models
     _th.Thread(target=_models.ensure_planner, daemon=True, name="planner-model").start()
+    from master_agent import servers_sync    # the servers the NMS keeps: the registry follows them (2026-12-06)
+    _th.Thread(target=servers_sync.run, daemon=True, name="servers-sync").start()
     from master_agent import supervisor
     supervisor.start()   # §16: the stacks the operator watches -> agent instances bound to them
     from master_agent import ran_layers

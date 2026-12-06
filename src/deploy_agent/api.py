@@ -27,7 +27,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from deploy_agent import (blueprint, engine, netplan, preflight, questions, ran_contexts, ranlink, runner, selfupdate,
+from deploy_agent import (blueprint, engine, netplan, preflight, questions, ran_contexts, ranlink, runner, selfupdate, server_connect,
                           subscribers, targets, upf_modes, wizard)
 
 MAX_BODY = 4 * 1024 * 1024
@@ -558,7 +558,7 @@ class Service:
                 "lines": self.lines[-60:] if mine else [],
                 "last": {k: v for k, v in (self.last or {}).items()
                          if k in ("ok", "changed", "stopped_at", "why", "action", "ended_at")} if mine else {},
-                "started_at": self.started_at if busy else None,
+                "started_at": getattr(self, "started_at", 0.0) if busy else None,
                 "target": t["name"]}
 
     def status(self, target: str | None = None) -> dict:
@@ -1050,6 +1050,10 @@ def handler(svc: Service, token: str):
                     return self._send(*svc.destroy(str(body.get("confirm") or ""), tgt))
                 if self.path == "/api/deploy/kubernetes":
                     return self._send(*svc.kubernetes(bool(body.get("prepare")), tgt))
+                if self.path == "/api/deploy/servers/connect":    # the NMS: put TOSSI's key on a server, once
+                    srv = {k: body.get(k) for k in ("name", "address", "user", "port")}
+                    ok, why = server_connect.connect(srv, str(body.get("password") or ""))
+                    return self._send(200, {"ok": ok, **({} if ok else {"error": why})})
                 if self.path == "/api/deploy/links/connect":
                     return self._send(*svc.connect(str(body.get("id") or "")))
                 if self.path == "/api/deploy/links/prepare":

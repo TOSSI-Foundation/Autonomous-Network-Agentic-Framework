@@ -1113,7 +1113,7 @@ class Deployer:
                         "ready": sum(1 for c in cs if c.get("ready")), "containers": len(cs) or len(sp.get("containers") or []),
                         "phase": str(ss.get("phase") or ""), "reason": waiting,
                         "restarts": sum(int(c.get("restartCount") or 0) for c in cs), "since": ss.get("startTime"),
-                        "version": img.split(":", 1)[1] if ":" in img else "", "image": img.split(":", 1)[0]})
+                        "version": img.split(":", 1)[1].split("@")[0] if ":" in img else "", "image": img.split(":", 1)[0]})
         # our IMS runs beside the core in its own namespace (Q270, live 2026-12-03 .62: the panel never showed it)
         if (self.bp.get("ims") or {}).get("enabled"):
             rc, out = self.run(self._cmd("{kube} -n tossi-ims get pods -o json"), timeout=20)
@@ -1130,7 +1130,7 @@ class Deployer:
                                 "containers": len(cs) or len(sp.get("containers") or []),
                                 "phase": str(ss.get("phase") or ""), "reason": waiting,
                                 "restarts": sum(int(c.get("restartCount") or 0) for c in cs), "since": ss.get("startTime"),
-                                "version": img.split(":", 1)[1] if ":" in img else "", "image": img.split(":", 1)[0],
+                                "version": img.split(":", 1)[1].split("@")[0] if ":" in img else "", "image": img.split(":", 1)[0],
                                 "group": "ims"})
             except ValueError:
                 pass
