@@ -65,6 +65,8 @@ def pod(ns: str, name: str, ok: bool = True, reason: str = "CrashLoopBackOff", j
 
 class World:
     def __init__(self, scenario: str = "ok", k8s: str = "v1.32.8", missing: tuple = (), no_cluster: bool = False):
+        from ric_agent import preflight as _pf
+        _pf._HUB_OK.clear()          # each world asks Docker Hub afresh: the agent's 10-minute memory of found images is per run
         self.root = Path(tempfile.mkdtemp(prefix="ric-test-"))
         self.remote, self.itdep = self.root / "remote", self.root / "it-dep"
         self.bin, self.fake, self.dep, self.state = self.root / "bin", self.root / "fake", self.root / "ric-dep", self.root / "state"

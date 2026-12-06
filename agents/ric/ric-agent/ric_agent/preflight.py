@@ -154,19 +154,55 @@ def _code(sh, cmd: str, tries: int = 3, answers: tuple = ("200", "404")) -> str:
     return code
 
 
+# an image Docker Hub has said is there, kept HUB_OK_S: a second Check never asks again (a missing one is always asked again,
+# so an image pushed meanwhile shows at once)
+_HUB_OK: dict[str, float] = {}
+HUB_OK_S = 600
+
+
 def hub_image_checks(sh, hub: str) -> tuple[list[str], list[str], list[str]]:
     """The same, for our own Docker Hub (TOSSI_RIC_IMAGE_HUB): every image the RIC pulls as <hub>/<name>:<tag>. Only registry-1.docker.io is asked.
 
     What the real Docker Hub answers (seen 2026-11-20, anonymous token): 200 = the tag is there; 404 = the repository is there and the tag is
     not; 401 UNAUTHORIZED = the repository does not exist yet, or it is private. The nodes pull anonymously (no pull secret for the hub), so a
-    401 with a good token is an image that cannot be pulled: missing, like a 404. No token at all (the auth server did not answer) is "unknown"."""
+    401 with a good token is an image that cannot be pulled: missing, like a 404. No token at all (the auth server did not answer) is "unknown".
+
+    Every image is asked at once, in one batch on the target, and a second batch only for those that did not answer (live 2026-12-06 four:
+    one after another, three tries of 12 s + 12 s each, the Check took many minutes on a slow line)."""
+    imgs = list(images.hub_images(hub))
+    now = time.time()
+    codes: dict[str, str] = {f"{n}:{t}": "200" for n, t in imgs if now - _HUB_OK.get(f"{n}:{t}", 0) < HUB_OK_S}
+    todo = [(n, t) for n, t in imgs if f"{n}:{t}" not in codes]
+    for _ in range(2):
+        if not todo:
+            break
+        script = "d=$(mktemp -d); "
+        for i, (name, tag) in enumerate(todo):
+            script += (f"( tok=$(curl -s -m 12 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:{name}:pull' | "
+                       "python3 -c 'import sys,json;print(json.load(sys.stdin)[\"token\"])' 2>/dev/null); "
+                       f"if [ -n \"$tok\" ]; then curl -s -m 12 -o /dev/null -w '%{{http_code}}' -I -H \"Authorization: Bearer $tok\" "
+                       f"-H 'Accept: {MANIFEST_ACCEPT}' https://registry-1.docker.io/v2/{name}/manifests/{tag} > $d/{i}; "
+                       f"else echo 000 > $d/{i}; fi ) & ")
+        script += f"wait; for i in $(seq 0 {len(todo) - 1}); do echo \"@@ $i $(cat $d/$i 2>/dev/null || echo 000)\"; done; rm -rf $d"
+        rc, out = sh(script, 60)
+        got = {}
+        for line in (out or "").splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[0] == "@@" and parts[1].isdigit():
+                got[int(parts[1])] = parts[2][-3:]
+        left = []
+        for i, (name, tag) in enumerate(todo):
+            code = got.get(i, "000")
+            if code in ("200", "404", "401"):
+                codes[f"{name}:{tag}"] = code
+                if code == "200":
+                    _HUB_OK[f"{name}:{tag}"] = time.time()
+            else:
+                left.append((name, tag))
+        todo = left
     missing, unknown, ok = [], [], []
-    for name, tag in images.hub_images(hub):
-        tok = (f"tok=$(curl -s -m 12 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:{name}:pull' | "
-               "python3 -c 'import sys,json;print(json.load(sys.stdin)[\"token\"])' 2>/dev/null); "
-               "[ -n \"$tok\" ] || { echo 000; exit 0; }; ")
-        code = _code(sh, tok + f"curl -s -m 12 -o /dev/null -w '%{{http_code}}' -I -H \"Authorization: Bearer $tok\" -H 'Accept: {MANIFEST_ACCEPT}' "
-                           f"https://registry-1.docker.io/v2/{name}/manifests/{tag}", answers=("200", "404", "401"))
+    for name, tag in imgs:
+        code = codes.get(f"{name}:{tag}", "000")
         (ok if code == "200" else missing if code in ("404", "401") else unknown).append(f"docker.io/{name}:{tag}")
     return missing, unknown, ok
 
