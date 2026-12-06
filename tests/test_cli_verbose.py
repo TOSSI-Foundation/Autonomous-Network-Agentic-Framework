@@ -46,37 +46,84 @@ def test_verbose_prints_every_task_line():
 
 
 class Tty(io.StringIO):
+    encoding = "utf-8"
+
     def isatty(self):
         return True
 
 
 def _screen(raw: str) -> list[str]:
-    """What a terminal ends up showing: each line's text after its last carriage return + clear."""
-    return [ln.rsplit("\r\033[K", 1)[-1] for ln in raw.split("\n")]
+    """What a terminal ends up showing: \\r, \\n, cursor up (ESC[nA), clear to the end (ESC[J); colors dropped."""
+    import re
+    rows, r, c = [""], 0, 0
+    for tok in re.findall(r"\033\[[0-9;]*[A-Za-z]|\r|\n|[^\033\r\n]+", raw):
+        if tok == "\r":
+            c = 0
+        elif tok == "\n":
+            r, c = r + 1, 0
+            if r == len(rows):
+                rows.append("")
+        elif tok.endswith("A") and tok.startswith("\033["):
+            r = max(0, r - int(tok[2:-1] or 1))
+        elif tok == "\033[J":
+            rows[r] = rows[r][:c]
+            del rows[r + 1:]
+        elif tok.startswith("\033["):
+            continue
+        else:
+            line = rows[r].ljust(c)
+            rows[r] = line[:c] + tok + line[c + len(tok):]
+            c += len(tok)
+    return [x.rstrip() for x in rows if x.strip()]
 
 
-def test_a_terminal_shows_each_step_as_a_tree(monkeypatch):
-    """Operator 2026-12-05: "show its process under it, like terminal logs; a little verbose; no cut lines"."""
+def test_a_terminal_shows_each_step_compose_style(monkeypatch):
+    """Operator 2026-12-06: professional, boxed, clear; under a step only what it is on now, folded when done."""
     clock = [100.0]
     monkeypatch.setattr(cli.time, "monotonic", lambda: clock[0])
+    monkeypatch.setenv("NO_COLOR", "1")
     out = Tty()
     steps = cli._Steps(out=out)
+    steps("Products: TossiCore, TossiRAN")
     steps("  Images …")
-    steps("  Images: done")                                  # nothing under it: one line
+    steps("  Images: done")
     steps("  NMS …")
     steps.progress("NMS", "the NMS's manifest")              # instant: never shown
     steps.progress("NMS", "NMS and its database applied")
     clock[0] += 2
     steps.image("pulling", "docker.io/library/mongo:7.0", "tossi-nms/mongodb-0")
     steps.progress("NMS", "its database running")
+    mid = _screen(out.getvalue())
+    assert mid[-3:] == ["    ├─ NMS and its database applied", "    ├─ downloading mongo:7.0",
+                        "    └─ its database running"] or mid[-2:] == ["    ├─ NMS and its database applied",
+                                                                      "    └─ downloading mongo:7.0"], mid
+    assert mid[-3].startswith(" ") and "NMS" in "".join(mid)
     clock[0] += 400
     steps.image("pulled", "docker.io/library/mongo:7.0", took="6m49s")
     steps("  NMS: done")
-    shown = [x for x in _screen(out.getvalue()) if x]
-    assert shown == ["  Images … done · 0 s",
-                     "  NMS",
-                     "  ├─ NMS and its database applied",
-                     "  ├─ downloading mongo:7.0 (tossi-nms/mongodb-0)",
-                     "  ├─ its database running",
-                     "  ├─ downloaded mongo:7.0 in 6m49s",
-                     "  └─ done · 6 min 42 s"]
+    shown = _screen(out.getvalue())
+    assert shown[0].split() == ["Products", "TossiCore,", "TossiRAN"]
+    assert shown[1].split() == ["✔", "Images", "0s"]
+    assert shown[2].split() == ["✔", "NMS", "6m", "42s"] and len(shown) == 3     # its lines folded away
+
+
+def test_a_failed_step_keeps_its_lines_and_the_reason_is_in_a_box(monkeypatch):
+    monkeypatch.setenv("NO_COLOR", "1")
+    out = Tty()
+    steps = cli._Steps(out=out)
+    steps("  Kubernetes …")
+    steps.detail("kubeadm init")
+    steps("Stopped at kubernetes: the Kubernetes API did not answer within 3 minutes")
+    shown = _screen(out.getvalue())
+    assert shown[0].split()[:2] == ["✖", "Kubernetes"] and shown[1].strip() == "└─ kubeadm init"
+    assert shown[2].startswith("╭─ ✖ Stopped at kubernetes") and shown[-1].startswith("╰")
+    assert any("did not answer within 3 minutes" in x for x in shown)
+
+
+def test_no_color_and_a_log_file_stay_plain():
+    out = io.StringIO()                                     # not a terminal: plain lines, no escape codes
+    steps = cli._Steps(out=out)
+    steps("  NMS …")
+    steps.progress("NMS", "its database running")
+    steps("  NMS: done")
+    assert "\033[" not in out.getvalue() and out.getvalue().splitlines()[0] == "  NMS …"

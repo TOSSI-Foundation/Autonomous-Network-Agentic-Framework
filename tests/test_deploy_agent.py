@@ -1064,8 +1064,9 @@ def test_on_a_terminal_a_step_is_one_line_with_its_time_never_the_task():
     say.progress("TOSSI RAN services (live RAN data, RAN layer agents)", "their token, kept in a Secret of the platform")
     say("  TOSSI RAN services (live RAN data, RAN layer agents): done")
     text = out.getvalue()
-    assert "their token" not in text
-    assert text.endswith("\r\033[K  TOSSI RAN services (live RAN data, RAN layer agents) … done · 0 s\n")
+    assert "their token" not in text                     # an instant task is never shown (2026-12-06: only what takes time)
+    last = text.rsplit("\033[J", 1)[-1]                   # the step's own line, once it is done (Compose style)
+    assert "TOSSI RAN services (live RAN data, RAN layer agents)" in last and last.rstrip().endswith("0s\033[0m")
 
 
 def test_the_install_waits_only_for_the_nms_and_a_second_run_does_the_rest():

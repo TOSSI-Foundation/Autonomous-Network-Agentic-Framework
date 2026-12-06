@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import threading
@@ -77,71 +78,145 @@ def _answers(args, d: engine.Deployer, run, say) -> dict | None:
 
 def _took(seconds: float) -> str:
     s = int(seconds)
-    return f"{s} s" if s < 60 else f"{s // 60} min {s % 60:02d} s"
+    return f"{s}s" if s < 60 else f"{s // 60}m {s % 60:02d}s"
+
+
+_ANSI = re.compile(r"\033\[[0-9;]*[A-Za-z]")
+
+
+def _style(out) -> tuple[bool, bool]:
+    """(color, unicode) for this output: color only on a terminal, never with NO_COLOR set or TERM=dumb (no-color.org,
+    clig.dev); box and tick characters only when the terminal takes UTF-8, else plain ASCII."""
+    tty = out.isatty()
+    color = tty and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+    return color, "utf" in (getattr(out, "encoding", "") or "").lower()
+
+
+def box(title: str, body: list[str], tone: str = "36", out=None, width: int = 0) -> str:
+    """A rounded box (Terraform's error box, Charm's boxes): title on its top edge, the body wrapped inside."""
+    out = out or sys.stdout
+    color, uni = _style(out)
+    tl, tr, bl, br, h, v = ("╭", "╮", "╰", "╯", "─", "│") if uni else ("+", "+", "+", "+", "-", "|")
+    width = width or max(40, min(shutil.get_terminal_size((80, 20)).columns - 2, 76))
+    paint = (lambda s: f"\033[{tone}m{s}\033[0m") if color else (lambda s: s)
+    inner = width - 4
+    rows: list[str] = []
+    for part in body:
+        text = part
+        while len(text) > inner:                           # wrapped at a space, never cut with "…"
+            cut = text.rfind(" ", 0, inner + 1)
+            cut = cut if cut > inner // 3 else inner
+            rows.append(text[:cut].rstrip())
+            text = "   " + text[cut:].lstrip()
+        rows.append(text)
+    head = f"{h} {title} " if title else ""
+    top = paint(tl + head + h * max(0, width - 2 - len(head)) + tr)
+    mid = [paint(v) + " " + r + " " * max(0, inner - len(_ANSI.sub("", r))) + " " + paint(v) for r in rows]
+    bot = paint(bl + h * (width - 2) + br)
+    return "\n".join([top, *mid, bot])
 
 
 class _Steps:
-    """Printing for a person. On a terminal each step is a small tree, like a log (operator 2026-12-05: "show its
-    process under it, like terminal logs, a little verbose; no cut lines"):
+    """Printing for a person, the way established installers do it (Docker Compose's step list, Homebrew's and Bun's
+    colors only on a terminal, Terraform's error box; NO_COLOR respected — operator 2026-12-06: "professional, boxes,
+    colorful, clear"). On a terminal:
 
-      NMS
-      ├─ NMS and its database applied
-      ├─ downloading mongo:7.0 (tossi-nms/mongodb-0)
-      ├─ its database running
-      └─ running · 5 min 12 s          (the only line redrawn; at the end "└─ done · 7 min 10 s")
+       ✔ Kubernetes                          3m 54s
+       ⠏ NMS                                 3m 12s
+          ├─ its database running
+          └─ downloading mongo:7.0
 
-    A task is shown once it has run DELAY seconds (an instant or skipped one is not), every image download and its end
-    always. A step with nothing under it stays one line: "  Images … done · 1 s". With --verbose every task at once.
-    Elsewhere (a log file) every task is a flat line, as before."""
+    Only the running step shows what it is on now, its latest SHOW lines (operator: "which step we are in, not in too
+    much detail"): a task once it has run DELAY seconds, every image download. When it ends it folds into its one line;
+    when it fails its lines stay, the reason in a red box below. --verbose: every task, nothing folded. Elsewhere (a log
+    file) every task is a plain line."""
 
     DELAY = 1.0
+    SHOW = 3
+    WIDTH = 36
+    SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
     def __init__(self, out=None, verbose: bool = False):
         self.out = out or sys.stdout
         self.tty = self.out.isatty()
-        self.verbose = verbose                             # ./tossi install -v: every task and image download too
-        self.open, self.t0, self.tree = "", 0.0, False     # the step, since when, and whether lines are under it
+        self.verbose = verbose
+        self.color, self.uni = _style(self.out)
+        self.open, self.t0 = "", 0.0
+        self.lines: list[str] = []                         # what the open step did, latest last
         self.task, self.task_t0, self.task_shown = "", 0.0, True
+        self.rows, self.frame = 0, 0                       # terminal rows the live block takes; the spinner's frame
         self.lock = threading.Lock()
         if self.tty:
             threading.Thread(target=self._tick, daemon=True).start()
 
-    def _pre(self) -> str:
-        return self.open[:len(self.open) - len(self.open.lstrip())]
+    # ---- looks
+    def _c(self, code: str, s: str) -> str:
+        return f"\033[{code}m{s}\033[0m" if self.color else s
 
-    def _live(self) -> None:
-        took = _took(time.monotonic() - self.t0)
-        self.out.write(f"\r\033[K{self._pre()}└─ running · {took}" if self.tree else f"\r\033[K{self.open} … {took}")
-        self.out.flush()
+    def _sym(self, kind: str) -> str:
+        if kind == "ok":
+            return self._c("32", "✔" if self.uni else "+")
+        if kind == "fail":
+            return self._c("31", "✖" if self.uni else "x")
+        spin = self.SPIN if self.uni else "|/-\\"
+        return self._c("36", spin[self.frame % len(spin)])
 
-    def _line(self, text: str) -> None:
-        """A line under the open step (the lock held): on a terminal a branch of its tree."""
-        if not self.tty:
-            print(text, file=self.out, flush=True)
-            return
-        if self.open and not self.tree:
-            self.out.write(f"\r\033[K{self.open}\n")       # the step becomes the tree's head
-            self.tree = True
-        self.out.write(f"\r\033[K{(self._pre() + '├─ ') if self.open else '  '}{text}\n")
-        if self.open:
-            self._live()
-        else:
+    def _row(self, sym: str, took: str) -> str:
+        return f" {sym} {self.open.strip().ljust(self.WIDTH)} {self._c('2', took.rjust(7))}"
+
+    def _branch(self, text: str, last: bool) -> str:
+        mark = ("└─" if last else "├─") if self.uni else ("`-" if last else "|-")
+        return self._c("2", f"    {mark} {text}")
+
+    # ---- the live block (only on a terminal)
+    def _visible_rows(self, lines: list[str]) -> int:
+        cols = max(20, shutil.get_terminal_size((80, 20)).columns)
+        return sum(max(1, -(-len(_ANSI.sub("", x)) // cols)) for x in lines)
+
+    def _erase(self) -> None:
+        if self.rows:
+            self.out.write("\r" + (f"\033[{self.rows - 1}A" if self.rows > 1 else "") + "\033[J")
+            self.rows = 0
+
+    def _draw(self) -> None:
+        self._erase()
+        if not self.open:
             self.out.flush()
+            return
+        shown = [] if self.verbose else self.lines[-self.SHOW:]
+        block = [self._row(self._sym("run"), _took(time.monotonic() - self.t0))]
+        block += [self._branch(x, i == len(shown) - 1) for i, x in enumerate(shown)]
+        self.out.write("\n".join(block))
+        self.out.flush()
+        self.rows = self._visible_rows(block)
 
-    def _show_task(self) -> None:
-        if self.task and not self.task_shown:
-            self.task_shown = True
-            self._line(self.task)
+    def _say_above(self, text: str) -> None:
+        """A permanent line, above the live block."""
+        self._erase()
+        self.out.write(text + "\n")
+        self._draw()
 
     def _tick(self) -> None:
         while True:
-            time.sleep(0.5)
+            time.sleep(0.15)
             with self.lock:
                 if self.open:
+                    self.frame += 1
                     if not self.task_shown and time.monotonic() - self.task_t0 >= self.DELAY:
-                        self._show_task()
-                    self._live()
+                        self._take_task()
+                    self._draw()
 
+    def _take_task(self) -> None:
+        if self.task and not self.task_shown:
+            self.task_shown = True
+            self._add(self.task)
+
+    def _add(self, text: str) -> None:
+        self.lines.append(text)
+        if self.verbose:
+            self._say_above(self._branch(text, False))
+
+    # ---- what the deploy agent calls
     def progress(self, title: str, task: str) -> None:
         with self.lock:
             if self.open != f"  {title}":
@@ -150,56 +225,72 @@ class _Steps:
                 if task:                                   # empty: the last task was skipped (already printed)
                     print(f"      {task}", file=self.out, flush=True)
                 return
-            # a new task: shown at once with --verbose, else once it has run DELAY seconds (empty: the last one was
-            # skipped, so it is not shown)
             self.task, self.task_t0, self.task_shown = task, time.monotonic(), not task
             if self.verbose:
-                self._show_task()
+                self._take_task()
 
     def detail(self, text: str) -> None:
         with self.lock:
-            self._line(text if self.tty else f"      {text}")
+            if not self.tty:
+                print(f"      {text}", file=self.out, flush=True)
+            elif self.open:
+                self._add(text)
+                self._draw()
+            else:
+                self.out.write(self._c("2", f"   {text}") + "\n")
 
     def image(self, what: str, img: str, where: str = "", took: str | None = None, msg: str = "") -> None:
-        """An image download Kubernetes reported (what: pulling | pulled | failed): a branch of the open step on a
-        terminal (what takes the minutes), a flat line with --verbose elsewhere."""
+        """An image download Kubernetes reported (what: pulling | pulled | failed)."""
         with self.lock:
-            if self.tty:
-                if not self.open and not self.verbose:
-                    return
-                short = img.rsplit("/", 1)[-1] if not self.verbose else img
-                self._show_task()                          # the task that waits on it first, then the download
-                self._line(f"downloading {short}" + (f" ({where})" if where else "") if what == "pulling" else
-                           f"downloaded {short}" + (f" in {took}" if took else "") if what == "pulled" else
-                           f"{msg[:200]}" + (f" ({where})" if where else ""))
-            elif self.verbose:
-                self._line("      image: " + (f"downloading {img} ({where})" if what == "pulling" else
-                                              f"downloaded {img}" + (f" in {took}" if took else "") if what == "pulled"
-                                              else f"{msg[:160]} ({where})"))
+            if not self.tty:
+                if self.verbose:
+                    print("      image: " + (f"downloading {img} ({where})" if what == "pulling" else
+                                             f"downloaded {img}" + (f" in {took}" if took else "") if what == "pulled"
+                                             else f"{msg[:160]} ({where})"), file=self.out, flush=True)
+                return
+            if not self.open and not self.verbose:
+                return
+            short = img if self.verbose else img.rsplit("/", 1)[-1]
+            self._take_task()                              # the task that waits on it first, then the download
+            self._add(f"downloading {short}" if what == "pulling" else
+                      f"downloaded {short}" + (f" in {took}" if took else "") if what == "pulled" else msg[:200])
+            self._draw()
 
     def __call__(self, msg: str = "") -> None:
         with self.lock:
             if self.open and msg == f"{self.open}: done":
                 took = _took(time.monotonic() - self.t0)
-                if not self.tty:
-                    print(f"{self.open}: done · {took}", file=self.out, flush=True)
-                elif self.tree:
-                    print(f"\r\033[K{self._pre()}└─ done · {took}", file=self.out, flush=True)
+                if self.tty:
+                    self._erase()
+                    self.out.write(self._row(self._sym("ok"), took) + "\n")
+                    self.out.flush()
                 else:
-                    print(f"\r\033[K{self.open} … done · {took}", file=self.out, flush=True)
+                    print(f"{self.open}: done · {took}", file=self.out, flush=True)
                 self.open = ""
                 return
-            if self.open and self.tty:                     # a failure: the step's end stays, the reason below
+            if self.open and self.tty:                     # a failure: the step stays, with what it did
                 took = _took(time.monotonic() - self.t0)
-                print(f"\r\033[K{self._pre()}└─ stopped · {took}" if self.tree else f"\r\033[K{self.open} … stopped · {took}",
-                      file=self.out, flush=True)
+                self._erase()
+                tail = self.lines[-8:]
+                self.out.write("\n".join([self._row(self._sym("fail"), took)] +
+                                         [self._branch(x, i == len(tail) - 1) for i, x in enumerate(tail)]) + "\n")
+                self.out.flush()
             self.open = ""
             if msg.endswith(" …"):
-                self.open, self.t0, self.tree = msg[:-2], time.monotonic(), False
+                self.open, self.t0, self.lines = msg[:-2], time.monotonic(), []
                 self.task, self.task_t0, self.task_shown = "", 0.0, True
                 if self.tty:
-                    self._live()
+                    self._draw()
                     return
+            if self.tty and msg.startswith("Stopped at "):
+                where, _, why = msg[len("Stopped at "):].partition(": ")
+                print("\n" + box(f"{'✖' if self.uni else 'x'} Stopped at {where}", [why.strip() or "(no reason given)", "",
+                                 "Fix the reason above, then run ./tossi install again: it goes on from here."],
+                                 "31", self.out), file=self.out, flush=True)
+                return
+            if self.tty and msg.startswith("Products: "):
+                print(" " + self._c("2", "Products") + "  " + msg[len("Products: "):] + "\n", file=self.out, flush=True)
+                return
             print(msg, file=self.out, flush=True)
 
 
