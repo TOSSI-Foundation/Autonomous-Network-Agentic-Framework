@@ -575,17 +575,18 @@ class Deployer:
             self.say(f"  {title}: removed")
             return {"ok": True, "changed": True, "why": ""}
 
-    def apply_step(self, name: str) -> dict:
+    def apply_step(self, name: str, force: bool = False) -> dict:
         """One step of the blueprint alone (the SenF after its settings change on the NMS, operator 2026-11-28: "why do
         I deploy my core again, by hand?"): checked, applied when it is not in place, recorded. No host check, no other
-        step: what runs stays as it is. -> {ok, changed, why}."""
+        step: what runs stays as it is. force: applied even when its check passes (the NMS redeploying TOSSI Agents that
+        are down, operator 2026-12-07). -> {ok, changed, why}."""
         s = next((x for x in self.bp.get("steps") or [] if x.get("name") == name), None)
         if s is None or not self._wanted(s):
             return {"ok": False, "changed": False, "why": f"this core has no {name} step"}
         with self._lock():
             tag = time.strftime("%Y%m%d-%H%M%S")
             title = s.get("title") or name
-            if self._done(s, tag):
+            if not force and self._done(s, tag):
                 self.say(f"  {title}: already in place")
                 return {"ok": True, "changed": False, "why": ""}
             self.say(f"  {title} …")

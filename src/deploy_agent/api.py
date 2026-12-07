@@ -862,6 +862,57 @@ class Service:
         threading.Thread(target=work, daemon=True).start()
         return 202, {"ok": True, "step": step}
 
+    # The platform parts the NMS governs (operator 2026-12-07: "the agents are a part of the NMS: the NMS controls them
+    # fully, and if one is down the NMS redeploys it"): their state, and one of them installed or redeployed alone, in
+    # the background. Never the NMS itself, Kubernetes or the images: the NMS does not take away what it runs on.
+    PLATFORM_STEPS = ("agents", "monitoring", "learning", "agent-control", "ran-agent", "ran-services", "smo-agent",
+                      "smo-ops-agent", "ric-agent", "o1-agent")
+    PLATFORM_VIEW_S = 20                    # a plan runs every step's check: kept a short while, a page polls
+
+    def platform_view(self) -> tuple[int, dict]:
+        """GET: {installed, steps: [{step, title, status: done | will-run | ...}], jobs: {step: {state, action, why}}}."""
+        jobs = self.__dict__.setdefault("platform_jobs", {})
+        p = self._platform()
+        if p is None:
+            return 200, {"installed": False, "why": "the platform here was not installed by ./tossi install", "steps": [],
+                         "jobs": jobs}
+        cached = self.__dict__.get("_platform_plan")
+        running = any(j.get("state") == "running" for j in jobs.values())
+        if not cached or running or time.time() - cached[0] > self.PLATFORM_VIEW_S:
+            steps = [x for x in p.plan() if x.get("step") in self.PLATFORM_STEPS]
+            cached = self._platform_plan = (time.time(), steps)
+        return 200, {"installed": True, "steps": cached[1], "jobs": jobs}
+
+    def platform_step(self, step: str, action: str) -> tuple[int, dict]:
+        """POST {step, action: install | redeploy}: install runs the step when it is not in place; redeploy runs it even
+        when its check passes (what was stopped, deleted or changed by hand comes back as the release has it)."""
+        jobs = self.__dict__.setdefault("platform_jobs", {})
+        if step not in self.PLATFORM_STEPS:
+            return 400, {"ok": False, "why": f"{step or 'that'} is not a part this deploy agent installs for the NMS"}
+        if action not in ("install", "redeploy"):
+            return 400, {"ok": False, "why": "action is install or redeploy"}
+        if (jobs.get(step) or {}).get("state") == "running":
+            return 200, {"ok": True, "said": "already running"}
+        p = self._platform()
+        if p is None:
+            return 409, {"ok": False, "why": "the platform here was not installed by ./tossi install: install it with it first"}
+        jobs[step] = {"state": "running", "action": action, "why": "", "at": time.time()}
+        self.__dict__.pop("_platform_plan", None)
+
+        def work():
+            try:
+                r = p.apply_step(step, force=action == "redeploy")
+                jobs[step] = {"state": "done" if r.get("ok") else "failed", "action": action, "why": r.get("why", ""),
+                              "changed": bool(r.get("changed")), "at": time.time()}
+            except engine.Busy:
+                jobs[step] = {"state": "failed", "action": action, "at": time.time(),
+                              "why": "another install or deploy runs on this server: try again when it ends"}
+            except Exception as e:  # noqa: BLE001 — the page is told, never a stack trace
+                jobs[step] = {"state": "failed", "action": action, "why": f"it stopped: {type(e).__name__}", "at": time.time()}
+            self.__dict__.pop("_platform_plan", None)
+        threading.Thread(target=work, daemon=True).start()
+        return 202, {"ok": True, "step": step, "action": action}
+
     def retry(self, target: str | None = None) -> tuple[int, dict]:
         """The last deploy again, with the same answers, only after it FAILED on that server and nothing runs (the NMS
         copilot's safe fix; "Deploy again goes on from there", as after a Stop). Never a first deploy, never after one
@@ -1007,6 +1058,8 @@ def handler(svc: Service, token: str):
                 return self._send(200, svc.plan().view())
             if path.startswith("/api/deploy/plan/jobs/"):     # an earlier plan job by its id (a page's earlier deploy window)
                 return self._send(*svc.plan().job_by_id(path.rsplit("/", 1)[1]))
+            if path == "/api/deploy/platform":               # the platform parts the NMS governs: state and jobs
+                return self._send(*svc.platform_view())
             if path == "/api/deploy/agents/install":         # the agent installs asked from the pages, and how they went
                 return self._send(*svc.agent_install())
             if path == "/api/deploy/agents":                 # every agent and TOSSI service here, running or why not
@@ -1030,6 +1083,8 @@ def handler(svc: Service, token: str):
             try:
                 if self.path == "/api/deploy/plan/check":       # a whole-network plan checked: its problems, its steps
                     return self._send(*svc.plan().check(body.get("plan")))
+                if self.path == "/api/deploy/platform/step":    # one platform part installed or redeployed (the NMS)
+                    return self._send(*svc.platform_step(str(body.get("step") or ""), str(body.get("action") or "")))
                 if self.path == "/api/deploy/agents/install":   # install an agent that is not here yet (its platform step)
                     return self._send(*svc.agent_install(str(body.get("unit") or "")))
                 if self.path == "/api/deploy/cancel":           # stop the running TossiCore deploy (confirm: stop)

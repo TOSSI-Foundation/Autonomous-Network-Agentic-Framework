@@ -187,3 +187,40 @@ def test_this_installs_own_cluster_never_blocks_its_next_run_and_another_program
     assert all(c["ok"] for c in mine.values()) and mine["kubeadm: port 6443"]["found"] == "in use by this install's cluster"
     other = ports(preflight.kubeadm(run_with(False)))
     assert not any(c["ok"] for c in other.values()) and "another cluster" in other["kubeadm: port 10250"]["why"]
+
+
+def test_the_nms_installs_and_redeploys_the_platform_parts_it_governs():
+    """Operator 2026-12-07: the agents are part of the NMS; when they are down the NMS redeploys them. Only the parts it
+    governs, never the NMS itself; a redeploy runs the step even when its check passes."""
+    from deploy_agent import api, engine
+    svc = api.Service.__new__(api.Service)
+    asked = []
+
+    class Platform:
+        def plan(self):
+            return [{"step": "nms", "status": "done"}, {"step": "agents", "status": "will-run"}]
+
+        def apply_step(self, name, force=False):
+            asked.append((name, force))
+            if name == "monitoring":
+                raise engine.Busy()
+            return {"ok": True, "changed": True, "why": ""}
+    svc._platform = lambda: Platform()
+
+    def settle(step):
+        for _ in range(100):
+            if svc.platform_jobs[step]["state"] != "running":
+                return svc.platform_jobs[step]
+            time.sleep(0.02)
+    assert svc.platform_view()[1]["steps"] == [{"step": "agents", "status": "will-run"}]   # the NMS step is not offered
+    assert svc.platform_step("nms", "redeploy")[0] == 400                                  # never the NMS itself
+    assert svc.platform_step("agents", "delete")[0] == 400
+    assert svc.platform_step("agents", "redeploy")[0] == 202
+    assert settle("agents")["state"] == "done" and asked == [("agents", True)]
+    assert svc.platform_step("agents", "install")[0] == 202
+    assert settle("agents")["state"] == "done" and asked[-1] == ("agents", False)
+    svc.platform_step("monitoring", "install")
+    assert "another install" in settle("monitoring")["why"]                                # a deploy holds the lock
+    svc._platform = lambda: None
+    assert svc.platform_step("agents", "install")[0] == 409
+    assert svc.platform_view()[1]["installed"] is False
