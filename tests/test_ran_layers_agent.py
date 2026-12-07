@@ -96,8 +96,15 @@ def test_each_layer_fails_on_the_layer_agents_thresholds_and_is_na_without_data(
     assert {x["status"] for x in empty.values()} == {"n/a"}          # no report is never a fault
 
 
+def test_phy_with_no_ue_is_na_not_a_zero_sinr_fault():
+    snap = _du_snap(du_low={"ul": {"bler": 0.0, "sinr_db": 0.0}})                # live: no UE yet, SINR reads 0
+    snap["cells"] = {"1": {"data": {"cell_metrics": {}, "ue_list": []}, "age": 1}}
+    assert layers.phy("rfsim-du", snap)["status"] == "n/a"
+
+
 def test_a_healthy_layer_is_ok_with_its_scope():
     snap = _du_snap(du_low={"ul": {"bler": 0.01, "sinr_db": 20}})
+    snap["cells"] = {"1": {"data": {"cell_metrics": {}, "ue_list": [{"rnti": 1}]}, "age": 1}}
     f = layers.phy("ocudu-du", snap)
     assert f["status"] == "ok" and f["scope"] == "PHY of ocudu-du"
 

@@ -76,6 +76,11 @@ def phy(du: str, snap: dict) -> dict:
     if low is None:
         return _layer(f"rl-phy:{du}", "phy", [], "OCUDU du_low metrics", "no PHY report (the du_low metrics layer is "
                       "off, or the DU has not reported yet)", du=du)
+    # with no UE on the DU nothing is decoded on the uplink: its SINR and BLER read 0 and mean nothing (live 2026-12-07,
+    # rfsim-cu-du before any UE attached: "UL SINR 0.0 dB")
+    if not any((c.get("data") or {}).get("ue_list") for c in (snap.get("cells") or {}).values()):
+        return _layer(f"rl-phy:{du}", "phy", [], "OCUDU du_low metrics", "no UE on the DU: nothing decoded on the uplink",
+                      du=du)
     ul, out = low.get("ul") or {}, []
     out += [f"UL decoding BLER {b:.2f}" for b in _nums(ul, "bler") if b > BLER_HIGH]
     out += [f"UL SINR {s:.1f} dB" for s in _nums(ul, "sinr_db") if s < SINR_LOW_DB]
