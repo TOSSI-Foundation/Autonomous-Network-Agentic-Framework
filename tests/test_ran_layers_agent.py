@@ -307,3 +307,25 @@ def test_dapp_changes_record_the_opposite_state_and_the_values_before(rl3, monke
     assert ["exec", "dapp-du-0", "--", "ocudu-dappctl", "config", "set", "--instance", inst, "--config-generation", "4",
             "--set", "mcs_cap=18"] in calls
     assert not actions.PRIMITIVES["rl-dapp-config"]({"du": "dapp-du", "instance": inst, "set": {"nope": 1}}, True, False).ok
+
+
+# ---- phase 4: what the NMS reads ---------------------------------------------------------------------------------------
+
+def test_the_master_shows_each_instance_its_layers_its_change_log_and_demotions(rl3, tmp_path, monkeypatch):
+    import time as _t
+    from master_agent import ran_layers_view
+    monkeypatch.setenv("AGENT_NAME", "ran-layers-agent")
+    ledger.record("change", tool="rl-slice-ratio", ok=True)
+    ledger.record("assurance", tool="rl-slice-ratio", verdict="rolled_back")
+    (tmp_path / "state-ran-layers-agent-rl-demoted.json").write_text(json.dumps({"slice": _t.time() + 600, "mac": 1.0}))
+    layer = fact("rl-mac:1", False, "rl", "RNTI 0x4601 DL BLER 30%", source="t", scope="MAC", layer="mac")
+    mode = fact("rl-agent", None, "rl", "", na="mode", source="t", shadow=True, frozen=True)
+    store = {"ran-layers-agent": {"ts": 5.0, "health": "ok", "facts": [layer, mode, fact("cu-n2:x", True, "cu", "up",
+                                                                                        source="t", scope="N2")]},
+             "cu-agent": {"ts": 5.0, "facts": []}}
+    v = ran_layers_view.view(store, state_dir=str(tmp_path))
+    a = v["agents"]["ran-layers-agent"]
+    assert list(v["agents"]) == ["ran-layers-agent"] and a["shadow"] is True and a["frozen"] is True
+    assert [f["id"] for f in a["layers"]] == ["rl-mac:1"]                     # layers only, not the mode or the CU facts
+    assert [c["kind"] for c in v["changes"]] == ["assurance", "change"]          # newest first
+    assert v["chains"]["ran-layers-agent"]["ok"] and v["demoted"] == {"ran-layers-agent": {"slice": pytest.approx(_t.time() + 600, abs=5)}}

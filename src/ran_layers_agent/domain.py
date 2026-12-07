@@ -24,7 +24,8 @@ import os
 from cu_agent import domain as cu
 from du_agent import domain as du
 from ran_layers_agent import actions, layers, specialists
-from TossiANAF_core.model import Domain, Signals
+from TossiANAF_core import config
+from TossiANAF_core.model import Domain, Signals, fact
 
 # this instance's name: ran-layers-agent for the first RAN stack, ran-layers-agent-<server> for each further one (the
 # fleet supervisor sets AGENT_NAME)
@@ -69,6 +70,9 @@ def _facts(s: Signals) -> list[dict]:
         out += half._facts(view) or []
     out += specialists.attach(layers.facts(_snaps(cu), _snaps(du)))
     specialists.advise(NAME, out)
+    # how this agent runs, for the NMS (never a fault): watching only beside the CU and DU agents, and frozen or not
+    out.append(fact("rl-agent", None, "rl", "", na="the agent's own mode", source=NAME, layer="agent",
+                    shadow=config.SHADOW, frozen=config.ACTIONS_FROZEN))
     return out
 
 

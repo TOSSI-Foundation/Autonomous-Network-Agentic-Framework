@@ -59,11 +59,11 @@ def tail(n: int = 50) -> list[dict]:
         return []
 
 
-def verify() -> dict:
-    """{ok, records, broken_at}: every line's `prev` is the hash of the line before it."""
+def verify(p: str | None = None) -> dict:
+    """{ok, records, broken_at}: every line's `prev` is the hash of the line before it (this agent's log, or `p`)."""
     prev, n = "", 0
     try:
-        with open(path(), "rb") as fh:
+        with open(p or path(), "rb") as fh:
             for n, raw in enumerate(fh.read().splitlines(), 1):
                 try:
                     rec = json.loads(raw)

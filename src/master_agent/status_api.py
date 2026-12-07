@@ -887,6 +887,9 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(200, _datapath or {})
         if p == "/api/v1/agents/facts":
             return self._send(200, {"facts": _facts})
+        if p == "/api/v1/agents/ran-layers":           # the RAN layers agent: layers, advice, change log, demotions
+            from master_agent import ran_layers_view
+            return self._send(200, ran_layers_view.view(_facts))
         if p == "/api/v1/agents/servers/targets":        # where the deploy agent may deploy (agent or operator token)
             from TossiANAF_core import config as _cfg
             from master_agent import servers_api
