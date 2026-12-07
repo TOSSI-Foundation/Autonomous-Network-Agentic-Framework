@@ -23,7 +23,7 @@ import os
 
 from cu_agent import domain as cu
 from du_agent import domain as du
-from ran_layers_agent import layers, specialists
+from ran_layers_agent import actions, layers, specialists
 from TossiANAF_core.model import Domain, Signals
 
 # this instance's name: ran-layers-agent for the first RAN stack, ran-layers-agent-<server> for each further one (the
@@ -34,6 +34,7 @@ NAME = os.getenv("AGENT_NAME") if str(os.getenv("AGENT_NAME") or "").startswith(
 cu.NAME = du.NAME = NAME
 
 HALVES = (("cu", cu), ("du", du))
+actions.HALVES.update(cu=cu, du=du)
 
 
 def _probe() -> dict:
@@ -89,7 +90,8 @@ def _route(name: str):
     return _prim
 
 
-PRIMITIVES = {n: _route(n) for n in {*cu.DOMAIN.extra_primitives, *du.DOMAIN.extra_primitives}}
+PRIMITIVES = {**{n: _route(n) for n in {*cu.DOMAIN.extra_primitives, *du.DOMAIN.extra_primitives}},
+              **actions.PRIMITIVES}         # the layer changes (phase 3)
 
 
 def _serving(key: str):
@@ -112,7 +114,19 @@ DOMAIN = Domain(
     runbooks={**cu.DOMAIN.runbooks, **du.DOMAIN.runbooks},
     extra_primitives=PRIMITIVES,
     action_hint=("This agent watches one RAN stack: its CUs and its DUs. An action on a CU takes cu: <that CU>; an "
-                 "action on a DU takes du: <that DU>. " + cu.DOMAIN.action_hint + " " + du.DOMAIN.action_hint),
+                 "action on a DU takes du: <that DU>. " + cu.DOMAIN.action_hint + " " + du.DOMAIN.action_hint + " "
+                 "LAYER CHANGES (rl-*): rl-cell-bar / rl-cell-unbar / rl-cell-lock / rl-cell-unlock {du, plmn, nci}; "
+                 "rl-slice-ratio {du, plmn, sst, sd, min_prb_ratio, max_prb_ratio, dedicated_ratio}; rl-ssb-power {du, plmn, "
+                 "nci, ssb_block_power_dbm}; rl-ru-gain {du, direction: tx|rx, port, gain_db} (6 dB per step at most); "
+                 "rl-ue-sched {du, ue_index, plmn, sst, min_prb_policy_ratio | max_prb_policy_ratio | max_harq_retx}; "
+                 "rl-la-policy {du, pci, mode: off|shadow, ...} (shadow first), rl-la-policy-active {du, pci, ...}; "
+                 "rl-handover {cu, serving_pci, rnti, target_pci, plmn, tac}; rl-mobility-config {cu, report_cfg_id, "
+                 "report_type, ...}; rl-gnb-config {du, key, value} (p0_nominal_with_grant or the t1a_* / ta4_* windows; the "
+                 "DU restarts); rl-dapp-state {du, instance, state: activate|deactivate}; rl-dapp-config {du, instance, set}. "
+                 "Give every layer change an expected_effect {kpi, direction: up|down, within_s, scope: {pci, rnti}} with a "
+                 "kpi from cell_dl_mbps, cell_ul_mbps, cell_dl_bler, cell_ul_bler, cell_cqi, cell_snr, cell_ues and the same "
+                 "ue_*: it is measured and undone when it made things worse. One change at a time; the layer facts "
+                 "(rl-phy, rl-mac, rl-rlc, rl-pdcp, rl-rrc, rl-slice, rl-ru) say what is wrong and their advice what to try."),
     conditions={"cu_serving": _serving("cu"), "du_serving": _serving("du"),
                 "ran_serving": lambda s: bool((s.probes or {}).get("service_active"))},
     slot_schema={"type": "object", "properties": {"target_kpi": {"type": "string"}, "cu": {"type": "string"},

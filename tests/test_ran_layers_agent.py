@@ -161,3 +161,149 @@ def test_a_specialist_recommends_once_per_finding_and_never_applies(monkeypatch)
 def test_a_model_answer_that_is_not_the_json_is_dropped():
     assert specialists._parse("no idea") is None and specialists._parse('{"cause": "x"}') is None
     assert specialists._parse('<think>{"a":1}</think>{"recommendation": "r"}')["recommendation"] == "r"
+
+
+# ---- phase 3: layer changes with their undo, measured, rolled back when worse, in a change log -------------------------
+import json  # noqa: E402
+
+import pytest  # noqa: E402
+
+from ran_layers_agent import actions, assurance, ledger  # noqa: E402
+
+
+@pytest.fixture
+def rl3(monkeypatch, tmp_path):
+    """A DU and a CU that answer remote control, a change log in a scratch folder, nothing applied before."""
+    monkeypatch.setattr(ledger.config, "MEMORY_PATH", str(tmp_path / "memory.db"))
+    monkeypatch.setattr(ledger.config, "report_action", lambda *a, **k: None)
+    actions._APPLIED.clear()
+    assurance._DEMOTED.clear()
+    sent = []
+    half = SimpleNamespace(_resolve_for=lambda a: ("10.0.0.1", 8001, ""), instances=lambda: [], instance=lambda n: None)
+    monkeypatch.setitem(actions.HALVES, "du", half)
+    monkeypatch.setitem(actions.HALVES, "cu", half)
+    monkeypatch.setattr(actions.ocudu, "remote_command", lambda h, p, cmd, payload: (sent.append((cmd, payload)) or (True, {"cmd": cmd})))
+    return sent
+
+
+def test_the_change_log_is_a_chain_that_shows_a_tampered_line(rl3):
+    for i in range(3):
+        ledger.record("change", n=i)
+    assert ledger.verify() == {"ok": True, "records": 3, "broken_at": None}
+    lines = open(ledger.path()).read().splitlines()
+    lines[1] = lines[1].replace('"n": 1', '"n": 9')
+    open(ledger.path(), "w").write("\n".join(lines) + "\n")
+    assert ledger.verify()["broken_at"] == 3                          # the line after the edited one no longer chains
+
+
+def test_a_slice_change_sends_its_command_and_returns_the_undo(rl3):
+    prim = actions.PRIMITIVES["rl-slice-ratio"]
+    a = {"du": "ocudu-du", "plmn": "00101", "sst": 1, "min_prb_ratio": 20, "max_prb_ratio": 80, "dedicated_ratio": 0}
+    r = prim(a, True, False)
+    assert r.ok and rl3[-1][0] == "rrm_policy_ratio_set" and rl3[-1][1]["policies"]["min_prb_policy_ratio"] == 20
+    assert r.undo == {"action": "rl-slice-ratio", "args": {"du": "ocudu-du", "plmn": "00101", "sst": 1,
+                                                           "min_prb_ratio": 0, "max_prb_ratio": 100, "dedicated_ratio": 0}}
+    r2 = prim({**a, "min_prb_ratio": 30}, True, False)                # the next undo is the share this agent set
+    assert r2.undo["args"]["min_prb_ratio"] == 20
+    assert not prim({**a, "min_prb_ratio": 90}, True, False).ok      # min above max: refused, nothing sent
+    assert len(rl3) == 2
+    assert not prim(a, False, False).ok                               # the gateway said no
+    dry = prim(a, True, True)
+    assert dry.ok and dry.dry_run and dry.undo and len(rl3) == 2
+    kinds = [x["kind"] for x in ledger.tail()]
+    assert kinds.count("change") == 2 and "refused" in kinds
+
+
+def test_a_cell_bar_is_undone_by_unbarring_and_a_handover_has_no_undo(rl3):
+    r = actions.PRIMITIVES["rl-cell-bar"]({"du": "ocudu-du", "plmn": "00101", "nci": 1}, True, False)
+    assert rl3[-1] == ("cell_bar", {"cgi": {"plmn": "00101", "nci": 1}})
+    assert r.undo == {"action": "rl-cell-unbar", "args": {"du": "ocudu-du", "plmn": "00101", "nci": 1}}
+    h = actions.PRIMITIVES["rl-handover"]({"cu": "ocudu-cu", "serving_pci": 1, "rnti": 17921, "target_pci": 2,
+                                           "plmn": "00101", "tac": 7}, True, False)
+    assert h.ok and h.undo is None
+
+
+def test_ru_gain_moves_at_most_six_db_per_step(rl3):
+    prim = actions.PRIMITIVES["rl-ru-gain"]
+    assert prim({"du": "d", "direction": "tx", "port": 0, "gain_db": 10}, True, False).ok
+    assert not prim({"du": "d", "direction": "tx", "port": 0, "gain_db": 20}, True, False).ok
+    assert prim({"du": "d", "direction": "tx", "port": 0, "gain_db": 14}, True, False).undo["args"]["gain_db"] == 10
+
+
+def test_assurance_judges_verified_no_effect_and_worse():
+    assert assurance.judge("cell_dl_mbps", "up", 10.0, [10, 11, 12, 12])[0] == "verified"
+    assert assurance.judge("cell_dl_mbps", "up", 10.0, [10, 10.1, 10.2, 10.1])[0] == "no_effect"
+    assert assurance.judge("cell_dl_bler", "down", 0.05, [0.06, 0.12, 0.15, 0.16])[0] == "rolled_back"
+    assert assurance.judge("cell_dl_bler", "down", None, [0.1])[0] == "no_effect"        # nothing to compare: no rollback
+    assert assurance.check({"kpi": "ue_dl_bler", "direction": "down"})                 # a UE KPI needs its rnti
+    assert assurance.check({"kpi": "cell_dl_bler", "direction": "down"}) is None
+
+
+def _cell(dl_ok, dl_nok, brate=0):
+    return {"1": {"ue_list": [{"rnti": 1, "dl_nof_ok": dl_ok, "dl_nof_nok": dl_nok, "dl_brate": brate}]}}
+
+
+def test_a_change_that_made_things_worse_is_undone_and_its_layer_needs_approval(rl3):
+    readings = iter([_cell(95, 5)] + [_cell(70, 30)] * 40)
+    undone = []
+    clock = iter(range(0, 10_000, 2))
+    t = assurance.watch("c1", "rl-ue-sched", "mac", {"kpi": "cell_dl_bler", "direction": "down", "within_s": 20,
+                                                     "scope": {"pci": 1}},
+                        {"action": "rl-ue-sched", "args": {"ue_index": 0}}, lambda: next(readings),
+                        lambda u: (undone.append(u) or (True, "put back")), sleep=lambda s: None,
+                        clock=lambda: float(next(clock)))
+    t.join(5)
+    assert undone == [{"action": "rl-ue-sched", "args": {"ue_index": 0}}]
+    assert assurance._WATCHES["c1"]["state"] == "rolled_back" and assurance.demoted("mac")
+    r = actions.PRIMITIVES["rl-ue-sched"]({"du": "d", "ue_index": 0, "plmn": "00101", "sst": 1,
+                                           "max_harq_retx": 2}, True, False)
+    assert not r.ok and "need the operator's approval" in r.detail                # demoted: autonomous changes refused
+    assert actions.PRIMITIVES["rl-ue-sched"]({"du": "d", "ue_index": 0, "plmn": "00101", "sst": 1, "max_harq_retx": 2,
+                                              "approved_by": "admin"}, True, False).ok
+    assert any(x["kind"] == "assurance" and x["verdict"] == "rolled_back" for x in ledger.tail())
+
+
+def test_the_guard_rolls_back_when_the_cell_bler_jumps_whatever_the_target(rl3):
+    readings = iter([_cell(95, 5, 10e6)] + [_cell(80, 20, 30e6)] * 40)       # throughput up, BLER up by 15 points
+    undone, clock = [], iter(range(0, 10_000, 2))
+    t = assurance.watch("c2", "rl-slice-ratio", "slice", {"kpi": "cell_dl_mbps", "direction": "up", "within_s": 20,
+                                                          "scope": {"pci": 1}},
+                        {"action": "rl-slice-ratio", "args": {}}, lambda: next(readings),
+                        lambda u: (undone.append(u) or (True, "")), sleep=lambda s: None, clock=lambda: float(next(clock)))
+    t.join(5)
+    assert undone and "DL BLER rose" in assurance._WATCHES["c2"]["guard"]
+
+
+def test_a_gnb_setting_is_changed_once_in_its_configmap_then_the_du_restarts(rl3, monkeypatch):
+    du = SimpleNamespace(name="ocudu-du", cfg=SimpleNamespace(configmaps=["ocudu-du-config"]), pod=lambda: ("ocudu-du-0", "1.2.3.4"))
+    monkeypatch.setitem(actions.HALVES, "du", SimpleNamespace(instance=lambda n: du, instances=lambda: [du]))
+    calls = []
+    cm = {"data": {"du.yml": "ru_ofh:\n  ta4_max: 300\n  ta4_min: 50\n"}}
+
+    def kubectl(args, timeout=30):
+        calls.append(args)
+        return json.dumps(cm) if args[:2] == ["get", "configmap"] else "ok"
+    monkeypatch.setattr(actions.tools, "_kubectl", kubectl)
+    prim = actions.PRIMITIVES["rl-gnb-config"]
+    assert not prim({"du": "ocudu-du", "key": "p0_nominal_with_grant", "value": -75}, True, False).ok   # odd: refused
+    r = prim({"du": "ocudu-du", "key": "ta4_max", "value": 350}, True, False)
+    assert r.ok and r.undo == {"action": "rl-gnb-config", "args": {"du": "ocudu-du", "key": "ta4_max", "value": 300}}
+    patch = next(c for c in calls if c[0] == "patch")
+    assert "ta4_max: 350" in json.loads(patch[-1])["data"]["du.yml"] and "ta4_min: 50" in json.loads(patch[-1])["data"]["du.yml"]
+    assert ["delete", "pod", "ocudu-du-0", "--wait=false"] in calls
+
+
+def test_dapp_changes_record_the_opposite_state_and_the_values_before(rl3, monkeypatch):
+    du = SimpleNamespace(name="dapp-du", pod=lambda: ("dapp-du-0", None))
+    monkeypatch.setitem(actions.HALVES, "du", SimpleNamespace(instance=lambda n: du, instances=lambda: [du]))
+    calls = []
+    monkeypatch.setattr(actions.tools, "_kubectl", lambda args, timeout=30: (calls.append(args) or (
+        "config-generation=4\n  config mcs_cap=20\n  config enabled=true\n" if "get" in args else "status=accepted")))
+    inst = "0123456789abcdef0123456789abcdef"
+    r = actions.PRIMITIVES["rl-dapp-state"]({"du": "dapp-du", "instance": inst, "state": "deactivate"}, True, False)
+    assert r.ok and r.undo["args"]["state"] == "activate"
+    r = actions.PRIMITIVES["rl-dapp-config"]({"du": "dapp-du", "instance": inst, "set": {"mcs_cap": 18}}, True, False)
+    assert r.ok and r.undo["args"]["set"] == {"mcs_cap": "20"}
+    assert ["exec", "dapp-du-0", "--", "ocudu-dappctl", "config", "set", "--instance", inst, "--config-generation", "4",
+            "--set", "mcs_cap=18"] in calls
+    assert not actions.PRIMITIVES["rl-dapp-config"]({"du": "dapp-du", "instance": inst, "set": {"nope": 1}}, True, False).ok

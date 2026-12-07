@@ -62,7 +62,11 @@ def test_approvals_only_for_node_wide_and_data_writes():
                     "add-du",                                               # a new DU's soft-UE subscriber (operator's)
                     "delete-records",                                       # removing records is a data write
                     "set-tcp-mss-clamp",                                    # a host rule (reversible: autonomous
-                    "ensure-ttl-index", "drop-ttl-index"}                   # NRF data: index + its undo
+                    "ensure-ttl-index", "drop-ttl-index",                  # NRF data: index + its undo
+                    # the RAN layers agent's changes that remove service, cannot be undone or restart the gNB
+                    # (the RAN team's layer agents' approval ceiling, 2026-12-07)
+                    "rl-cell-bar", "rl-cell-lock", "rl-ssb-power", "rl-ru-gain", "rl-la-policy-active", "rl-handover",
+                    "rl-mobility-config", "rl-gnb-config", "rl-dapp-state", "rl-dapp-config"}
     #                                                                         only on a proven / checked cause)
     assert gw.decide(req("set-upf-route"))[0] == "allow" and gw.decide(req("restart-upf-container"))[0] == "allow"
 
