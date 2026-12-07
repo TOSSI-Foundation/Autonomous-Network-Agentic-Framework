@@ -52,7 +52,9 @@ SERVICES = {
     # host prerequisites the DU needs. No CU/DU agent reporting -> n/a-free empty row -> 'unknown', never 'ok'
     "ran-cu-du": ("nf-ready:ocudu-", "restart:ocudu-", "cu-", "du-", "host:", "kpi:cells_on_air",
                   "kpi:ues_connected", "kpi:late_harqs", "kpi:ul_bler", "kpi:amf_connected",
-                  "kpi:rrc_setup_success_rate", "kpi:pdu_session_setup_success_rate"),
+                  "kpi:rrc_setup_success_rate", "kpi:pdu_session_setup_success_rate",
+                  # the RAN layers agent's per-layer view (2026-12-07): radio quality, never the RAN being down
+                  "rl-"),
 }
 
 

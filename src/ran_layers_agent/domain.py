@@ -23,6 +23,7 @@ import os
 
 from cu_agent import domain as cu
 from du_agent import domain as du
+from ran_layers_agent import layers, specialists
 from TossiANAF_core.model import Domain, Signals
 
 # this instance's name: ran-layers-agent for the first RAN stack, ran-layers-agent-<server> for each further one (the
@@ -48,13 +49,25 @@ def _probe() -> dict:
     return p
 
 
+def _snaps(half) -> list[tuple[str, dict]]:
+    """Each instance's metrics, from the feed its half already holds (no second connection)."""
+    try:
+        return [(i.name, i.snap()) for i in half.instances()]
+    except Exception:  # noqa: BLE001 — the halves' own facts say why the instances cannot be read
+        return []
+
+
 def _facts(s: Signals) -> list[dict]:
-    """Each half's facts from its own measurements, as its own agent made them (owners "cu" and "du")."""
+    """Each half's facts from its own measurements, as its own agent made them (owners "cu" and "du"), then the per-layer
+    view of the same instances (owner "rl", phase 2), each failing layer fact with its specialist's latest
+    recommendation; the specialists are asked in the background."""
     out: list[dict] = []
     for key, half in HALVES:
         view = copy.copy(s)
         view.probes = (s.probes or {}).get(key) or {}
         out += half._facts(view) or []
+    out += specialists.attach(layers.facts(_snaps(cu), _snaps(du)))
+    specialists.advise(NAME, out)
     return out
 
 

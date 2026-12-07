@@ -18,7 +18,9 @@ LAYERS = (
     ("ran-transport", ("cu-n2", "cu-f1c", "cu-e1", "du-f1c", "cu-binds", "du-binds", "cu-gtpu", "du-gtpu",
                        "cu-metrics", "du-metrics", "cu-fatal", "du-fatal")),
     ("ran-radio", ("du-radio", "du-ofh", "du-cell", "du-ue", "du-late-harqs", "du-harq", "cu-rrc-setup", "cu-pdu-setup",
-                   "cu-resources", "du-resources")),
+                   "cu-resources", "du-resources",
+                   # the RAN layers agent's per-layer facts (PHY, MAC, RLC, PDCP, RRC, slice, RU): radio quality
+                   "rl-")),
     ("config", ("smf-upf-adapter-intent", "ue-ip-pool", "cu-core-match", "config-change:", "du-identity")),
     ("subscriber", ("subscriber:",)),
     ("n4", ("n4-relay", "n4-accept", "pfcp-association", "n4-association-stable", "pfcp-peer", "pfcp-session-rejects")),
