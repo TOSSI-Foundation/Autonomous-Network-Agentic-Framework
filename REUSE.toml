@@ -17,3 +17,27 @@ path = [
 ]
 SPDX-FileCopyrightText = "2026 TOSSI Foundation"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["agents/ric/ric-agent/ric_agent/xapp_std/**", "agents/ric/ric-agent/ric_agent/xapp_charts/**", "agents/ric/ric-agent/tests/golden/example_recipe_oran_m_release.yaml"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "O-RAN Software Community contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "agents/ric/ric-agent/ric_agent/patches/ric-dep-m-release-ingress.patch"
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2026 TOSSI Foundation", "O-RAN Software Community contributors"]
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "agents/smo/smo-agent/tests/fixtures/it-dep/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "O-RAN Software Community and ONAP contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "NOTICE"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 TOSSI Foundation"
+SPDX-License-Identifier = "Apache-2.0"

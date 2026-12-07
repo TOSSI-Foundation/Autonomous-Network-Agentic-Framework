@@ -6,7 +6,7 @@
 #   git clone -b dev https://github.com/TOSSI-Foundation/OCUDU-RAN.git && git -C OCUDU-RAN checkout a91a0f8e5
 #   docker build -f deploy/ocudu/images/ocudu/Dockerfile --build-arg MARCH=<cpu> -t ocudu/ocudu:dev-a91a0f8e5 OCUDU-RAN
 # MARCH: "native" when building on the machine that runs it, else the oldest CPU it must run on (e.g. x86-64-v3).
-# Derived from OCUDU-RAN docker/Dockerfile (SPDX-License-Identifier: BSD-3-Clause-Open-MPI, Software Radio Systems).
+# Derived from OCUDU-RAN docker/Dockerfile (BSD-3-Clause-Open-MPI, Software Radio Systems).
 
 ARG OS_VERSION=24.04
 ARG UHD_VERSION=4.7.0.0
