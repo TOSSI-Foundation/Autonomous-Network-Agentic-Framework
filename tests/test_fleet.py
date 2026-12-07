@@ -39,10 +39,10 @@ def _items(stacks):
 def test_access_gives_each_role_its_catalog_rules_on_the_stacks_namespaces_only():
     items = _items({"ocudu": ["ocudu"], "tossicore": ["aether-5gc"]})
     sas = {i["metadata"]["name"] for i in items if i["kind"] == "ServiceAccount"}
-    assert sas == {"tossi-anaf-cu-agent", "tossi-anaf-du-agent", "tossi-anaf-ran-layers-agent", "tossi-anaf-tossicore-cp-agent",
+    assert sas == {"tossi-anaf-ran-layers-agent", "tossi-anaf-tossicore-cp-agent",
                    "tossi-anaf-tossicore-upf-agent", "tossi-anaf-infra-agent"}
     roles = {(i["metadata"]["namespace"], i["metadata"]["name"]) for i in items if i["kind"] == "Role"}
-    assert ("ocudu", "tossi-anaf-du-agent") in roles and ("aether-5gc", "tossi-anaf-du-agent") not in roles
+    assert ("ocudu", "tossi-anaf-ran-layers-agent") in roles and ("aether-5gc", "tossi-anaf-ran-layers-agent") not in roles
     assert ("aether-5gc", "tossi-anaf-tossicore-upf-agent") in roles and ("ocudu", "tossi-anaf-tossicore-upf-agent") not in roles
     # the server's executor works on every watched namespace
     assert {("ocudu", "tossi-anaf-infra-agent"), ("aether-5gc", "tossi-anaf-infra-agent")} <= roles
@@ -59,7 +59,7 @@ def test_an_agent_outside_the_cluster_may_port_forward_and_the_cp_agent_may_not_
              in ("ocudu", "aether-5gc")}
     def can(role, res, verb):
         return any(res in r["resources"] and verb in r["verbs"] for r in rules[role])
-    for role in ("tossi-anaf-cu-agent", "tossi-anaf-du-agent", "tossi-anaf-tossicore-cp-agent", "tossi-anaf-tossicore-upf-agent",
+    for role in ("tossi-anaf-ran-layers-agent", "tossi-anaf-tossicore-cp-agent", "tossi-anaf-tossicore-upf-agent",
                  "tossi-anaf-infra-agent"):
         assert can(role, "pods/portforward", "create"), role
     assert not can("tossi-anaf-tossicore-cp-agent", "pods/exec", "create")       # as it ran before: read-only
@@ -186,13 +186,13 @@ def test_watching_the_ran_on_three_and_the_core_on_five_binds_each_role_and_one_
     sv = _fleet(monkeypatch, {"three": {**THREE, "watch_stacks": ["ocudu"]},
                               "five": {**FIVE, "watch_stacks": ["tossicore"]}}, {"three": DISC, "five": DISC})
     inst, status = sv.plan()
-    assert set(inst) == {"cu-agent", "du-agent", "ran-layers-agent", "tossicore-cp-agent", "tossicore-upf-agent",
+    assert set(inst) == {"ran-layers-agent", "tossicore-cp-agent", "tossicore-upf-agent",
                          "infra-agent-three", "infra-agent-five"}
-    du, cp = inst["du-agent"], inst["tossicore-cp-agent"]
-    assert (du["server"], du["stack"], du["deploy"]) == ("three", "ocudu", "du-agent")
+    du, cp = inst["ran-layers-agent"], inst["tossicore-cp-agent"]
+    assert (du["server"], du["stack"], du["deploy"]) == ("three", "ocudu", "ran-layers-agent")
     assert du["env"]["TOSSIANAF_TARGET"] == "three/ocudu" and du["env"]["INFRA_AGENT_NAME"] == "infra-agent-three"
-    assert du["env"]["TOSSIANAF_EXECUTORS"] == "infra-agent-three,cu-agent,du-agent,ran-layers-agent"
-    assert du["env"]["TOSSICORE_NS"] == "ocudu" and du["secret"] == "tossi-anaf-access-three-du-agent"
+    assert du["env"]["TOSSIANAF_EXECUTORS"] == "infra-agent-three,ran-layers-agent"
+    assert du["env"]["TOSSICORE_NS"] == "ocudu" and du["secret"] == "tossi-anaf-access-three-ran-layers-agent"
     assert cp["env"]["TOSSIANAF_EXECUTORS"] == "infra-agent-five" and cp["env"]["TOSSICORE_NS"] == "tossi-core"
     i5 = inst["infra-agent-five"]
     assert i5["deploy"] == "infra-agent-five" and i5["env"]["TOSSIANAF_HOST_SERVER"] == "five"
@@ -204,8 +204,8 @@ def test_watching_the_ran_on_three_and_the_core_on_five_binds_each_role_and_one_
 
 
 def test_every_watched_stack_gets_its_own_agents_and_the_first_keeps_the_plain_names(monkeypatch):
-    """Operator 2026-11-27: "two stacks ... a third, a fourth: I want all". The first stack of a kind keeps cu-agent,
-    du-agent; each further one gets <role>-<server> for ALL its roles, its own executors and its server's infra agent."""
+    """Operator 2026-11-27: "two stacks ... a third, a fourth: I want all". The first stack of a kind keeps the plain
+    role names (ran-layers-agent); each further one gets <role>-<server> for ALL its roles, its own executors and its server's infra agent."""
     sv = _fleet(monkeypatch, {"five": {**FIVE, "watch_stacks": ["tossicore"]}}, {"five": DISC, "three": DISC})
     sv.plan()
     from master_agent import servers_api
@@ -217,13 +217,17 @@ def test_every_watched_stack_gets_its_own_agents_and_the_first_keeps_the_plain_n
     assert cp3["env"]["AGENT_NAME"] == "tossicore-cp-agent-three"
     assert cp3["env"]["AGENT_ADVERTISE_URL"] == "http://tossicore-cp-agent-three.tossi-anaf:8000"
     assert "tossicore-upf-agent-three" in inst and status["three/tossicore"]["state"] == "bound"
-    assert status["three/ocudu"]["state"] == "bound" and inst["du-agent"]["server"] == "three"    # the first RAN: plain names
-    assert inst["du-agent"]["env"]["TOSSIANAF_EXECUTORS"] == "infra-agent-three,cu-agent,du-agent,ran-layers-agent"
+    assert status["three/ocudu"]["state"] == "bound" and inst["ran-layers-agent"]["server"] == "three"    # the first RAN: plain names
+    assert inst["ran-layers-agent"]["env"]["TOSSIANAF_EXECUTORS"] == "infra-agent-three,ran-layers-agent"
     servers_api._reg()["four"] = {**THREE, "address": "192.168.1.114", "watch_stacks": ["ocudu"]}
     servers_api._SEEN["discovery"] = {"five": DISC, "three": DISC, "four": DISC}
     inst, _ = sv.plan()
-    du4 = inst["du-agent-four"]                                             # a second RAN: its own, executors its own
-    assert du4["env"]["TOSSIANAF_EXECUTORS"] == "infra-agent-four,cu-agent-four,du-agent-four,ran-layers-agent-four" and "cu-agent-four" in inst
+    du4 = inst["ran-layers-agent-four"]                                             # a second RAN: its own, executors its own
+    assert du4["env"]["TOSSIANAF_EXECUTORS"] == "infra-agent-four,ran-layers-agent-four" and "ran-layers-agent-four" in inst
+    # each keeps what the agents it took over from learned, named for its own stack (the CU and DU agents, 2026-12-07)
+    assert inst["ran-layers-agent"]["env"]["AGENT_FORMER_NAMES"] == "cu-agent,du-agent"
+    assert du4["env"]["AGENT_FORMER_NAMES"] == "cu-agent-four,du-agent-four"
+    assert inst["tossicore-cp-agent"]["env"]["AGENT_FORMER_NAMES"] == ""
     servers_api._reg()["five"] = {**FIVE, "watch_stacks": []}              # the operator stops watching five's core
     inst, _ = sv.plan()
     assert "tossicore-cp-agent" not in inst and "infra-agent-five" not in inst and "tossicore-cp-agent-three" in inst
@@ -245,7 +249,7 @@ def test_a_stopped_cluster_keeps_its_servers_infra_agent_to_start_it_and_its_bin
     infra agent stays (its restore-known-good starts the cluster), the RAN's own agents wait, nothing is unbound."""
     sv = _fleet(monkeypatch, {"three": {**THREE, "watch_stacks": ["ocudu"]}}, {"three": DISC})
     inst, _ = sv.plan()
-    assert {"cu-agent", "du-agent", "infra-agent-three"} <= set(inst)
+    assert {"ran-layers-agent", "infra-agent-three"} <= set(inst)
     from master_agent import servers_api
     down = {"host": {}, "addrs": [], "nics": [], "k8s": False, "workloads": [], "discovered_at": 2e9,
             "k8s_flavour": {"name": "RKE2", "readable": False, "stopped": True}}
@@ -257,7 +261,7 @@ def test_a_stopped_cluster_keeps_its_servers_infra_agent_to_start_it_and_its_bin
     assert {x["stack"] for x in sv._bindings().values()} == {"ocudu"}     # kept: back as soon as the cluster runs
     servers_api._SEEN["discovery"] = {"three": DISC}
     inst, status = sv.plan()
-    assert {"cu-agent", "du-agent", "infra-agent-three"} <= set(inst) and status["three/ocudu"]["state"] == "bound"
+    assert {"ran-layers-agent", "infra-agent-three"} <= set(inst) and status["three/ocudu"]["state"] == "bound"
 
 
 def test_a_server_never_watched_gets_no_agent_even_with_its_cluster_stopped(monkeypatch):
@@ -284,21 +288,21 @@ def _dep(name, env=(), labels=None):
 def test_a_bound_deployment_gets_its_target_its_access_and_the_site_values_win(monkeypatch):
     sv = _fleet(monkeypatch, {"three": {**THREE, "watch_stacks": ["ocudu"]}}, {"three": DISC})
     inst, _ = sv.plan()
-    base = _dep("du-agent", [("AGENT_NAME", "du-agent"), ("TOSSIANAF_CHARTS", "x=/home/three/c"),
+    base = _dep("ran-layers-agent", [("AGENT_NAME", "ran-layers-agent"), ("TOSSIANAF_CHARTS", "x=/home/three/c"),
                              ("TOSSIANAF_EXECUTORS", "infra-agent")])
-    d = sv._bound(base, inst["du-agent"], 1, {"TOSSIANAF_CHARTS"})
+    d = sv._bound(base, inst["ran-layers-agent"], 1, {"TOSSIANAF_CHARTS"})
     c = d["spec"]["template"]["spec"]["containers"][0]
     env = {e["name"]: e["value"] for e in c["env"]}
-    assert env["AGENT_NAME"] == "du-agent" and "TOSSIANAF_CHARTS" not in env          # the operator's site file sets it
-    assert env["TOSSIANAF_EXECUTORS"] == "infra-agent-three,cu-agent,du-agent,ran-layers-agent"
+    assert env["AGENT_NAME"] == "ran-layers-agent" and "TOSSIANAF_CHARTS" not in env          # the operator's site file sets it
+    assert env["TOSSIANAF_EXECUTORS"] == "infra-agent-three,ran-layers-agent"
     assert env["KUBECONFIG"] == "/var/run/tossi-anaf-target/kubeconfig"
     assert [e["name"] for e in c["env"]].count("TOSSIANAF_EXECUTORS") == 1
     assert c["envFrom"][-1] == {"configMapRef": {"name": "tossi-anaf-site-three", "optional": True}}
-    assert {"name": "target-access", "secret": {"secretName": "tossi-anaf-access-three-du-agent", "defaultMode": 0o444}} \
+    assert {"name": "target-access", "secret": {"secretName": "tossi-anaf-access-three-ran-layers-agent", "defaultMode": 0o444}} \
         in d["spec"]["template"]["spec"]["volumes"]
     assert d["spec"]["replicas"] == 1 and "status" not in d and "uid" not in d["metadata"]
     assert d["metadata"]["annotations"]["agents.tossi.org/target"] == "three/ocudu"
-    again = sv._bound(d, inst["du-agent"], 1, {"TOSSIANAF_CHARTS"})                    # idempotent: same hash
+    again = sv._bound(d, inst["ran-layers-agent"], 1, {"TOSSIANAF_CHARTS"})                    # idempotent: same hash
     assert again["metadata"]["annotations"]["agents.tossi.org/fleet-hash"] == d["metadata"]["annotations"]["agents.tossi.org/fleet-hash"]
     assert again["spec"] == d["spec"]
 
@@ -352,7 +356,7 @@ def _secret(server, role, ttl=3600):
 
 def test_reconcile_starts_an_instance_only_with_its_access_then_changes_nothing(monkeypatch):
     sv = _fleet(monkeypatch, {"three": {**THREE, "watch_stacks": ["ocudu"]}}, {"three": DISC})
-    kube = _Kube([_dep("cu-agent"), _dep("du-agent"), _dep("ran-layers-agent"), _dep("infra-agent", [("AGENT_NAME", "infra-agent")])])
+    kube = _Kube([_dep("ran-layers-agent"), _dep("infra-agent", [("AGENT_NAME", "infra-agent")])])
     monkeypatch.setattr(sv, "_kubectl", kube)
     monkeypatch.setattr(sv, "_secrets", lambda: {k: v for k, v in (
         ((o["metadata"]["labels"]["agents.tossi.org/server"], o["metadata"]["labels"]["agents.tossi.org/role"]),
@@ -361,11 +365,11 @@ def test_reconcile_starts_an_instance_only_with_its_access_then_changes_nothing(
     sv.reconcile()
     assert not any(c.startswith(("create", "replace")) for c in kube.calls)          # no access yet: nothing runs
     assert sv.snapshot()["status"]["three/ocudu"]["state"] == "access"
-    for role in ("cu-agent", "du-agent", "ran-layers-agent", "infra-agent"):
+    for role in ("ran-layers-agent", "infra-agent"):
         s = _secret("three", role)
         kube.objs[("secret", s["metadata"]["name"])] = s
     sv.reconcile()
-    assert kube.objs[("deployment", "du-agent")]["spec"]["replicas"] == 1
+    assert kube.objs[("deployment", "ran-layers-agent")]["spec"]["replicas"] == 1
     i3 = kube.objs[("deployment", "infra-agent-three")]
     env = {e["name"]: e["value"] for e in i3["spec"]["template"]["spec"]["containers"][0]["env"]}
     assert env["AGENT_NAME"] == "infra-agent-three" and env["TOSSIANAF_HOST_SERVER"] == "three"
@@ -386,7 +390,7 @@ def test_reconcile_starts_an_instance_only_with_its_access_then_changes_nothing(
     from master_agent import servers_api
     servers_api._reg()["three"] = {**THREE, "watch_stacks": []}                       # unwatched
     sv.reconcile()
-    assert kube.objs[("deployment", "du-agent")]["spec"]["replicas"] == 0
+    assert kube.objs[("deployment", "ran-layers-agent")]["spec"]["replicas"] == 0
     assert ("deployment", "infra-agent-three") not in kube.objs
 
 
@@ -399,23 +403,23 @@ def test_access_is_kept_in_a_secret_per_role_and_only_known_roles(monkeypatch):
     s = kube.objs[("secret", "tossi-anaf-access-five-tossicore-cp-agent")]
     assert base64.b64decode(s["data"]["kubeconfig"]).decode() == "apiVersion: v1\n"
     assert s["metadata"]["labels"]["agents.tossi.org/role"] == "tossicore-cp-agent"
-    assert sv.store_access({"server": "../x", "kubeconfigs": {"cu-agent": "x"}})["ok"] is False
+    assert sv.store_access({"server": "../x", "kubeconfigs": {"ran-layers-agent": "x"}})["ok"] is False
 
 
 # --- the master asks the right server's executor -------------------------------------------------------------------- #
 def test_the_executor_on_the_server_of_the_agents_the_intent_is_about_is_asked_first(monkeypatch):
     from master_agent import supervisor, understand
     monkeypatch.setattr(supervisor, "instances", lambda: {
-        "du-agent": {"server": "three", "role": "du-agent", "stack": "ocudu"},
+        "ran-layers-agent": {"server": "three", "role": "ran-layers-agent", "stack": "ocudu"},
         "tossicore-cp-agent": {"server": "five", "role": "tossicore-cp-agent", "stack": "tossicore"},
         "infra-agent-three": {"server": "three", "role": "infra-agent", "stack": "ocudu"},
         "infra-agent-five": {"server": "five", "role": "infra-agent", "stack": "tossicore"}})
     assert understand.executors(["tossicore-cp-agent"]) == ["infra-agent-five", "infra-agent-three"]
-    assert understand.executors(["du-agent"]) == ["infra-agent-three", "infra-agent-five"]
+    assert understand.executors(["ran-layers-agent"]) == ["infra-agent-three", "infra-agent-five"]
     assert "infra-agent" not in understand.executors()          # the TossiANAF host's own knows neither server
     monkeypatch.setattr(supervisor, "instances", lambda: {})
     from TossiANAF_core import config
-    assert understand.executors(["du-agent"]) == sorted(config.EXECUTORS)    # one cluster: as before
+    assert understand.executors(["ran-layers-agent"]) == sorted(config.EXECUTORS)    # one cluster: as before
 
 
 def test_the_judge_needs_the_infra_agent_on_the_cores_server_for_ue_internet():
@@ -463,7 +467,7 @@ def test_access_is_set_up_once_renewed_at_half_life_and_revoked_when_unwatched(m
         if "REVOKED" in cmd:
             return "@@REVOKED"
         return "@@CA Q0E=\n@@API https://127.0.0.1:6443\n" + "".join(
-            f"@@TOKEN {r} tok-{r}\n" for r in ("cu-agent", "du-agent", "infra-agent"))
+            f"@@TOKEN {r} tok-{r}\n" for r in ("ran-layers-agent", "infra-agent"))
     monkeypatch.setattr(remote.node_tools, "node_exec", node_exec)
     monkeypatch.setattr(remote, "_master", lambda path, body=None: sent.append((path, body)) or {"ok": True})
 
@@ -479,10 +483,10 @@ def test_access_is_set_up_once_renewed_at_half_life_and_revoked_when_unwatched(m
     assert len(ran) == 1 and ran[0][2] is True and "ssh " in ran[0][0]            # from the TossiANAF host, over SSH
     assert json.loads(ran[0][1])["kind"] == "List"                                  # the RBAC goes on stdin
     path, body = next(x for x in sent if x[0] == "/api/v1/agents/fleet/access")   # the access upload, whatever else was read first
-    assert path == "/api/v1/agents/fleet/access" and set(body["kubeconfigs"]) == {"cu-agent", "du-agent", "infra-agent"}
-    kc = yaml.safe_load(body["kubeconfigs"]["du-agent"])
+    assert path == "/api/v1/agents/fleet/access" and set(body["kubeconfigs"]) == {"ran-layers-agent", "infra-agent"}
+    kc = yaml.safe_load(body["kubeconfigs"]["ran-layers-agent"])
     assert kc["clusters"][0]["cluster"]["server"] == "https://192.168.1.113:6443"
-    assert kc["users"][0]["user"]["token"] == "tok-du-agent"
+    assert kc["users"][0]["user"]["token"] == "tok-ran-layers-agent"
     remote._access_cycle([srv], t0 + 60)
     assert len(ran) == 1                                                            # fresh: nothing again
     remote._access_cycle([srv], t0 + remote.RENEW_S + 1)
@@ -577,8 +581,8 @@ def test_the_operator_chooses_stacks_on_the_tossi_anaf_host_too(monkeypatch):
     assert i["deploy"] == "infra-agent" and i["env"]["TOSSIANAF_INFRA_SCOPE"] == "ocudu"
     assert i["env"]["TOSSIANAF_HOST_SERVER"] == "" and i["env"]["TOSSIANAF_HOST_ADDRESS"] == ""   # local: never SSH to itself
     assert "tossi-anaf" in i["env"]["TOSSIANAF_NAMESPACES"].split(",")   # it still looks after TossiANAF's own pods
-    assert inst["du-agent"]["env"]["INFRA_AGENT_NAME"] == "infra-agent"
-    assert inst["du-agent"]["server"] == me and status[f"{me}/ocudu"]["state"] == "bound"
+    assert inst["ran-layers-agent"]["env"]["INFRA_AGENT_NAME"] == "infra-agent"
+    assert inst["ran-layers-agent"]["server"] == me and status[f"{me}/ocudu"]["state"] == "bound"
     assert sapi.listing()["tossi_anaf_server"]["watch_stacks"] == ["ocudu"]
     assert _self_host(sapi, ["tossicore"])["ok"]                          # five's core is watched: the host's gets its own
     inst, status = sv.plan()
@@ -594,7 +598,7 @@ def test_the_tossi_anaf_hosts_access_is_set_up_locally_never_over_ssh(monkeypatc
     remote._ST.update(self=DISC, disc={}, watch={}, access={}, access_busy=set(), self_rec=me)
     ran = []
     monkeypatch.setattr(remote.node_tools, "node_exec", lambda cmd, timeout=30, stdin=None, local=False: ran.append(
-        (cmd, local)) or "@@CA Q0E=\n@@API https://127.0.0.1:16443\n@@TOKEN cu-agent t1\n@@TOKEN du-agent t2\n"
+        (cmd, local)) or "@@CA Q0E=\n@@API https://127.0.0.1:16443\n@@TOKEN ran-layers-agent t1\n@@TOKEN ran-layers-agent t2\n"
         "@@TOKEN infra-agent t3\n")
     sent = []
     monkeypatch.setattr(remote, "_master", lambda path, body=None: sent.append(body) or {"ok": True})
@@ -608,7 +612,7 @@ def test_the_tossi_anaf_hosts_access_is_set_up_locally_never_over_ssh(monkeypatc
     monkeypatch.setattr(remote.threading, "Thread", Now)
     remote._access_cycle([], time.time())
     assert len(ran) == 1 and not ran[0][0].startswith("ssh ") and ran[0][1] is True
-    kc = yaml.safe_load(sent[0]["kubeconfigs"]["du-agent"])
+    kc = yaml.safe_load(sent[0]["kubeconfigs"]["ran-layers-agent"])
     assert kc["clusters"][0]["cluster"]["server"] == "https://192.168.1.111:16443"
     remote._ST["self_rec"] = {**me, "watch_stacks": []}
     ran.clear()
@@ -624,10 +628,10 @@ def test_the_tossi_anaf_hosts_infra_agent_is_patched_in_place_and_never_stopped(
     sv = _fleet(monkeypatch, {}, {})
     assert _self_host(sapi, ["ocudu"])["ok"]
     me = sapi.self_name()
-    kube = _Kube([_dep("cu-agent"), _dep("du-agent"), {**_dep("infra-agent", [("AGENT_NAME", "infra-agent")]),
+    kube = _Kube([_dep("ran-layers-agent"), {**_dep("infra-agent", [("AGENT_NAME", "infra-agent")]),
                                                        "spec": {**_dep("infra-agent")["spec"], "replicas": 1}}])
     monkeypatch.setattr(sv, "_kubectl", kube)
-    monkeypatch.setattr(sv, "_secrets", lambda: {(me, r): time.time() + 3600 for r in ("cu-agent", "du-agent", "infra-agent")})
+    monkeypatch.setattr(sv, "_secrets", lambda: {(me, r): time.time() + 3600 for r in ("ran-layers-agent", "infra-agent")})
     sv.reconcile()
     loc = kube.objs[("deployment", "infra-agent")]
     env = {e["name"]: e["value"] for e in loc["spec"]["template"]["spec"]["containers"][0]["env"]}
@@ -697,9 +701,9 @@ def test_a_stop_the_cluster_refuses_is_never_said_as_done(monkeypatch):
     from master_agent import servers_api
     monkeypatch.setitem(servers_api._SEEN, "self_discovery", {})          # three is not the TossiANAF host here
     sv = _fleet(monkeypatch, {"three": {**THREE, "watch_stacks": ["ocudu"]}}, {"three": DISC})
-    kube = _Kube([_dep("cu-agent"), _dep("du-agent"), _dep("infra-agent", [("AGENT_NAME", "infra-agent")])])
+    kube = _Kube([_dep("ran-layers-agent"), _dep("infra-agent", [("AGENT_NAME", "infra-agent")])])
     monkeypatch.setattr(sv, "_kubectl", kube)
-    for role in ("cu-agent", "du-agent", "infra-agent"):
+    for role in ("ran-layers-agent", "infra-agent"):
         x = _secret("three", role)
         kube.objs[("secret", x["metadata"]["name"])] = x
     monkeypatch.setattr(sv, "_secrets", lambda: {k: v for k, v in (
@@ -707,26 +711,26 @@ def test_a_stop_the_cluster_refuses_is_never_said_as_done(monkeypatch):
          float(o["metadata"]["annotations"]["agents.tossi.org/expires-at"]))
         for (kind, _), o in kube.objs.items() if kind == "secret")})
     sv.reconcile()
-    assert kube.objs[("deployment", "du-agent")]["spec"]["replicas"] == 1, sv.snapshot()
+    assert kube.objs[("deployment", "ran-layers-agent")]["spec"]["replicas"] == 1, sv.snapshot()
     said = []
     monkeypatch.setattr(sv, "_say", said.append)
     servers_api._reg()["three"] = {**THREE, "watch_stacks": []}
     kube.refuse_patch = True
     sv.reconcile()
-    assert kube.objs[("deployment", "du-agent")]["spec"]["replicas"] == 1
-    assert not any("stopped" in s for s in said) and "patch refused" in sv.snapshot()["errors"]["du-agent"]
+    assert kube.objs[("deployment", "ran-layers-agent")]["spec"]["replicas"] == 1
+    assert not any("stopped" in s for s in said) and "patch refused" in sv.snapshot()["errors"]["ran-layers-agent"]
     kube.refuse_patch = False
     sv.reconcile()
-    assert kube.objs[("deployment", "du-agent")]["spec"]["replicas"] == 0 and any("du-agent stopped" in s for s in said)
+    assert kube.objs[("deployment", "ran-layers-agent")]["spec"]["replicas"] == 0 and any("ran-layers-agent stopped" in s for s in said)
     # stopped: not on the Agents page at all (never "not reporting"); watched again: back
     from master_agent import status_api
-    monkeypatch.setitem(status_api._kpis, "du-agent", {"kpis": {}, "ts": 1.0})
+    monkeypatch.setitem(status_api._kpis, "ran-layers-agent", {"kpis": {}, "ts": 1.0})
     sv.reconcile()
-    assert "du-agent" in sv.hidden() and "du-agent" not in status_api.shown_kpis()
+    assert "ran-layers-agent" in sv.hidden() and "ran-layers-agent" not in status_api.shown_kpis()
     servers_api._reg()["three"] = {**THREE, "watch_stacks": ["ocudu"]}
     sv.reconcile()
-    assert kube.objs[("deployment", "du-agent")]["spec"]["replicas"] == 1
-    assert "du-agent" not in sv.hidden() and "du-agent" in status_api.shown_kpis()
+    assert kube.objs[("deployment", "ran-layers-agent")]["spec"]["replicas"] == 1
+    assert "ran-layers-agent" not in sv.hidden() and "ran-layers-agent" in status_api.shown_kpis()
 
 
 def test_a_watched_stack_that_is_gone_stops_its_agents_after_a_grace(monkeypatch):
@@ -735,19 +739,19 @@ def test_a_watched_stack_that_is_gone_stops_its_agents_after_a_grace(monkeypatch
     sv = _fleet(monkeypatch, {"three": {**THREE, "watch_stacks": ["ocudu"]}}, {"three": DISC})
     sv._MISSING.clear()
     inst, status = sv.plan()
-    assert status["three/ocudu"]["state"] == "bound" and "du-agent" in inst
+    assert status["three/ocudu"]["state"] == "bound" and "ran-layers-agent" in inst
     from master_agent import servers_api
     empty = {**DISC, "workloads": [w for w in DISC["workloads"] if servers.stack_of(w) != "ocudu"]}
     servers_api._SEEN["discovery"] = {"three": empty}
     inst, status = sv.plan()
-    assert "du-agent" in inst and status["three/ocudu"]["state"] == "bound"        # within the grace: still bound
+    assert "ran-layers-agent" in inst and status["three/ocudu"]["state"] == "bound"        # within the grace: still bound
     monkeypatch.setattr(sv, "GONE_S", 0)
     inst, status = sv.plan()
-    assert "du-agent" not in inst and "cu-agent" not in inst
+    assert "ran-layers-agent" not in inst and "ran-layers-agent" not in inst
     assert status["three/ocudu"]["state"] == "waiting" and "stopped" in status["three/ocudu"]["why"]
     servers_api._SEEN["discovery"] = {"three": DISC}                               # it runs again
     inst, status = sv.plan()
-    assert status["three/ocudu"]["state"] == "bound" and "du-agent" in inst and "three/ocudu" not in sv._MISSING
+    assert status["three/ocudu"]["state"] == "bound" and "ran-layers-agent" in inst and "three/ocudu" not in sv._MISSING
     for k in list(servers_api._reg()):                                             # leave the shared registry empty
         del servers_api._reg()[k]
     servers_api._SEEN["discovery"] = {}
@@ -765,21 +769,21 @@ def test_an_old_discovery_never_stops_the_agents_of_a_stack_that_is_back(monkeyp
     clock = [10_000.0]
     monkeypatch.setattr(sv.time, "time", lambda: clock[0])
     servers_api._SEEN["discovery"] = {"three": {**DISC, "discovered_at": 9_900.0}}
-    assert "du-agent" in sv.plan()[0]                                   # it runs: its agents bound
+    assert "ran-layers-agent" in sv.plan()[0]                                   # it runs: its agents bound
     servers_api._SEEN["discovery"] = {"three": {**empty, "discovered_at": 10_000.0}}
     sv.plan()                                                           # destroyed: first miss
     clock[0] += 3600                                                    # an hour on the clock, no new discovery
     inst, status = sv.plan()
-    assert "du-agent" in inst, status                                   # old evidence: never stopped on it
+    assert "ran-layers-agent" in inst, status                                   # old evidence: never stopped on it
     servers_api._SEEN["discovery"] = {"three": {**empty, "discovered_at": 10_200.0}}
-    assert "du-agent" in sv.plan()[0]                                   # missed again, only 200 s later
+    assert "ran-layers-agent" in sv.plan()[0]                                   # missed again, only 200 s later
     servers_api._SEEN["discovery"] = {"three": {**DISC, "discovered_at": 10_250.0}}
-    assert "du-agent" in sv.plan()[0] and "three/ocudu" not in sv._MISSING          # back before the grace
+    assert "ran-layers-agent" in sv.plan()[0] and "three/ocudu" not in sv._MISSING          # back before the grace
     servers_api._SEEN["discovery"] = {"three": {**empty, "discovered_at": 11_000.0}}
     sv.plan()
     servers_api._SEEN["discovery"] = {"three": {**empty, "discovered_at": 11_300.0}}
     inst, status = sv.plan()
-    assert "du-agent" not in inst and "stopped" in status["three/ocudu"]["why"]       # 300 s of discoveries: gone
+    assert "ran-layers-agent" not in inst and "stopped" in status["three/ocudu"]["why"]       # 300 s of discoveries: gone
     for k in list(servers_api._reg()):
         del servers_api._reg()[k]
     servers_api._SEEN["discovery"] = {}
@@ -801,3 +805,14 @@ def test_a_stack_its_own_ops_agent_repairs_is_watched_by_the_infra_agent_and_sai
     assert env["TOSSIANAF_INFRA_SCOPE"] == "ric,smo"
     assert set(env["TOSSIANAF_NAMESPACES"].split(",")) == {"onap", "smo", "ricplt"}
     assert sv._bindings() == {}                                        # nothing bound that the ops agent repairs
+
+
+def test_a_retired_role_lets_its_binding_go_and_its_agent_stops(monkeypatch):
+    """The CU and DU agents retired for the RAN layers agent (2026-12-07): a binding kept from before is released, so the
+    old agent stops and only the stack's current role runs."""
+    sv = _fleet(monkeypatch, {"three": {**THREE, "watch_stacks": ["ocudu"]}}, {"three": DISC})
+    sv._bindings()["cu-agent"] = {"server": "three", "stack": "ocudu", "role": "cu-agent", "namespaces": ["ocudu"], "at": 1.0}
+    sv._bindings()["du-agent-four"] = {"server": "three", "stack": "ocudu", "role": "du-agent", "namespaces": ["ocudu"], "at": 1.0}
+    inst, status = sv.plan()
+    assert "cu-agent" not in sv._bindings() and "du-agent-four" not in sv._bindings()
+    assert "ran-layers-agent" in inst and "cu-agent" not in inst and status["three/ocudu"]["state"] == "bound"

@@ -253,6 +253,37 @@ def _reject(body: dict, by: str) -> dict:
     return {"ok": True, "decision": rec, "held_for_s": REJECT_HOLD_S}
 
 
+def _ran_layers_control(body: dict) -> tuple[int, dict]:
+    """{op: kill, on: bool} | {op: autonomy, level: observe|recommend|act}: one setting for every RAN layers agent
+    (ran_layers_agent/control.py). A kill declines the agents' waiting requests, as the layer agents' kill switch did."""
+    from ran_layers_agent import control
+    from TossiANAF_core import target
+    op, by = body.get("op"), str(body.get("_by") or "operator")
+    try:
+        if op == "kill":
+            st = control.write({"killed": bool(body.get("on"))}, by)
+        elif op == "autonomy":
+            st = control.write({"autonomy": str(body.get("level") or "")}, by)
+        else:
+            return 400, {"ok": False, "error": "op is kill or autonomy"}
+    except ValueError as e:
+        return 409, {"ok": False, "error": str(e)}
+    except OSError as e:
+        return 500, {"ok": False, "error": f"the setting could not be written: {e}"}
+    declined = 0
+    if op == "kill" and st["killed"]:
+        _expire_approvals()
+        for e in [e for e in _approvals if target.role_of(str(e.get("agent") or "")) == control.ROLE]:
+            _approvals.remove(e)
+            _record_decision(e, "rejected", by, reason="the RAN layers kill switch is on")
+            declined += 1
+    record_activity("ran-layers-control", by,
+                    (f"kill switch {'on' if st['killed'] else 'released'}" if op == "kill" else f"autonomy {st['autonomy']}")
+                    + f" (RAN layers agent, by {by})" + (f"; {declined} waiting requests declined" if declined else ""),
+                    {"control": st})
+    return 200, {"ok": True, "control": st, "declined": declined}
+
+
 def _drop_approval(agent: str, request: str) -> None:
     """Remove the SPECIFIC pending approval the operator just actioned (matched by request text).
     Never clears others for the same agent — each node-wide action is approved individually."""
@@ -746,13 +777,14 @@ def _intent_list() -> list[dict]:
 
 # agents that serve skills over A2A-T (operator-approved execute / heal) — this site's leaf agents
 _LEAF = {a.strip() for a in os.getenv(
-    "TOSSIANAF_LEAF_AGENTS", f"{CP_AGENT},{UPF_AGENT},cu-agent,du-agent").split(",") if a.strip()}
+    "TOSSIANAF_LEAF_AGENTS", f"{CP_AGENT},{UPF_AGENT},ran-layers-agent").split(",") if a.strip()}
 
 
 def _leaf() -> set[str]:
-    """The leaf agents plus every server's infra agent the fleet supervisor runs (infra-agent@<server>)."""
+    """The leaf agents plus every instance the fleet supervisor runs: each server's infra agent and each watched stack's
+    agents (ran-layers-agent-<server> ...): an approval of any of them can be carried out."""
     from master_agent import supervisor
-    return _LEAF | supervisor.executors()
+    return _LEAF | supervisor.executors() | set(supervisor.instances())
 
 
 def _execute_change(body: dict) -> dict:
@@ -1185,6 +1217,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(409 if not r.get("ok") and "expired" in str(r.get("error", "")) else 200, r)
         if p == "/api/v1/agents/reject":
             return self._send(200, _reject(body, body.get("_by") or "operator"))
+        if p == "/api/v1/agents/ran-layers":           # the operator's brakes on the RAN layers agent
+            return self._send(*_ran_layers_control(body))
         if p == "/api/v1/agents/profiles":               # {name, content (a reference file or values), source, notes}
             from master_agent import profiles
             res = profiles.put(body.get("name"), str(body.get("content") or ""), body.get("_by") or "operator",
@@ -1243,7 +1277,7 @@ _TMF_BASE = "/tmf-api/intentManagement/v5/intent"     # TMF921 Intent Management
 _TMF_PATHS = {_TMF_BASE, "/api/v1/agents" + _TMF_BASE}
 _OPERATOR_ROUTES = {"/api/v1/agents/intent", "/api/v1/agents/report", "/api/v1/agents/remediate", "/api/v1/agents/execute",
                     "/api/v1/agents/reject", "/api/v1/agents/servers", "/api/v1/agents/models",
-                    "/api/v1/agents/kb"} | _TMF_PATHS
+                    "/api/v1/agents/kb", "/api/v1/agents/ran-layers"} | _TMF_PATHS
 
 
 def _tmf_path(p: str) -> str | None:

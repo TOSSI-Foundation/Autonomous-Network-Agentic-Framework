@@ -165,14 +165,21 @@ _ADOPTED: set = set()
 def _adopt_former(con) -> None:
     """A renamed agent keeps what it learned: fixes stored under a former name (AGENT_FORMER_NAMES, e.g.
     ocudu-cu-agent -> cu-agent) are re-keyed to the current name, once per process."""
+    from TossiANAF_core import target
     me = os.getenv("AGENT_NAME", "")
-    for old in {x.strip() for x in os.getenv("AGENT_FORMER_NAMES", "").split(",") if x.strip() and x.strip() != me}:
-        if not me or old in _ADOPTED:
+    # fixes are kept per ROLE (_learn_key): a further stack's instance (ran-layers-agent-<server>, formerly
+    # cu-agent-<server> ...) adopts the former ROLES' fixes under its own role
+    role = target.role_of(me) if me else ""
+    suffix = me[len(role):] if role and me.startswith(role) else ""
+    for old in dict.fromkeys(x.strip() for x in os.getenv("AGENT_FORMER_NAMES", "").split(",")   # in order: the
+                             if x.strip() and x.strip() != me):                                       # first one wins
+        old = old[:-len(suffix)] if suffix and old.endswith(suffix) else old
+        if not role or old in _ADOPTED or old == role:
             continue
         _ADOPTED.add(old)
-        try:
-            con.execute("UPDATE learned SET fault = ? || substr(fault, ?) WHERE fault LIKE ?",
-                        (me, len(old) + 1, f"{old}|%"))
+        try:   # OR IGNORE: two former roles (the CU's and the DU's) with a fix for the same fault: the first named wins
+            con.execute("UPDATE OR IGNORE learned SET fault = ? || substr(fault, ?) WHERE fault LIKE ?",
+                        (role, len(old) + 1, f"{old}|%"))
             con.commit()
         except sqlite3.Error:
             pass

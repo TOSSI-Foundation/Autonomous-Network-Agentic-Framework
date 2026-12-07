@@ -43,8 +43,9 @@ _ST: dict = {"status": {}, "instances": {}, "errors": {}, "started": False, "sec
 _BIND: PersistentRecords | None = None
 # what the supervisor sets on an instance itself (the base Deployment's own values for these are replaced)
 _OWN = {"TOSSIANAF_TARGET", "KUBECONFIG", "TOSSIANAF_EXECUTORS", "INFRA_AGENT_NAME", "TOSSIANAF_HOST_SERVER",
-        "TOSSIANAF_HOST_ADDRESS", "TOSSIANAF_HOST_USER", "TOSSIANAF_HOST_PORT", "TOSSIANAF_INFRA_SCOPE"}
-_INFRA_OWN = _OWN | {"AGENT_NAME", "AGENT_ADVERTISE_URL", "AGENT_FORMER_NAMES"}
+        "TOSSIANAF_HOST_ADDRESS", "TOSSIANAF_HOST_USER", "TOSSIANAF_HOST_PORT", "TOSSIANAF_INFRA_SCOPE",
+        "AGENT_FORMER_NAMES"}
+_INFRA_OWN = _OWN | {"AGENT_NAME", "AGENT_ADVERTISE_URL"}
 
 
 def _bindings() -> PersistentRecords:
@@ -209,6 +210,11 @@ def plan() -> tuple[dict, dict]:
             # every watched stack has its own agents (operator 2026-11-27: "two stacks, a third, a fourth ... I want all"):
             # the first stack of a kind keeps the plain role names (cu-agent ...), each further one <role>-<server>; one
             # stack's agents are named alike, never mixed
+            # a role the catalog no longer has for this stack (retired: the CU and DU agents, 2026-12-07) lets its
+            # binding go, so its agent stops and its name is free
+            for i, x in list(b.items()):
+                if (x["server"], x["stack"]) == (name, stack) and (x.get("role") or i) not in spec["roles"]:
+                    del b[i]
             names = _names_for(b, name, stack, spec["roles"])
             for r, i in names.items():
                 since = (b.get(i) or {}).get("at") or time.time()
@@ -242,6 +248,9 @@ def plan() -> tuple[dict, dict]:
                            # the executors of THIS stack: its own instances (cu-agent-<server> ...), its server's infra agent
                            TOSSIANAF_EXECUTORS=",".join(names.get(x, x) for x in
                                                         (fleet.fill(e, nss, infra) for e in spec.get("executors") or [])))
+                # the agents it took over from (catalog `former`), named for this stack as it is: what they learned and
+                # their state maps are its own (memory, state), their registry cards go
+                env["AGENT_FORMER_NAMES"] = ",".join(f + me[len(role):] for f in (spec.get("former") or {}).get(role, []))
                 if me != role:
                     env["AGENT_ADVERTISE_URL"] = f"http://{target.k8s_name(me)}.{NS}:8000"
                 inst[me] = {"agent": me, "deploy": target.k8s_name(me), "role": role, "server": server, "stack": stack,

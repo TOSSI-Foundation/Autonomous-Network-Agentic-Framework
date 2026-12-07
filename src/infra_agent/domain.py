@@ -543,7 +543,7 @@ def _cp_facts() -> list[dict]:
     import time as _t
     out: dict[str, dict] = {}
     for agent, pre, stack in ((CP_AGENT, _CP_FACTS, CORE), (UPF_AGENT, _UPF_FACTS, CORE),
-                              ("cu-agent", ("host:",), "ocudu"), ("du-agent", ("host:",), "ocudu")):
+                              ("ran-layers-agent", ("host:",), "ocudu")):
         if not _serves(stack):
             continue
         rec = recs.get(agent) or {}

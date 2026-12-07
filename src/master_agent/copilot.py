@@ -89,7 +89,7 @@ def _views() -> list[dict]:
         {"id": "agents.services", "kind": "read", "about": "Each service's end-to-end health now (the master's verdict) and "
          "which agents are reporting"},
         {"id": "agents.facts", "kind": "read", "about": "The latest facts one agent published (args: agent, e.g. "
-         "tossicore-cp-agent, infra-agent, du-agent); without agent: which agents publish"},
+         "tossicore-cp-agent, infra-agent, ran-layers-agent); without agent: which agents publish"},
         {"id": "agents.repairs-waiting", "kind": "read", "about": "Repairs the agents proposed that wait for an operator "
          "(each with its approval_id)"},
         {"id": "agents.changes", "kind": "read", "about": "Recent change records: what was changed, by whom, and their state"},

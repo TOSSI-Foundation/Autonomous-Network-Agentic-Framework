@@ -366,13 +366,22 @@ _WHOLE_GNB = {"set_gnb_config", "restart_process", "lock_cell", "unlock_cell", "
 ELEMENT_WORDS = {RAN_CU: "the CU", RAN_DU: "the DU"}
 
 
-def ran_elements(holder: str, fault: str = "") -> set[str]:
+def ran_elements(holder: str, fault: str = "", root: str = "") -> set[str]:
     """The RAN element(s) a holder's change touches: {} for an agent that changes no CU or DU."""
     h = holder.lower()
     if h.startswith("cu-agent"):
         return {RAN_CU}
     if h.startswith("du-agent"):
         return {RAN_DU}
+    if h.startswith("ran-layers-agent"):
+        # one agent for the whole stack (2026-12-07): its root says which element — a CU fact or a CU layer (PDCP, RRC)
+        # the CU, a DU fact or a DU layer the DU, anything else both
+        r = root.lower()
+        if r.startswith("cu-") or r.startswith(("rl-pdcp", "rl-rrc")):
+            return {RAN_CU}
+        if r.startswith("du-") or r.startswith(("rl-phy", "rl-mac", "rl-rlc", "rl-slice", "rl-ru")):
+            return {RAN_DU}
+        return {RAN_CU, RAN_DU}
     if not h.startswith("ran-"):
         return set()
     if fault in _WHOLE_GNB:                               # a gNB restart or a cell lock touches both
@@ -446,7 +455,7 @@ def lease(params: dict, merged: dict) -> dict:
             if any(str(e).startswith(actgate.LIVE_ACROSS + actgate.RAN) for e in fx):
                 prio = 3
         addrs = {str(x) for x in params.get("addresses") or []} | ({root} if root else set()) | \
-            ran_elements(holder, str(params.get("fault") or ""))
+            ran_elements(holder, str(params.get("fault") or ""), root)
         cur = leases.get(root)
         if cur:
             if cur.get("holder") == holder:
@@ -562,8 +571,9 @@ def snapshot() -> dict:
 
 
 OWN_CHANGE_S = int(os.getenv("TOSSIANAF_OWN_CHANGE_S", "60"))
+# a RAN stack's CU and DU facts are the RAN layers agent's (it took over from the CU and DU agents, 2026-12-07)
 _OWNER_AGENT = {"cp": CP_AGENT, "core": CP_AGENT, "upf": UPF_AGENT, "infra": "infra-agent",
-                "du": "du-agent", "cu": "cu-agent", "rl": "ran-layers-agent"}
+                "du": "ran-layers-agent", "cu": "ran-layers-agent", "rl": "ran-layers-agent"}
 
 
 def own_change_of(root: str, merged: dict) -> dict | None:
@@ -620,7 +630,7 @@ RECENT_S = 900                 # a report after its problem closed (the learning
 STALL_S = int(os.getenv("TOSSIANAF_INCIDENT_STALL_S", "900"))   # Investigating longer than this, no fix: the operator's
 
 
-_RAN_ROLES = ("cu-agent", "du-agent")
+_RAN_ROLES = ("ran-layers-agent", "cu-agent", "du-agent")     # the RAN's agent, and its former ones (a catalog of before)
 _RAN_ROOTS = ("gnb-n2", "ng-setup", "cu-", "du-", "ran-")
 
 

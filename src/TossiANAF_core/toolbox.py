@@ -159,6 +159,18 @@ CATALOG: dict[str, dict] = {
     "rl-dapp-config": {"tier": "namespace", "destructive": True, "needs_approval": True,
         "desc": "RAN layers: a dApp instance's config keys (only keys it already has); undo the previous values",
         "schema": {"required": ["instance", "set"], "optional": ["du", "cu", "expected_effect", "reason"]}},
+    "rl-release-ue": {"tier": "namespace", "destructive": True, "needs_approval": True,
+        "desc": "RAN layers: release a UE to RRC_IDLE, optionally redirected to an NR carrier (cannot be undone)",
+        "schema": {"required": ["serving_pci", "rnti"], "optional": ["target_arfcn", "ssb_scs", "du", "cu", "expected_effect", "reason"]}},
+    "rl-ru-time-offset": {"tier": "namespace", "destructive": True, "needs_approval": True,
+        "desc": "RAN layers: an SDR radio's TX time offset of one sector (us; not on an Open Fronthaul radio); undo the previous offset",
+        "schema": {"required": ["sector", "offset_us"], "optional": ["du", "cu", "expected_effect", "reason"]}},
+    "rl-la-reset": {"tier": "namespace", "destructive": True, "needs_approval": True,
+        "desc": "RAN layers, the operator's: every in-DU link adaptation policy of a DU off",
+        "schema": {"required": [], "optional": ["du", "cu", "reason"]}},
+    "rl-console": {"tier": "namespace", "destructive": True, "needs_approval": True,
+        "desc": "RAN layers, the operator's: one OCUDU remote-control command on the CU, or on a DU with du (no undo)",
+        "schema": {"required": ["cmd"], "optional": ["args", "du", "cu", "reason"]}},
     # ---- typed actions (the repairs an LLM may choose). needs_approval (operator 2026-09-26): node-wide
     #      actions and writes to protected data (Mongo records, NRF registrations) — everything else is L4.
     "restart-upf-container": {"tier": "host-privileged", "destructive": True,
@@ -306,7 +318,7 @@ def touches(tool: str, args: dict | None) -> list[str]:
 
 # actions only the OPERATOR runs (portal answer): they need data only the operator has (a SIM's K/OPc). The LLM is
 # never offered them and is refused if it names one — it would have to invent the data.
-OPERATOR_ONLY = {"provision-subscriber", "add-du"}
+OPERATOR_ONLY = {"provision-subscriber", "add-du", "rl-la-reset", "rl-console"}
 
 
 def validate(tool: str, args) -> str:

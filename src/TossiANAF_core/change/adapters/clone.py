@@ -407,7 +407,7 @@ class CloneAdapter(HelmAdapter):
     def _write(self, ref: ResourceRef, spec, live, expect_version: str) -> ApplyResult:
         import yaml
         if spec is None or live is None:
-            return ApplyResult(ok=False, detail="creating or deleting a clone is du-agent's (scale the RAN)")
+            return ApplyResult(ok=False, detail="creating or deleting a clone is the RAN layers agent's (scale the RAN)")
         fam = self.family(ref)
         if fam is None or self.version_of(fam) != expect_version:
             raise VersionConflict(f"{ref.short()} moved since it was planned", ref=ref.key())

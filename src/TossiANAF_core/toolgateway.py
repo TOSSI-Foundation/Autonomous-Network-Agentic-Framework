@@ -59,6 +59,9 @@ class Verdict:
 
 
 _ALLOW = Verdict(True, "allow", "tool-gateway disabled" if not ENABLED else "allowed by gateway")
+# an agent's own runtime brake, asked before the gateway (the RAN layers agent's kill switch and autonomy level,
+# ran_layers_agent/control.py): (principal, tool, attrs, approved) -> None, or ("deny" | "propose", why)
+hold = None
 
 
 def check(principal: str, tool: str, args: dict, resource: str, attrs: dict,
@@ -70,6 +73,9 @@ def check(principal: str, tool: str, args: dict, resource: str, attrs: dict,
     mutation (e.g. restart nrf/mongo) run; a goal-level `approved` alone only proposes it."""
     if config.ACTIONS_FROZEN and not config.frozen_allowed():   # perception-only: nothing, bar an allow-listed runbook
         return Verdict(False, "deny", "actions frozen (perception-only mode)")
+    held = hold(principal, tool, attrs, bool(approved or explicit)) if hold else None
+    if held:
+        return Verdict(False, held[0], held[1])
     if not ENABLED:
         if MANDATORY:      # gateway is the only door, but no door is configured -> nothing runs
             return Verdict(False, "deny", "tool-gateway MANDATORY but TOSSIANAF_TOOLGATEWAY_URL unset")

@@ -15,12 +15,15 @@ undone when it made things worse (assurance.py). Every change, refusal and outco
   RRC       rl-handover, rl-mobility-config                                        (CU-CP)
   start-up  rl-gnb-config: one allowed gNB setting in its ConfigMap, then the DU restarts
   dApps     rl-dapp-state (activate / deactivate), rl-dapp-config (only keys the dApp already has)
+  phase 5   rl-release-ue (a UE to RRC_IDLE, CU-CP), rl-ru-time-offset (an SDR radio's TX time offset), and the
+            operator's own: rl-la-reset (every link adaptation policy off) and rl-console (one remote-control command)
             # ponytail: values pass as dappctl prints them; type them by `config schema` (the layer agents' dapp_set_entry)
             # before letting a model change a dApp on its own
 
 Changes that remove service or restart the gNB need the operator's approval (CATALOG needs_approval); the rest are
 small and reversible. A layer whose last change was rolled back needs the operator's approval for every change until its
-demotion ends. With TOSSIANAF_FREEZE_ACTIONS (shadow) none of them runs.
+demotion ends. With TOSSIANAF_FREEZE_ACTIONS none of them runs; the kill switch and the autonomy level (control.py)
+hold the agent's own changes, never an admin's.
 """
 from __future__ import annotations
 
@@ -30,7 +33,7 @@ import time
 import uuid
 
 from ran_layers_agent import assurance, ledger
-from TossiANAF_core import ocudu, tools
+from TossiANAF_core import config, ocudu, tools
 from TossiANAF_core.model import ActionResult
 from TossiANAF_core.state import PersistentRecords
 
@@ -83,7 +86,7 @@ def _gate(tool: str, a: dict, dry: bool) -> ActionResult | None:
         ledger.record("refused", tool=tool, args=_payload(a), why=err)
         return ActionResult(False, err, dry)
     until = assurance.demoted(_layer_of(tool))
-    if until and not a.get("_rollback") and not a.get("approved_by"):
+    if until and not a.get("_rollback") and not a.get("approved_by") and not config.operator_requested():
         why = (f"the last {_layer_of(tool).upper()} change was rolled back: this layer's changes need the operator's "
                f"approval until {time.strftime('%H:%M UTC', time.gmtime(until))}")
         ledger.record("refused", tool=tool, args=_payload(a), why=why)
@@ -175,6 +178,25 @@ def _gain_check(a):
     return None
 
 
+def _ints(**ranges):
+    def check(a):
+        bad = [k for k, (lo, hi) in ranges.items() if a.get(k) is not None
+               and not (isinstance(a[k], int) and not isinstance(a[k], bool) and lo <= a[k] <= hi)]
+        return f"{', '.join(f'{k}: a whole number from {ranges[k][0]} to {ranges[k][1]}' for k in bad)}" if bad else None
+    return check
+
+
+def _sdr_only(a):
+    """An Open Fronthaul radio's RU controller has no timing control (the layer agents' sdr_only)."""
+    d = HALVES["du"].instance(a.get("du"))
+    if not d:
+        return f"name the DU (du: one of {[x.name for x in HALVES['du'].instances()]})"
+    pod = d.pod()[0]
+    if pod and ocudu.du_split(d.cfg.get(pod)[0]).get("ru") == "ofh":
+        return "not available on an Open Fronthaul radio"
+    return None
+
+
 TOOLS: dict[str, dict] = {
     "rl-cell-bar": {"layer": "rrc", "half": "du", "cmd": "cell_bar", "payload": _cgi, "obj": _cell,
                     "undo": _swap("rl-cell-unbar"), "check": _need("plmn", "nci")},
@@ -242,6 +264,22 @@ TOOLS: dict[str, dict] = {
         "obj": lambda a: f"mob:{a.get('cu')}/{a['report_cfg_id']}",
         "undo": lambda a, prev: {"action": "rl-mobility-config", "args": {**prev, "cu": a.get("cu")}} if prev else None,
         "check": _need("report_cfg_id", "report_type")},
+    "rl-release-ue": {
+        "layer": "rrc", "half": "cu", "cmd": "ue_release",
+        "payload": lambda a: {k: a[k] for k in ("serving_pci", "rnti", "target_arfcn", "ssb_scs") if a.get(k) is not None},
+        "check": _both(_need("serving_pci", "rnti"), _ints(serving_pci=(0, 1007), rnti=(0, 65535),
+                                                           target_arfcn=(0, 3279165)),
+                       lambda a: None if a.get("ssb_scs") in (None, 15, 30, 60, 120, 240) else "ssb_scs: 15, 30, 60, 120 or 240")},
+    "rl-ru-time-offset": {
+        "layer": "ru", "half": "du", "cmd": "ru_tx_time_offset_set",
+        "payload": lambda a: {"sector": a["sector"], "offset_us": a["offset_us"]},
+        "obj": lambda a: f"rutime:{a.get('du')}/{a['sector']}",
+        "undo": lambda a, prev: {"action": "rl-ru-time-offset", "args": {**prev, "du": a.get("du")}} if prev else None,
+        "check": _both(_need("sector", "offset_us"), _ints(sector=(0, 63)),
+                       lambda a: None if isinstance(a["offset_us"], (int, float)) and -1000 <= a["offset_us"] <= 1000
+                       else "offset_us: -1000 to 1000", _sdr_only)},
+    # the operator's own (toolbox.OPERATOR_ONLY): never chosen by a model
+    "rl-la-reset": {"layer": "mac", "half": "du", "cmd": "agent_policy_set", "payload": lambda a: {"layer": "la", "reset": True}},
 }
 
 
@@ -382,5 +420,42 @@ TOOLS["rl-dapp-config"] = {"layer": "mac", "check": _both(_need("instance", "set
                                                            and all(re.fullmatch(r"[a-z0-9_.]{1,64}", k) for k in a["set"])
                                                            else "set: {key: value}, 1 to 32 config keys")}
 
+
+
+# ---- the operator's own: every link adaptation policy off; one remote-control command ------------------------------------
+
+def _la_reset(a, authz, dry):
+    """agent_policy_set {layer: la, reset}; the policies this agent remembers applying on that DU are forgotten (the next
+    policy's undo is "off", as it now is)."""
+    r = _rc("rl-la-reset")(a, authz, dry)
+    if r.ok and not dry:
+        for k in [k for k in _APPLIED if k.startswith(f"la:{a.get('du')}/")]:
+            del _APPLIED[k]
+    return r
+
+
+def _console(a, authz, dry):
+    """One OCUDU remote-control command on the CU or DU named (du: on a DU), as the RAN console sends it; no undo."""
+    a = dict(a or {})
+    tool, half = "rl-console", ("du" if a.get("du") else "cu")
+    refused = _gate(tool, a, dry)
+    if refused:
+        return refused
+    if not authz:
+        return ActionResult(False, "BLOCKED (authz)", dry)
+    if dry:
+        return ActionResult(True, f"[dry-run] {a['cmd']} {a.get('args') or {}} on the {half.upper()}", True)
+    host, port, why = HALVES[half]._resolve_for(a)
+    if not host:
+        return _done(tool, a, False, f"cannot reach the {half.upper()}'s remote control: {why}", None, None, dry)
+    ok, resp = ocudu.remote_command(host, port, a["cmd"], a.get("args") or {})
+    return _done(tool, a, ok, f"{a['cmd']} -> {resp}", None, None, dry)
+
+
+TOOLS["rl-console"] = {"layer": "console", "check": _both(
+    _need("cmd"), lambda a: None if re.fullmatch(r"[a-z0-9_]{1,64}", str(a["cmd"])) else "cmd: a remote-control command name",
+    lambda a: None if isinstance(a.get("args") or {}, dict) else "args: an object")}
+
 PRIMITIVES = {**{n: _rc(n) for n, t in TOOLS.items() if "cmd" in t},
-              "rl-gnb-config": _gnb_config, "rl-dapp-state": _dapp_state, "rl-dapp-config": _dapp_config}
+              "rl-gnb-config": _gnb_config, "rl-dapp-state": _dapp_state, "rl-dapp-config": _dapp_config,
+              "rl-la-reset": _la_reset, "rl-console": _console}

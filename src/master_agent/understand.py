@@ -48,7 +48,7 @@ LOOKUP_STEPS = int(os.getenv("TOSSIANAF_LOOKUP_STEPS", "2"))
 CHANGE_BUDGET_S = int(os.getenv("TOSSIANAF_CHANGE_INVESTIGATE_BUDGET_S", "40"))
 CHANGE_STEPS = int(os.getenv("TOSSIANAF_CHANGE_INVESTIGATE_STEPS", "3"))
 KB_DOMAINS = {x.strip() for x in os.getenv("TOSSIANAF_REFS_KB_DOMAINS", "ran,core").split(",") if x.strip()}
-_RAN_AGENTS = {"du-agent", "cu-agent"}
+_RAN_AGENTS = {"ran-layers-agent", "du-agent", "cu-agent"}
 _CORE_AGENTS = {"tossicore-cp-agent", "tossicore-upf-agent"}
 
 _LOCK = threading.Lock()

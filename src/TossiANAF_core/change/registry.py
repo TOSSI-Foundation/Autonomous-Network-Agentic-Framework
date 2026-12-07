@@ -6,7 +6,7 @@ registry.py — which adapters exist, one instance per (adapter, target), and wh
 
 An adapter is registered once with a factory `factory(target) -> Adapter`; the factory decides whether that target's
 stack supports it (raising NoAdapter if not). Executors follow §16.2: a role bound per SERVER (the host executor,
-`infra-agent-<server>`) or per TARGET (the role's one instance, bound to that stack: `du-agent`); on the TossiANAF host
+`infra-agent-<server>`) or per TARGET (the role's one instance, bound to that stack: `ran-layers-agent`); on the TossiANAF host
 itself the bare role name is today's agent, so a single-server site keeps its names.
 """
 from __future__ import annotations

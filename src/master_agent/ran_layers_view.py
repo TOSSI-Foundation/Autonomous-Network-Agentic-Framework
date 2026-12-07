@@ -7,7 +7,8 @@ GET /api/v1/agents/ran-layers.
 Per instance (one per RAN stack): when it last reported, whether it only watches (beside the CU and DU agents) or is
 frozen, and its layer facts (PHY, MAC, RLC, PDCP, RRC, slice, RU) with each failing one's recommendation. Then the change
 log of every instance (newest first) with whether each log's chain is intact, and the layers whose changes need the
-operator's approval after a rollback. The logs and demotions are read from the agents' shared state folder.
+operator's approval after a rollback, and the operator's brakes (kill switch, autonomy level; POST, status_api). The
+logs, demotions and brakes are read from the agents' shared state folder.
 """
 from __future__ import annotations
 
@@ -47,7 +48,7 @@ def view(store: dict, state_dir: str | None = None, now: float | None = None) ->
         facts = rec.get("facts") or []
         mode = next((f for f in facts if f.get("id") == "rl-agent"), {})
         agents[name] = {"ts": rec.get("ts"), "health": rec.get("health"), "shadow": mode.get("shadow"),
-                        "frozen": mode.get("frozen"),
+                        "frozen": mode.get("frozen"), "killed": mode.get("killed"), "autonomy": mode.get("autonomy"),
                         "layers": [f for f in facts if str(f.get("id", "")).startswith("rl-") and f.get("id") != "rl-agent"]}
     changes, chains = [], {}
     for p in glob.glob(os.path.join(d, "rl-ledger-*.jsonl")):
@@ -68,4 +69,6 @@ def view(store: dict, state_dir: str | None = None, now: float | None = None) ->
             continue
         if live:
             demoted[agent] = live
-    return {"agents": agents, "changes": changes[:CHANGES], "chains": chains, "demoted": demoted}
+    from ran_layers_agent import control
+    return {"agents": agents, "changes": changes[:CHANGES], "chains": chains, "demoted": demoted,
+            "control": control.read(d)}

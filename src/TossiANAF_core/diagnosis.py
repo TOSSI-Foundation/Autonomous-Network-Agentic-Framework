@@ -313,8 +313,8 @@ _POSTMORTEMS: dict[str, list] = {}
 _TRIAGE: dict[str, dict] = {}
 
 
-_AGENT_OF = {"cp": CP_AGENT, "upf": UPF_AGENT,
-             "cu": "cu-agent", "du": "du-agent"}
+_AGENT_OF = {"cp": CP_AGENT, "upf": UPF_AGENT,      # the RAN's CU and DU facts: its RAN layers agent's (2026-12-07)
+             "cu": "ran-layers-agent", "du": "ran-layers-agent", "rl": "ran-layers-agent"}
 
 
 def _owner_investigation(rf: dict) -> dict | None:

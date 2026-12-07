@@ -13,8 +13,10 @@ agent owns both (diagnosis._OWNER). Its actions are both halves' actions: an act
 naming a CU to the CU half. The per-layer view (PHY, MAC, RLC, PDCP, RRC, slice, RU) and the layer actions with their
 roll-back check come in the next phases.
 
-Beside the CU and DU agents it runs in shadow (TOSSIANAF_SHADOW=on, TOSSIANAF_FREEZE_ACTIONS=on): it publishes its facts,
-hands the master no diagnosis and changes nothing, so the two can be compared before it takes over.
+Phase 5 (cutover): it is the RAN stack's only agent (the CU agent, the DU agent and the RAN team's layer agents service
+are retired; it adopts what they learned under AGENT_FORMER_NAMES). The operator's brakes (control.py): the kill switch
+and the autonomy level, held before every change it would make on its own. Run in shadow (TOSSIANAF_SHADOW=on) it
+publishes its facts and hands the master no diagnosis.
 """
 from __future__ import annotations
 
@@ -23,8 +25,8 @@ import os
 
 from cu_agent import domain as cu
 from du_agent import domain as du
-from ran_layers_agent import actions, layers, specialists
-from TossiANAF_core import config
+from ran_layers_agent import actions, control, layers, specialists
+from TossiANAF_core import config, toolgateway
 from TossiANAF_core.model import Domain, Signals, fact
 
 # this instance's name: ran-layers-agent for the first RAN stack, ran-layers-agent-<server> for each further one (the
@@ -36,6 +38,8 @@ cu.NAME = du.NAME = NAME
 
 HALVES = (("cu", cu), ("du", du))
 actions.HALVES.update(cu=cu, du=du)
+# the operator's brakes: held before each of this agent's changes (the kill is watched by the running agent, __main__)
+toolgateway.hold = control.hold
 
 
 def _probe() -> dict:
@@ -70,9 +74,10 @@ def _facts(s: Signals) -> list[dict]:
         out += half._facts(view) or []
     out += specialists.attach(layers.facts(_snaps(cu), _snaps(du)))
     specialists.advise(NAME, out)
-    # how this agent runs, for the NMS (never a fault): watching only beside the CU and DU agents, and frozen or not
+    # how this agent runs, for the NMS (never a fault): shadow, frozen, the operator's kill switch and autonomy level
+    c = control.read()
     out.append(fact("rl-agent", None, "rl", "", na="the agent's own mode", source=NAME, layer="agent",
-                    shadow=config.SHADOW, frozen=config.ACTIONS_FROZEN))
+                    shadow=config.SHADOW, frozen=config.ACTIONS_FROZEN, killed=c["killed"], autonomy=c["autonomy"]))
     return out
 
 
@@ -126,7 +131,9 @@ DOMAIN = Domain(
                  "rl-la-policy {du, pci, mode: off|shadow, ...} (shadow first), rl-la-policy-active {du, pci, ...}; "
                  "rl-handover {cu, serving_pci, rnti, target_pci, plmn, tac}; rl-mobility-config {cu, report_cfg_id, "
                  "report_type, ...}; rl-gnb-config {du, key, value} (p0_nominal_with_grant or the t1a_* / ta4_* windows; the "
-                 "DU restarts); rl-dapp-state {du, instance, state: activate|deactivate}; rl-dapp-config {du, instance, set}. "
+                 "DU restarts); rl-dapp-state {du, instance, state: activate|deactivate}; rl-dapp-config {du, instance, set}; "
+                 "rl-release-ue {cu, serving_pci, rnti, target_arfcn, ssb_scs}; rl-ru-time-offset {du, sector, offset_us} "
+                 "(not on an Open Fronthaul radio). "
                  "Give every layer change an expected_effect {kpi, direction: up|down, within_s, scope: {pci, rnti}} with a "
                  "kpi from cell_dl_mbps, cell_ul_mbps, cell_dl_bler, cell_ul_bler, cell_cqi, cell_snr, cell_ues and the same "
                  "ue_*: it is measured and undone when it made things worse. One change at a time; the layer facts "

@@ -336,3 +336,163 @@ def test_the_master_shows_each_instance_its_layers_its_change_log_and_demotions(
     assert [f["id"] for f in a["layers"]] == ["rl-mac:1"]                     # layers only, not the mode or the CU facts
     assert [c["kind"] for c in v["changes"]] == ["assurance", "change"]          # newest first
     assert v["chains"]["ran-layers-agent"]["ok"] and v["demoted"] == {"ran-layers-agent": {"slice": pytest.approx(_t.time() + 600, abs=5)}}
+
+
+# ---- phase 5: the operator's brakes, the layer agents' last tools, the cutover --------------------------------------------
+
+from ran_layers_agent import control  # noqa: E402
+from TossiANAF_core import toolgateway  # noqa: E402
+
+
+def test_a_kill_drops_the_autonomy_to_observe_and_a_release_leaves_it_there(rl3):
+    assert control.read() == {"killed": False, "autonomy": "act"}                     # nothing set: it acts
+    control.write({"autonomy": "recommend"}, "admin")
+    st = control.write({"killed": True}, "admin")
+    assert st["killed"] and st["autonomy"] == "observe" and st["by"] == "admin"
+    with pytest.raises(ValueError, match="release it first"):
+        control.write({"autonomy": "act"}, "admin")                                 # not while it is killed
+    st = control.write({"killed": False}, "admin")
+    assert not st["killed"] and st["autonomy"] == "observe"                         # the operator raises it again
+    assert control.write({"autonomy": "act"}, "admin")["autonomy"] == "act"
+    with pytest.raises(ValueError):
+        control.write({"autonomy": "everything"}, "admin")
+
+
+def test_the_hold_stops_its_own_changes_never_an_admins_or_a_read(rl3):
+    chg = {"destructive": True}
+    me = "ran-layers-agent-192-168-1-113"
+    assert control.hold(me, "rl-slice-ratio", chg, False) is None                     # act: the gateway decides
+    control.write({"autonomy": "recommend"}, "admin")
+    assert control.hold(me, "restart-nf", chg, False)[0] == "propose"                # every change of its own waits
+    assert control.hold(me, "restart-nf", chg, True) is None                         # an admin's approval runs
+    assert control.hold(me, "kubectl", {"destructive": False}, False) is None          # a read is never held
+    assert control.hold("tossicore-cp-agent", "restart-nf", chg, False) is None       # only the RAN layers agent's
+    control.write({"autonomy": "observe"}, "admin")
+    assert control.hold(me, "restart-nf", chg, False)[0] == "deny"
+    control.write({"killed": True}, "admin")
+    assert "kill switch" in control.hold(me, "rl-slice-ratio", chg, False)[1]
+
+
+def test_a_demoted_layer_asks_an_admin_instead_of_refusing(rl3):
+    import time as _t
+    assurance._DEMOTED["slice"] = _t.time() + 600
+    assert control.hold("ran-layers-agent", "rl-slice-ratio", {"destructive": True}, False)[0] == "propose"
+    assert control.hold("ran-layers-agent", "rl-ssb-power", {"destructive": True}, False) is None   # another layer
+
+
+def test_the_gateway_asks_the_hold_before_anything_else(rl3, monkeypatch):
+    monkeypatch.setattr(toolgateway, "hold", control.hold)
+    monkeypatch.setattr(toolgateway, "ENABLED", False)
+    monkeypatch.setattr(toolgateway, "DEV_NO_GATEWAY", True)
+    control.write({"killed": True}, "admin")
+    v = toolgateway.check("ran-layers-agent", "rl-slice-ratio", {}, "", {"destructive": True})
+    assert not v.allowed and v.decision == "deny" and "kill switch" in v.reason
+    assert toolgateway.check("ran-layers-agent", "rl-slice-ratio", {}, "", {"destructive": True}, approved=True).allowed
+
+
+def test_the_active_dapps_are_read_from_dappctls_inventory():
+    inv = ("transaction-id=1\nstatus=ok\ninventory-generation=7\n"
+           "package 8f0d0001-4f9c-4e31-8c00-000000000006 name=x version=1.2.0\n  backends=cpu\n"
+           "instance ce6c6a1c-b220-8235-0100-000000000000 package=8f0d name=x state=active placement=in-process\n"
+           "  interface 65542 v1.0 class=B binding-state=bound\n"
+           "instance ce6c6a1c-b220-8235-0100-000000000001 package=8f0d name=y state=inactive\n")
+    assert control.active_dapps(inv) == ["ce6c6a1c-b220-8235-0100-000000000000"]
+
+
+def test_the_kill_puts_link_adaptation_off_and_deactivates_the_active_dapps(rl3, monkeypatch):
+    du = SimpleNamespace(name="dapp-du", pod=lambda: ("dapp-du-0", None))
+    half = SimpleNamespace(instances=lambda: [du], instance=lambda n: du, _resolve_for=lambda a: ("10.0.0.1", 8001, ""))
+    monkeypatch.setitem(actions.HALVES, "du", half)
+    inst = "ce6c6a1c-b220-8235-0100-000000000000"
+    calls = []
+    monkeypatch.setattr(actions.tools, "_kubectl", lambda args, timeout=30: (calls.append(args) or (
+        f"status=ok\ninstance {inst} name=x state=active\n" if "inventory" in args else "status=accepted")))
+    actions._APPLIED["la:dapp-du/1"] = {"pci": 1, "mode": "shadow"}
+    res = control.sweep()
+    assert ("agent_policy_set", {"layer": "la", "reset": True}) in rl3 and "la:dapp-du/1" not in actions._APPLIED
+    assert ["exec", "dapp-du-0", "--", "ocudu-dappctl", "lifecycle", "deactivate", "--instance", inst] in calls
+    assert all(v is True for v in res.values()) and len(res) == 2
+    kinds = [json.loads(x)["kind"] for x in open(ledger.path()).read().splitlines()]
+    assert kinds == ["rollback", "rollback"]                                         # put back, never demoted or watched
+
+
+def test_the_layer_agents_last_tools_are_checked_and_sent(rl3, monkeypatch):
+    rel = actions.PRIMITIVES["rl-release-ue"]
+    assert not rel({"cu": "c", "serving_pci": 1, "rnti": 70000}, True, False).ok       # out of range
+    assert not rel({"cu": "c", "serving_pci": 1, "rnti": 17921, "ssb_scs": 25}, True, False).ok
+    assert rel({"cu": "c", "serving_pci": 1, "rnti": 17921, "target_arfcn": 632628, "ssb_scs": 30}, True, False).ok
+    assert ("ue_release", {"serving_pci": 1, "rnti": 17921, "target_arfcn": 632628, "ssb_scs": 30}) in rl3
+    du = SimpleNamespace(name="du", pod=lambda: ("du-0", None), cfg=SimpleNamespace(get=lambda pod: ({"ru_sdr": {}}, None)))
+    monkeypatch.setitem(actions.HALVES, "du", SimpleNamespace(instance=lambda n: du, instances=lambda: [du],
+                                                             _resolve_for=lambda a: ("10.0.0.1", 8001, "")))
+    off = actions.PRIMITIVES["rl-ru-time-offset"]
+    r = off({"du": "du", "sector": 0, "offset_us": 12.5}, True, False)
+    assert r.ok and ("ru_tx_time_offset_set", {"sector": 0, "offset_us": 12.5}) in rl3 and r.undo is None
+    assert off({"du": "du", "sector": 0, "offset_us": 10}, True, False).undo["args"]["offset_us"] == 12.5   # the previous
+    du.cfg = SimpleNamespace(get=lambda pod: ({"ru_ofh": {"cells": [{}]}}, None))
+    assert "Open Fronthaul" in off({"du": "du", "sector": 0, "offset_us": 1}, True, False).detail
+    con = actions.PRIMITIVES["rl-console"]
+    assert con({"du": "du", "cmd": "cell_metrics", "args": {"x": 1}}, True, False).ok and ("cell_metrics", {"x": 1}) in rl3
+    assert not con({"cmd": "rm -rf /"}, True, False).ok
+    from TossiANAF_core import toolbox
+    assert {"rl-la-reset", "rl-console"} <= toolbox.OPERATOR_ONLY                    # never a model's choice
+
+
+def test_an_admins_approval_passes_a_demoted_layer(rl3):
+    import time as _t
+    assurance._DEMOTED["slice"] = _t.time() + 600
+    a = {"plmn": "00101", "sst": 1, "min_prb_ratio": 0, "max_prb_ratio": 50, "dedicated_ratio": 0}
+    assert "approval" in actions.PRIMITIVES["rl-slice-ratio"](dict(a), True, False).detail
+    with config.approval("operator-token"):                                         # Approve on Changes
+        assert actions.PRIMITIVES["rl-slice-ratio"](dict(a), True, False).ok
+
+
+def test_the_master_sets_the_brakes_and_a_kill_declines_the_agents_waiting_requests(rl3, monkeypatch):
+    from master_agent import status_api
+    monkeypatch.setattr(status_api, "record_activity", lambda *a, **k: None)
+    monkeypatch.setattr(status_api, "_decisions_path", lambda: str(ledger.path()) + ".decisions")
+    status_api._approvals.clear()
+    status_api._add_approval({"ts": _now(), "agent": "ran-layers-agent", "action": "rl-cell-bar", "request": "bar"})
+    status_api._add_approval({"ts": _now(), "agent": "infra-agent", "action": "provision-subscriber", "request": "sim"})
+    assert status_api._ran_layers_control({"op": "autonomy", "level": "nope"})[0] == 409
+    code, out = status_api._ran_layers_control({"op": "kill", "on": True, "_by": "admin"})
+    assert code == 200 and out["control"]["killed"] and out["declined"] == 1
+    assert [a["agent"] for a in status_api._approvals] == ["infra-agent"]           # only its requests
+    assert status_api._ran_layers_control({"op": "autonomy", "level": "act"})[0] == 409
+    assert status_api._ran_layers_control({"op": "kill", "on": False})[1]["control"]["autonomy"] == "observe"
+    from master_agent import ran_layers_view
+    assert ran_layers_view.view({})["control"]["autonomy"] == "observe"
+
+
+def _now():
+    import time as _t
+    return _t.time()
+
+
+def test_the_ran_stack_has_one_agent_that_keeps_what_the_cu_and_du_agents_learned(monkeypatch):
+    from TossiANAF_core import fleet
+    spec = fleet.stack_spec("ocudu")
+    assert spec["roles"] == ["ran-layers-agent"] and spec["former"] == {"ran-layers-agent": ["cu-agent", "du-agent"]}
+    assert fleet.stack_spec("tossiran")["roles"] == ["ran-layers-agent"]
+    from master_agent import judge
+    assert judge.AGENT_OF["cu"] == judge.AGENT_OF["du"] == "ran-layers-agent"
+    from master_agent import incidents
+    assert incidents.ran_elements("ran-layers-agent", "", "cu-n2:ocudu-cu") == {incidents.RAN_CU}
+    assert incidents.ran_elements("ran-layers-agent-x", "", "rl-mac:1") == {incidents.RAN_DU}
+    assert incidents.ran_elements("ran-layers-agent", "", "gnb-n2") == {incidents.RAN_CU, incidents.RAN_DU}
+
+
+def test_a_renamed_agent_adopts_its_former_roles_fixes_under_its_own_role(monkeypatch, tmp_path):
+    import sqlite3
+    from TossiANAF_core import memory
+    con = sqlite3.connect(str(tmp_path / "m.db"))
+    con.execute("CREATE TABLE learned(fault TEXT PRIMARY KEY, x TEXT)")
+    con.executemany("INSERT INTO learned VALUES (?, ?)", [("cu-agent|cu-n2", "a"), ("du-agent|du-f1c", "b"),
+                                                          ("du-agent|cu-n2", "c"), ("tossicore-cp-agent|amf", "d")])
+    monkeypatch.setenv("AGENT_NAME", "ran-layers-agent-192-168-1-113")
+    monkeypatch.setenv("AGENT_FORMER_NAMES", "cu-agent-192-168-1-113,du-agent-192-168-1-113")
+    monkeypatch.setattr(memory, "_ADOPTED", set())
+    memory._adopt_former(con)
+    got = dict(con.execute("SELECT fault, x FROM learned").fetchall())
+    assert got == {"ran-layers-agent|cu-n2": "a", "ran-layers-agent|du-f1c": "b", "du-agent|cu-n2": "c",
+                   "tossicore-cp-agent|amf": "d"}           # a fix of the same fault from both: the first is kept

@@ -19,7 +19,7 @@ STALE_S = 180
 EXPECTED_AGENTS = tuple(a.strip() for a in os.getenv(
     "TOSSIANAF_EXPECTED_AGENTS", f"{CP_AGENT},{UPF_AGENT},infra-agent").split(",") if a.strip())
 AGENT_OF = {"infra": "infra-agent", "upf": UPF_AGENT, "cp": CP_AGENT,
-            "cu": "cu-agent", "du": "du-agent", "rl": "ran-layers-agent",
+            "cu": "ran-layers-agent", "du": "ran-layers-agent", "rl": "ran-layers-agent",   # one agent per RAN stack
             "ran": "operator (RAN side)", "ue": "operator (UE side: its own settings)",
             "external": "operator (outside the core)"}
 

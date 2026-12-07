@@ -1518,7 +1518,7 @@ MAX_PUSHBACKS = int(os.getenv("AGENT_MAX_PUSHBACKS", "3"))
 MAX_FIX_PUSHBACKS = int(os.getenv("AGENT_MAX_FIX_PUSHBACKS", "3"))
 # the agents a fault or goal may be handed to over A2A-T (this site's peers)
 _PEERS = [a.strip() for a in os.getenv("TOSSIANAF_PEER_AGENTS", f"{CP_AGENT},{UPF_AGENT},infra-agent,"
-                                       "cu-agent,du-agent").split(",") if a.strip()]
+                                       "ran-layers-agent").split(",") if a.strip()]
 RESUMED_FIX_AFTER = int(os.getenv("AGENT_RESUMED_FIX_AFTER", "3"))   # reads before a resumed session is pushed to fix
 _FIX_NUDGE = ("You have a root cause but have NOT attempted ANY fix this session. A diagnosis is not the end "
               "of a heal — do NOT conclude yet. EXECUTE the corrective action your EVIDENCE proves: if a "
@@ -1631,8 +1631,8 @@ _REACT_INSTR = (
     "receiving agent re-verifies from its OWN live state and reasons with its OWN LLM+tools. Peer agents:\n"
     f"  • '{CP_AGENT}'  — 5G control plane NFs (amf/smf/nrf/ausf/udm/udr/pcf/nssf/webui/mongo).\n"
     f"  • '{UPF_AGENT}' — user plane / BESS datapath.\n"
-    "  • 'cu-agent'   — the RAN CU (CU-CP + CU-UP): N2 / NG Setup, F1-C server, E1, N3 GTP-U, the CU process.\n"
-    "  • 'du-agent'   — the RAN DUs: F1 client, cells, the radio stream, the DU processes and their radio peers.\n"
+    "  • 'ran-layers-agent' — the RAN stack: its CU (CU-CP + CU-UP: N2 / NG Setup, F1-C server, E1, N3 GTP-U) and its "
+    "DUs (F1 client, cells, the radio stream, the DU processes and their radio peers), and the radio layers.\n"
     "  • 'infra-agent'      — RESOURCE/NODE layer BELOW every namespace: nodes, kubelet, containerd, "
     "container IMAGES + registry, sandboxes, HELM releases, cluster-scoped resources, and any action "
     "needing node/helm/broad-RBAC (e.g. an ImagePullBackOff, a wedged kubelet, or DEPLOYING/scaling a "
@@ -1703,8 +1703,9 @@ def _is_generic(tool: str, args) -> bool:
         return False
     return tool in _GENERIC
 _READ_ONLY_PRIMS = ("sbi", "prom", "logs", "loki", "knowledge", "image-presence")
-# the core and RAN agents and the cross-domain master (a fleet instance is named after its agent: du-agent-b, ...)
-_KNOWLEDGE_AGENTS = ("du-agent", "cu-agent", "tossicore-cp-agent", "tossicore-upf-agent", "master-agent")
+# the core and RAN agents and the cross-domain master (a fleet instance is named after its agent: ran-layers-agent-b, ...)
+_KNOWLEDGE_AGENTS = ("ran-layers-agent", "du-agent", "cu-agent", "tossicore-cp-agent", "tossicore-upf-agent",
+                     "master-agent")
 
 
 def _knows(me: str) -> bool:
