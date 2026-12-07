@@ -844,7 +844,7 @@ class Deployer:
         time, Docker Hub's "slow down" waited out. An image that still cannot be pulled stops the deploy here, before
         anything is installed. No crictl on the server: the kubelet pulls them during the install, as before."""
         refs = [r["target"] for r in images.required(sel, self.hub)]
-        job.log(f"{len(refs)} images, from Docker Hub ({self.hub}), one at a time")
+        job.log(f"{len(refs)} images, from Docker Hub ({self.hub}), {pull.PARALLEL} at a time")
         pretty = {"@@HERE": "  here already:", "@@PULLED": "  pulled", "@@WAIT": " ", "@@FAILED": "  NOT pulled:"}
 
         def show(line: str) -> None:

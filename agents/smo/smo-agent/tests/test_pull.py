@@ -69,3 +69,27 @@ class Step(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NetworkErrors(unittest.TestCase):
+    """operator 2026-12-07 on four: one TLS handshake timeout failed the whole SMO deploy."""
+    def test_a_tls_timeout_is_asked_again_and_a_missing_image_is_not(self):
+        import subprocess, tempfile, os
+        from smo_agent import pull
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, "crictl"), "w") as fh:
+            fh.write("""#!/bin/bash
+case "$1" in inspecti) exit 1;; esac
+ref=${@: -1}; k=$(echo $ref | tr "/:" "__"); c=$(cat %s/n-$k 2>/dev/null || echo 0); echo $((c+1)) > %s/n-$k
+case "$ref" in *gone*) echo "rpc error: $ref: not found"; exit 1;; esac
+[ "$c" -lt 1 ] && { echo 'failed to do request: Head "https://registry-1.docker.io/v2/a/b/manifests/1": net/http: TLS handshake timeout'; exit 1; }
+echo ok
+""" % (d, d))
+        os.chmod(os.path.join(d, "crictl"), 0o755)
+        env = dict(os.environ, PATH=d + ":" + os.environ["PATH"], TOSSI_PULL_WAITS="0 0")
+        out = subprocess.run(["bash", "-c", pull.script(["a/b:1", "a/gone:1"])], capture_output=True, text=True, env=env, timeout=60).stdout
+        pulled, here, failed = pull.parse(out)
+        self.assertEqual(pulled, ["a/b:1"], out)
+        self.assertIn("Docker Hub did not answer (TLS handshake timeout)", out)
+        self.assertEqual(list(failed), ["a/gone:1"])
+        self.assertEqual(open(os.path.join(d, "n-docker.io_a_gone_1")).read().strip(), "1")      # not found: asked once
