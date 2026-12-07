@@ -12,14 +12,15 @@ stacks:
     roles: ["{core}-cp-agent", "{core}-upf-agent"]
     executors: ["{infra}"]
     env: {TOSSICORE_NS: "{namespace}"}
+  # ran-layers-agent: one stack's CU and DU in one agent (2026-12-07), beside the CU and DU agents until it takes over
   ocudu:
-    roles: [cu-agent, du-agent]
-    executors: ["{infra}", cu-agent, du-agent]
+    roles: [cu-agent, du-agent, ran-layers-agent]
+    executors: ["{infra}", cu-agent, du-agent, ran-layers-agent]
     env: {TOSSICORE_NS: "{namespace}", TOSSIANAF_NAMESPACES: "{namespaces}"}
   # TossiRAN (OCUDU based): the same CU and DU agents
   tossiran:
-    roles: [cu-agent, du-agent]
-    executors: ["{infra}", cu-agent, du-agent]
+    roles: [cu-agent, du-agent, ran-layers-agent]
+    executors: ["{infra}", cu-agent, du-agent, ran-layers-agent]
     env: {TOSSICORE_NS: "{namespace}", TOSSIANAF_NAMESPACES: "{namespaces}"}
   # TOSSI SMO (O-RAN SC SMO: onap, nonrtric, smo, its operators), told to the master by the SMO deploy agent. Its own ops
   # agent (the SMO team's, a service on the TOSSI host) repairs it under the master's lease: no role is bound here, and the
@@ -72,6 +73,7 @@ access:
       - {apiGroups: [""], resources: [nodes], verbs: [get, list, watch]}
       - {apiGroups: [""], resources: [nodes/proxy], verbs: [get]}                   # kubelet configz (read-only)
   du-agent: *ran
+  ran-layers-agent: *ran
   # the infra agent on the namespaces of a stack another team's agent repairs (catalog `infra: read`): it sees, never changes
   infra-agent-read:
     namespaced:

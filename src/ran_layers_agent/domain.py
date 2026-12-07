@@ -1,0 +1,111 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+"""
+ran_layers_agent/domain.py — one agent for one RAN stack (operator 2026-12-07: "one agent named RAN layers agent, built
+like the CU and DU agents, beside the core agents; it takes over from the CU and DU agents and the RAN team's layer
+agents").
+
+Phase 1 (this file): the agent sees and judges everything the CU agent and the DU agent see — every CU (combined or
+split CU-CP / CU-UP) and every DU (any split) of its stack, their N2 / F1 / E1 links from the kernel, the core-match, the
+cells, the radio, the host prerequisites — by running both halves' perception over its stack. Their facts keep the owners
+"cu" and "du", so the master's judge, causality (a CU's N2 explained by the AMF) and incidents read them as before; the
+agent owns both (diagnosis._OWNER). Its actions are both halves' actions: an action naming a DU goes to the DU half, one
+naming a CU to the CU half. The per-layer view (PHY, MAC, RLC, PDCP, RRC, slice, RU) and the layer actions with their
+roll-back check come in the next phases.
+
+Beside the CU and DU agents it runs in shadow (TOSSIANAF_SHADOW=on, TOSSIANAF_FREEZE_ACTIONS=on): it publishes its facts,
+hands the master no diagnosis and changes nothing, so the two can be compared before it takes over.
+"""
+from __future__ import annotations
+
+import copy
+import os
+
+from cu_agent import domain as cu
+from du_agent import domain as du
+from TossiANAF_core.model import Domain, Signals
+
+# this instance's name: ran-layers-agent for the first RAN stack, ran-layers-agent-<server> for each further one (the
+# fleet supervisor sets AGENT_NAME)
+ROLE = "ran-layers-agent"
+NAME = os.getenv("AGENT_NAME") if str(os.getenv("AGENT_NAME") or "").startswith(ROLE) else ROLE
+# the halves label their facts' source with their agent's name: this agent's
+cu.NAME = du.NAME = NAME
+
+HALVES = (("cu", cu), ("du", du))
+
+
+def _probe() -> dict:
+    """Both halves' measurements, kept apart (each half's facts read its own), and the stack serving if either says so."""
+    p: dict = {}
+    for key, half in HALVES:
+        try:
+            p[key] = half._probe() or {}
+        except Exception as e:  # noqa: BLE001 — one half failing never hides the other
+            p[key] = {"error": f"{type(e).__name__}: {e}"}
+    said = [p[k].get("service_active") for k, _ in HALVES if p[k].get("service_active") is not None]
+    p["service_active"] = any(said) if said else None
+    return p
+
+
+def _facts(s: Signals) -> list[dict]:
+    """Each half's facts from its own measurements, as its own agent made them (owners "cu" and "du")."""
+    out: list[dict] = []
+    for key, half in HALVES:
+        view = copy.copy(s)
+        view.probes = (s.probes or {}).get(key) or {}
+        out += half._facts(view) or []
+    return out
+
+
+class _Foci(dict):
+    """The log focus follows every CU's and every DU's current pod (perception reads it each cycle)."""
+
+    def items(self):
+        return [*cu._Foci().items(), *du._Foci().items()]
+
+
+def _route(name: str):
+    """An action both halves define (ocudu-command, set-admin-state) goes to the half its arguments name: du -> DU."""
+    c, d = cu.DOMAIN.extra_primitives.get(name), du.DOMAIN.extra_primitives.get(name)
+    if not (c and d):
+        return c or d
+
+    def _prim(a, authz, dry):
+        return (d if (a or {}).get("du") else c)(a, authz, dry)
+    return _prim
+
+
+PRIMITIVES = {n: _route(n) for n in {*cu.DOMAIN.extra_primitives, *du.DOMAIN.extra_primitives}}
+
+
+def _serving(key: str):
+    return lambda s: bool(((s.probes or {}).get(key) or {}).get("service_active"))
+
+
+DOMAIN = Domain(
+    name=NAME,
+    org="ran",
+    description=("Observes, diagnoses and heals one RAN stack: every OCUDU CU (combined, or split CU-CP / CU-UP) and every "
+                 "DU of any split — N2 to the AMF, F1 and E1, N3, cells on air, HARQ and BLER, RACH, fronthaul timing, "
+                 "the radio, hung processes and the host prerequisites — from OCUDU's own metrics and the kernel. Host "
+                 "faults go to infra-agent, core faults to the core agents."),
+    kpis=[*cu.KPIS, *du.KPIS],
+    log_foci=_Foci(),
+    ready_nfs=[],
+    probes=_probe,
+    facts=_facts,
+    ontology=[*cu.DOMAIN.ontology, *du.DOMAIN.ontology],
+    runbooks={**cu.DOMAIN.runbooks, **du.DOMAIN.runbooks},
+    extra_primitives=PRIMITIVES,
+    action_hint=("This agent watches one RAN stack: its CUs and its DUs. An action on a CU takes cu: <that CU>; an "
+                 "action on a DU takes du: <that DU>. " + cu.DOMAIN.action_hint + " " + du.DOMAIN.action_hint),
+    conditions={"cu_serving": _serving("cu"), "du_serving": _serving("du"),
+                "ran_serving": lambda s: bool((s.probes or {}).get("service_active"))},
+    slot_schema={"type": "object", "properties": {"target_kpi": {"type": "string"}, "cu": {"type": "string"},
+                                                  "du": {"type": "string"}, "cell": {"type": "string"},
+                                                  "fault_hint": {"type": "string"}, "dry_run": {"type": "boolean"}},
+                 "required": ["target_kpi"]},
+    baseline="ran-layers",
+    rag_scope={"domain": "ran", "vendor": ["ocudu", "generic"]},
+)

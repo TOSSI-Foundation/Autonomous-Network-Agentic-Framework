@@ -69,6 +69,7 @@ POLICY: dict[str, set[str]] = {
     # the OCUDU RAN agents act in their own namespace only (executors there); host faults go to infra-agent
     "cu-agent":         {"namespace", "api"},
     "du-agent":         {"namespace", "api"},
+    "ran-layers-agent": {"namespace", "api"},     # one RAN stack's CU and DU in one agent (2026-12-07)
     "ocudu-cu-agent":         {"namespace", "api"},   # their former names, while a gateway outlives them
     "ocudu-du-agent":         {"namespace", "api"},
 }

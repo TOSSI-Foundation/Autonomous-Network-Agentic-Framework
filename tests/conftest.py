@@ -40,7 +40,7 @@ for _m in ("TossiANAF_core.semantic", "TossiANAF_core.investigate", "TossiANAF_c
 os.environ.setdefault("TOSSIANAF_RUN_RECORDS", __import__("tempfile").mkdtemp(prefix="tossi-anaf-runs-"))
 
 _PKGS = ("TossiANAF_core", "tossicore_cp_agent", "tossicore_upf_agent", "infra_agent", "master_agent",
-         "cu_agent", "du_agent", "common", "workflow_engine")
+         "cu_agent", "du_agent", "ran_layers_agent", "common", "workflow_engine")
 
 
 def _ours(name: str) -> bool:

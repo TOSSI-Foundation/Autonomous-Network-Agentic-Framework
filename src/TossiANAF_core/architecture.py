@@ -152,6 +152,9 @@ def tier_of(agent: str) -> dict:
     if a in ("deploy-agent", "ran-deploy-agent", "deployment-agent") or a.startswith(("deploy-agent", "ran-deploy-agent")):
         return {"tier": DEPLOYMENT, "domain": PLATFORM,
                 "role": "RAN Deployment Agent" if a.startswith("ran-") else "Core Deployment Agent"}
+    # one RAN stack's agent (2026-12-07), any instance ("ran-layers-agent-192-168-1-113"): not one of the layer agents
+    if a == "ran-layers-agent" or a.startswith(("ran-layers-agent-", "ran-layers-agent@")):
+        return {"tier": SPECIALIST, "domain": RAN, "role": "RAN layers agent"}
     if a.startswith("ran-") and a.endswith("-agent"):
         layer = a[len("ran-"):-len("-agent")]
         if layer in ("supervisor", "all"):

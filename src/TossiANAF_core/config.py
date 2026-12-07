@@ -701,6 +701,10 @@ def chat(base_url: str, model: str, key: str, prompt: str, timeout: int = 90, *,
 # no runbook, no LLM action, no delegation, no operator intent. Used while perception is being built so an
 # unfinished action layer cannot change the network (2026-09-25: an LLM fallback deleted host routes).
 ACTIONS_FROZEN = os.getenv("TOSSIANAF_FREEZE_ACTIONS", "off").lower() in ("on", "1", "true", "yes")
+# an agent run beside the one it will replace (operator 2026-12-07: the RAN layers agent beside the CU and DU agents): it
+# perceives and publishes its facts (the master merges equal facts by id) but hands the master no diagnosis, so no
+# second incident opens; with TOSSIANAF_FREEZE_ACTIONS it changes nothing either
+SHADOW = os.getenv("TOSSIANAF_SHADOW", "off").lower() in ("on", "1", "true", "yes")
 # LLM repairs use TYPED actions only: a generic tool (kubectl / node / host / bessctl / patch-config) runs only
 # when the command is read-only. 2026-09-24 an LLM with a root shell deleted the host's UPF routes when its
 # proper fix was denied — generic writes are never an LLM repair again.

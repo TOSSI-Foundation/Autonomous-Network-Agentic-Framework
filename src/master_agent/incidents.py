@@ -563,7 +563,7 @@ def snapshot() -> dict:
 
 OWN_CHANGE_S = int(os.getenv("TOSSIANAF_OWN_CHANGE_S", "60"))
 _OWNER_AGENT = {"cp": CP_AGENT, "core": CP_AGENT, "upf": UPF_AGENT, "infra": "infra-agent",
-                "du": "du-agent", "cu": "cu-agent"}
+                "du": "du-agent", "cu": "cu-agent", "rl": "ran-layers-agent"}
 
 
 def own_change_of(root: str, merged: dict) -> dict | None:
@@ -705,7 +705,8 @@ NOISE = ("restart:", "rollouts:", "log:", "log-anomaly:", "kpi:")
 import re as _re  # noqa: E402
 
 _AGENT = {"master-agent": "Master", "master": "Master", CP_AGENT: "5G Core agent", UPF_AGENT: "UPF agent",
-          "infra-agent": "Infra agent", "cu-agent": "RAN CU agent", "du-agent": "RAN DU agent"}
+          "infra-agent": "Infra agent", "cu-agent": "RAN CU agent", "du-agent": "RAN DU agent",
+          "ran-layers-agent": "RAN layers agent"}
 _LANE_TXT = {"sentinel": "the sentinel (5 s host network check)", "measured": "a measurement",
              "proven": "an investigation", "main": "the perception cycle"}
 

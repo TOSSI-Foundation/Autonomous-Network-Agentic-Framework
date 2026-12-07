@@ -8,7 +8,7 @@ from TossiANAF_core.model import Domain, Signals, fact
 from TossiANAF_core.names import CORE, CP_AGENT, UPF_AGENT
 
 _OWNER = {CP_AGENT: "cp", UPF_AGENT: "upf", "infra-agent": "infra",
-          "cu-agent": "cu", "du-agent": "du"}
+          "cu-agent": "cu", "du-agent": "du", "ran-layers-agent": "rl"}
 
 
 def _service_active() -> bool | None:

@@ -75,7 +75,15 @@ def score_all(s: Signals, ontology: list[FaultSignature]) -> list[tuple[FaultSig
 
 
 _OWNER = {CP_AGENT: "cp", UPF_AGENT: "upf", "infra-agent": "infra",
-          "cu-agent": "cu", "du-agent": "du"}
+          "cu-agent": "cu", "du-agent": "du",
+          # one agent per RAN stack owns both its CU's and its DU's facts (and its own, "rl"), operator 2026-12-07
+          "ran-layers-agent": ("cu", "du", "rl")}
+
+
+def _owned(name: str) -> set:
+    """The fact owners an agent works on: one for most agents, several for the RAN layers agent."""
+    o = _OWNER.get(target.role_of(name), name)
+    return set(o) if isinstance(o, (tuple, list, set, frozenset)) else {o}
 
 
 # fault id -> until when its (failed) runbook is not chosen again — survives a restart (state.py)
@@ -94,7 +102,7 @@ def _causal_diagnosis(s: Signals, domain: Domain, scored) -> Diagnosis | None:
     if not ca["roots"]:
         return None
     config.log("CAUSAL", f"{domain.name}: {causality.render(ca)}")
-    mine = _OWNER.get(target.role_of(domain.name), domain.name)
+    mine = _owned(domain.name)
     others = [f"{r['fact']['id']} (owner {r['fact']['owner']})" for r in ca["roots"]]
     failed = set(ca["failed"])
     grounded = {_grounding(m): (sig, m) for sig, m in scored if m.score >= MIN_DETECT and _grounding(m) in failed}
@@ -111,7 +119,7 @@ def _causal_diagnosis(s: Signals, domain: Domain, scored) -> Diagnosis | None:
         sig_ = grounded.get(r["fact"]["id"], (None,))[0]
         return BACKOFF.get(f"fact:{r['fact']['id']}", 0) <= time.time() and \
             not (sig_ and BACKOFF.get(sig_.id, 0) > time.time())
-    own = [r for r in ca["roots"] if r["fact"]["owner"] == mine] or \
+    own = [r for r in ca["roots"] if r["fact"]["owner"] in mine] or \
           [r for r in ca["roots"] if r["fact"]["id"] in grounded]
     own = [r for r in own if _free(r)] or own
 
@@ -172,7 +180,7 @@ def _causal_diagnosis(s: Signals, domain: Domain, scored) -> Diagnosis | None:
     # a root another agent OWNS is investigated by that agent, which hands the cause over (A2A-T): the executor never
     # spends the one model slot on a second investigation of it (live 2026-09-29: the infra agent redid the CP agent's
     # finished NRF investigation for 8 min while the next NRF fault waited for the model)
-    owner_agent = (target.sibling(_AGENT_OF[rf["owner"]], domain.name) if rf.get("owner") in _AGENT_OF and domain.name in config.EXECUTORS and rf.get("owner") != mine
+    owner_agent = (target.sibling(_AGENT_OF[rf["owner"]], domain.name) if rf.get("owner") in _AGENT_OF and domain.name in config.EXECUTORS and rf.get("owner") not in mine
                    and config.A2AT_HANDOFF else None)
     ext = _owner_investigation(rf) if owner_agent else None
     if owner_agent and not defer:
@@ -217,12 +225,12 @@ def proven_roots(s: Signals, domain: Domain, skip: set[str] | tuple = ()) -> lis
     verdict's repair ended. Measured roots go by measured_roots."""
     from TossiANAF_core import causality, investigate
     ca = getattr(s, "causal", None) or causality.analyze(s.facts)
-    mine = _OWNER.get(target.role_of(domain.name), domain.name)
+    mine = _owned(domain.name)
     out = []
     for r in ca.get("roots") or []:
         rf = r["fact"]
         if (rf.get("event") or rf.get("cause_measured") or rf.get("status") != "fail" or rf["id"] in skip
-                or rf.get("owner") != mine or BACKOFF.get(f"fact:{rf['id']}", 0) > time.time()):
+                or rf.get("owner") not in mine or BACKOFF.get(f"fact:{rf['id']}", 0) > time.time()):
             continue
         st = investigate._runs.get(investigate.occurrence(domain.name, rf)) or {}
         if st.get("phase") != "finished" or st.get("status") != "proven" or st.get("fix_failed") or st.get("stuck"):
@@ -252,13 +260,13 @@ def measured_roots(s: Signals, domain: Domain, skip: set[str] | tuple = ()) -> l
     unmeasured bess-drops investigation)."""
     from TossiANAF_core import causality, investigate
     ca = getattr(s, "causal", None) or causality.analyze(s.facts)
-    mine = _OWNER.get(target.role_of(domain.name), domain.name)
+    mine = _owned(domain.name)
     by_id = {f["id"]: f for f in s.facts}
     out = []
     for r in _repairable(ca.get("roots") or [], by_id):
         rf = r["fact"]
         if (rf.get("event") or not rf.get("cause_measured") or rf.get("status") != "fail" or rf["id"] in skip
-                or rf.get("owner") != mine or BACKOFF.get(f"fact:{rf['id']}", 0) > time.time()):
+                or rf.get("owner") not in mine or BACKOFF.get(f"fact:{rf['id']}", 0) > time.time()):
             continue
         out.append(measured_diagnosis(domain, s.facts, r))
     return out
@@ -350,6 +358,8 @@ def awaiting_diagnosis(d: Diagnosis, domain: Domain) -> str:
 
 def _publish(agent: str, d: Diagnosis, ca: dict) -> None:
     """Hand the diagnosis to the master's store (best-effort) — the judge shows every agent's diagnosis."""
+    if config.SHADOW:                   # watching beside the agent it will replace: its diagnosis stays its own
+        return
     import urllib.request
     from TossiANAF_core import actgate, datapath
     body = json.dumps({"agent": agent, "ts": time.time(), "fault_id": d.fault_id, "root_cause": d.root_cause,
