@@ -73,7 +73,7 @@ class Servers(unittest.TestCase):
             d2.targets_of.find("edge1")
         self.assertIn("not reached yet", str(cm.exception))
 
-    def test_the_selection_is_kept_and_cannot_change_during_a_job(self):
+    def test_the_selection_is_kept_and_another_server_can_be_chosen_during_a_job(self):
         w, d = setup()
         self.assertEqual(d.selected(), "host")
         d.select("edge1")
@@ -82,9 +82,12 @@ class Servers(unittest.TestCase):
         with self.assertRaises(ValueError):
             d.select("nowhere")
         job = d.deploy({})
+        d.select("host")                                  # operator 2026-12-07: another server is chosen and checked meanwhile
+        self.assertEqual(d.selected(), "host")
         with self.assertRaises(Busy):
-            d.select("host")
+            d.deploy({})                                  # a second deploy still waits for the first
         finish(d, job)
+        self.assertEqual(job.target, "edge1")             # the job stayed on the server it was started for
 
 
 class Runners(unittest.TestCase):

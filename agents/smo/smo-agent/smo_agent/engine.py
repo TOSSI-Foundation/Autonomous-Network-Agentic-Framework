@@ -264,9 +264,9 @@ class Deployer:
                 "servers": [{k: t[k] for k in ("name", "address", "user", "port", "host", "connected", "reachable") if k in t} for t in ts]}
 
     def select(self, name: str) -> None:
+        """The server the page shows. A running job keeps its own server (_tl), so another one can be chosen and checked
+        meanwhile (operator 2026-12-07); a second deploy still waits for the first (_start)."""
         self._target(name)
-        if self.job:
-            raise Busy("a job is running: the server cannot be changed now")
         (self.cfg.state_dir / "target").write_text(name)
 
     def pods(self) -> dict | None:
@@ -858,11 +858,25 @@ class Deployer:
             job.log("(no crictl on this server: the kubelet pulls the images during the install)")
             return True
         pulled, here, failed = pull.parse(out)
-        if rc != 0 or failed or len(pulled) + len(here) < len(refs):
+        # one image the line dropped no longer fails the whole deploy (operator 2026-12-07: 69 of 70 pulled, one TLS
+        # timeout, 28 min lost): what failed for the line gets a second round, one at a time, now that the line is free
+        again = [r for r, w in failed.items() if not pull.missing(w)]
+        if again and not job.cancelled:
+            job.log(f"{len(again)} of {len(refs)} could not be pulled in the first round: asked again, one at a time")
+            rc, out2 = job.runner.run(pull.script(again, parallel=1), pull.TIMEOUT_S, on_line=show)
+            if job.cancelled:
+                return False
+            p2, h2, f2 = pull.parse(out2)
+            pulled, here = pulled + p2, here + h2
+            failed = {**{r: w for r, w in failed.items() if r not in again}, **f2}
+        if failed or len(pulled) + len(here) < len(refs):
+            gone = [r for r, w in failed.items() if pull.missing(w)]
             why = "; ".join(f"{r}: {w}" for r, w in list(failed.items())[:3]) or f"the pull stopped (exit {rc})"
-            self._fail(job, f"{len(failed) or len(refs) - len(pulled) - len(here)} of {len(refs)} images could not be pulled from "
-                            f"Docker Hub ({why}). Docker Hub limits how fast one internet address may pull without a login: "
-                            "deploy again later; nothing was installed")
+            hint = (f"{', '.join(gone[:4])} {'is' if len(gone) == 1 else 'are'} not on Docker Hub ({self.hub}): {images.PUSH_HINT}, then deploy again"
+                    if gone else "Docker Hub or this server's line did not answer for them, even after waiting. "
+                    f"The {len(pulled) + len(here)} images pulled stay on the server: deploy again and only the missing ones are pulled")
+            self._fail(job, f"{len(failed) or len(refs) - len(pulled) - len(here)} of {len(refs)} images could not be pulled ({why}). "
+                            f"{hint}; nothing was installed")
             return False
         job.log(f"every image is here: {len(pulled)} pulled now, {len(here)} here already")
         return True

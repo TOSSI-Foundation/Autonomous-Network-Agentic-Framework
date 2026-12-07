@@ -62,7 +62,7 @@ class Step(unittest.TestCase):
         log = job.log_path.read_text()
         self.assertEqual(job.state, "failed")
         self.assertIn(f"NOT pulled: {bad}", log)
-        self.assertIn("could not be pulled from Docker Hub", log)
+        self.assertIn("could not be pulled", log); self.assertIn("is not on Docker Hub", log)
         self.assertNotIn("== Install the prerequisites", log)
         self.assertEqual(w.ran("install"), 0)
 
@@ -93,3 +93,6 @@ echo ok
         self.assertIn("Docker Hub did not answer (TLS handshake timeout)", out)
         self.assertEqual(list(failed), ["a/gone:1"])
         self.assertEqual(open(os.path.join(d, "n-docker.io_a_gone_1")).read().strip(), "1")      # not found: asked once
+        self.assertTrue(pull.missing(failed["a/gone:1"]))
+        self.assertFalse(pull.missing("net/http: TLS handshake timeout"))
+        self.assertIn("par=${TOSSI_PULL_PARALLEL:-1}", pull.script(["a/b:1"], parallel=1))
