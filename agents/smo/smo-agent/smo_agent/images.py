@@ -179,7 +179,7 @@ def check_script(targets: list[str]) -> str:
         scopes = "".join(f"&scope=repository:{t.rsplit(':', 1)[0]}:pull" for t in chunk)
         lines.append(f"tok=$(curl -s -m 20 'https://auth.docker.io/token?service=registry.docker.io{scopes}' | sed -n 's/.*\"token\": *\"\\([^\"]*\\)\".*/\\1/p')")
         lines.append('[ -n "$tok" ] || { echo "TOKEN 000"; exit 0; }')
-        lines.append(f"for ref in {' '.join(chunk)}; do")
+        lines.append(f"for ref in {' '.join(chunk)}; do (")      # every image asked at the same time: ( ... ) & then wait
         lines.append("  repo=${ref%:*}; tag=${ref##*:}; code=000")
         lines.append("  for try in 1 2 3; do")
         lines.append("    code=$(curl -s -m 20 -I -o /dev/null -w '%{http_code}' -H \"Authorization: Bearer $tok\" "
@@ -187,7 +187,8 @@ def check_script(targets: list[str]) -> str:
         lines.append("    case $code in 200|401|403|404) break;; esac; sleep ${TOSSI_HUB_RETRY_S:-2}")
         lines.append("  done")
         lines.append('  echo "$ref $code"')
-        lines.append("done")
+        lines.append(") & done")
+        lines.append("wait")
     return "\n".join(lines) + "\n"
 
 

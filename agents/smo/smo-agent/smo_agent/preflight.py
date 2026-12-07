@@ -257,12 +257,13 @@ def run_checks(cfg, sh, kube: str, flavour: str, target: str, owned: bool = Fals
         add(f"Helm plugin {p}", "installed", "installed" if p in have else "missing", p in have, "layer-0/0-setup-helm3.sh installs it.", fixable=True)
 
     # a server on the internet that is slow for a moment is not "unreachable": up to three tries, 20 s each, before it is said
-    for host, url in ([] if quick else REACH):
-        rc, out = sh(_TRIES.format(cmd=f"curl -sS -m 20 -o /dev/null -w '%{{http_code}}' {url}"), 80)
+    # all asked at the same time (operator 2026-12-06: Check took ages): a slow line costs one host's time, not the sum of them all
+    regs = [] if quick else list(cfg.registries)
+    rcs = _reach_all(sh, [url for _, url in ([] if quick else REACH)] + [f"https://{reg}/v2/" for reg in regs])
+    for (host, url), rc in zip([] if quick else REACH, rcs):
         add(f"Reach {host}", "reachable", "reachable" if rc == 0 else "no answer", rc == 0, "Allow this server to reach it (firewall, proxy).")
     # the registries the SMO's images come from (read off the pods of a live SMO): a 401 is the registry asking to log in, which is an answer
-    for reg in ([] if quick else cfg.registries):
-        rc, out = sh(_TRIES.format(cmd=f"curl -sS -m 20 -o /dev/null -w '%{{http_code}}' https://{reg}/v2/"), 80)
+    for reg, rc in zip(regs, rcs[len(rcs) - len(regs):]):
         add(f"Registry {reg}", "reachable (the SMO's images are pulled from it)", "reachable" if rc == 0 else "no answer", rc == 0,
             "Allow the cluster's nodes to reach it (firewall, proxy), or give them a mirror.")
 
@@ -388,6 +389,23 @@ def _shared_cluster(cfg, sh, kube, checks, add, nodes, pods, ready, cpu, mem, us
                      f"storage class {SMO_STORAGE_CLASS} and OpenEBS (volumes under /dockerdata)", "the CRDs of Strimzi and the MariaDB operator"],
             "leaves": ("every other namespace, workload, volume and the cluster's own settings: " + ", ".join(others[:6]) + (" ..." if len(others) > 6 else "")) if others
             else "nothing else runs here"}
+
+
+def _reach_all(sh, urls: list[str]) -> list[int]:
+    """One exit code per URL (0 = it answered). Every URL is asked at the same time, each with its own three tries."""
+    if not urls:
+        return []
+    jobs = []
+    for i, url in enumerate(urls):
+        try3 = _TRIES.format(cmd=f"curl -sS -m 20 -o /dev/null -w '%{{http_code}}' {url}")
+        jobs.append(f'( ( {try3} ) >/dev/null 2>&1; echo "@@ {i} $?" ) &')
+    _, out = sh("\n".join(jobs) + "\nwait\n", 100)
+    rcs = [1] * len(urls)                                 # a URL with no line back did not answer
+    for ln in (out or "").splitlines():
+        p = ln.split()
+        if len(p) == 3 and p[0] == "@@" and p[1].isdigit() and p[2].isdigit() and int(p[1]) < len(urls):
+            rcs[int(p[1])] = int(p[2])
+    return rcs
 
 
 def _hub_images(cfg, sh, sel: dict, add) -> None:
