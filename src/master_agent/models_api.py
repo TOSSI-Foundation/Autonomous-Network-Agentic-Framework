@@ -46,7 +46,7 @@ def _planner_keys(url: str, model: str, key: str) -> dict:
 
 
 def _url(u: str) -> str:
-    """'100.95.194.6:8084' or 'http://100.95.194.6:8084' -> 'http://100.95.194.6:8084/v1'."""
+    """'192.0.2.10:8084' or 'http://192.0.2.10:8084' -> 'http://192.0.2.10:8084/v1'."""
     u = (u or "").strip().rstrip("/")
     if u and "://" not in u:
         u = "http://" + u

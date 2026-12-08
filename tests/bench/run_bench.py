@@ -33,10 +33,10 @@ os.environ.update(TOSSIANAF_TOOLGATEWAY_DEV="1", TOSSIANAF_MASTER_LEASE="off", A
                   TOSSIANAF_JSON_LOG="off", AGENT_MEMORY_PATH=os.path.join(_TMP, "skillhub.db"),
                   TOSSIANAF_LLM_IO_LOG=os.path.join(_TMP, "llm-io.jsonl"))
 # the same endpoints the agents use (their ConfigMap tossi-anaf-config); override through the same variables
-os.environ.setdefault("A2AT_LLM_BASE_URL", "http://100.95.194.6:8084/v1")
+os.environ.setdefault("A2AT_LLM_BASE_URL", "http://100.64.0.10:8084/v1")
 os.environ.setdefault("A2AT_LLM_MODEL", "qwen3-coder-next")
 os.environ.setdefault("A2AT_LLM_API_KEY", "none")
-os.environ.setdefault("DIAG_LLM_BASE_URL", "http://100.95.194.6:8081/v1")
+os.environ.setdefault("DIAG_LLM_BASE_URL", "http://100.64.0.10:8081/v1")
 os.environ.setdefault("DIAG_LLM_MODEL", "/Users/vr_team/AI_Stuff/models/TelecomGPT-R1-MLX-bf16")
 
 import TossiANAF_core  # noqa: E402

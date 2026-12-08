@@ -53,11 +53,11 @@ data:
   LOGURU_LEVEL: "WARNING"            # quiet the workflow-engine transport INFO spam; keep [TAG] lines clear
   PROM_URL: "http://prometheus-operated.monitoring:9090"
   LOKI_URL: "http://loki.monitoring:3100"
-  A2AT_LLM_BASE_URL: "http://100.95.194.6:8084/v1"   # Mac Studio (Tailscale) — Qwen3-Coder-Next
+  A2AT_LLM_BASE_URL: ""                             # set: the OpenAI-compatible LLM server, e.g. http://<host>:8084/v1
   A2AT_LLM_MODEL: "qwen3-coder-next"                  # tool-calling + 256K ctx, returns clean JSON
   A2AT_LLM_API_KEY: "none"
   # optional deep telecom RCA specialist (TelecomGPT-R1); diagnosis.py can target it:
-  DIAG_LLM_BASE_URL: "http://100.95.194.6:8082/v1"                       # TelecomGPT-R1 4-bit (bf16 :8081 down)
+  DIAG_LLM_BASE_URL: ""                                                  # optional: TelecomGPT-R1 server, e.g. http://<host>:8082/v1
   DIAG_LLM_MODEL: "/Users/vr_team/AI_Stuff/models/TelecomGPT-R1-MLX-4bit"
   REGISTRY_CENTER_HOST: "tossi-anaf-registry.tossi-anaf"
   REGISTRY_CENTER_PORT: "5000"

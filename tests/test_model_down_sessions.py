@@ -37,7 +37,7 @@ def _diag() -> Diagnosis:
 
 def test_no_decision_because_the_model_is_unreachable_is_model_down_not_exhausted(monkeypatch):
     def unreachable(ctx, domain, observations, similar, deep=False):
-        remediation._MODEL_DOWN.set("LLMUnavailable: LLM http://100.95.194.6:8084/v1 unreachable (Connection refused)")
+        remediation._MODEL_DOWN.set("LLMUnavailable: LLM http://100.64.0.10:8084/v1 unreachable (Connection refused)")
         return {}
 
     monkeypatch.setattr(remediation, "_react_decide", unreachable)

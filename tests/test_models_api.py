@@ -76,7 +76,7 @@ def test_save_keeps_what_answers_in_the_agents_secret_and_never_what_does_not(se
 
 
 def test_a_tailscale_or_lan_server_is_local_a_provider_is_online():
-    assert models_api.kind("http://100.95.194.6:8084/v1") == "local"
+    assert models_api.kind("http://100.64.0.10:8084/v1") == "local"
     assert models_api.kind("192.168.1.20:8000") == "local"
     assert models_api.kind("https://api.openai.com/v1") == "online"
 
