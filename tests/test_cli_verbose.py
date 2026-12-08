@@ -37,7 +37,7 @@ def test_image_downloads_are_said_once_each(monkeypatch):
     cli._watch_images(["kubectl"], steps, Once())
     lines = out.getvalue().splitlines()
     assert lines == ["      image: downloading docker.io/library/mongo:7.0 (tossi-nms/mongodb-0)",
-                     "      image: downloaded docker.io/library/mongo:7.0 in 6m49s"]
+                     "      image: downloaded docker.io/library/mongo:7.0 in 6 min 49 s"]
 
 
 def test_verbose_prints_every_task_line():

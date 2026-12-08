@@ -241,6 +241,7 @@ class _Steps:
 
     def image(self, what: str, img: str, where: str = "", took: str | None = None, msg: str = "") -> None:
         """An image download Kubernetes reported (what: pulling | pulled | failed)."""
+        took = _show_took(took)
         with self.lock:
             if not self.tty:
                 if self.verbose:
@@ -250,11 +251,12 @@ class _Steps:
                 return
             if not self.open and not self.verbose:
                 return
-            short = img if self.verbose else img.rsplit("/", 1)[-1]
+            short = img if self.verbose else _show_image(img)
             self._take_task()                              # the task that waits on it first, then the download
             self._add(f"downloading {short}" if what == "pulling" else
                       f"downloaded {short}" + (f" in {took}" if took else "") if what == "pulled" else msg[:200])
             self._draw()
+
 
     def __call__(self, msg: str = "") -> None:
         with self.lock:
@@ -540,3 +542,27 @@ def _main(argv=None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def _show_image(img: str) -> str:
+    """An image as the screen shows it: its name and tag, without the registry, account and digest (operator
+    2026-12-08: "nms:1.0.0@sha256:46b6...", a pin the screen need not repeat). docker.io/tossifoundation/nms:1.0.0@sha256:..
+    -> nms:1.0.0"""
+    return img.split("@", 1)[0].rsplit("/", 1)[-1] or img
+
+
+def _show_took(took: str | None) -> str | None:
+    """Kubernetes' duration (Go's "1m21.241s", "21.772s", "350ms", "1h2m3s") as the rest of the screen writes one:
+    1 min 21 s, 22 s, 0.4 s, 1 h 2 min. Anything else as it came."""
+    if not took:
+        return took
+    m = re.fullmatch(r"(?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?", took)
+    if not m or not any(m.groups()):
+        return took
+    h, mi = int(m.group(1) or 0), int(m.group(2) or 0)
+    sec = float(m.group(3) or 0) / (1000 if m.group(4) == "ms" else 1)
+    if h:
+        return f"{h} h {mi} min" if mi else f"{h} h"
+    if mi:
+        return f"{mi} min {round(sec)} s" if round(sec) else f"{mi} min"
+    return f"{sec:.1f} s" if sec < 1 else f"{round(sec)} s"
