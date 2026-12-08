@@ -29,7 +29,7 @@ class Unms(unittest.TestCase):
     def test_helm_settings_follow_the_aif_box(self):
         on = unms.helm_args("smo1", aif=True, aif_home="/var/lib/tossi-aif/AgentIdentityFabric")
         self.assertIn("aif.enabled=true", on)
-        self.assertIn("image.tag=3349254", on)
+        self.assertIn("image.tag=1.0.0", on)
         self.assertIn("aif.enabled=false", unms.helm_args("smo1", aif=False))
 
 

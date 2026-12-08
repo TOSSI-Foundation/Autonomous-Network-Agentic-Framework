@@ -20,7 +20,7 @@ from pathlib import Path
 CHART = Path(__file__).parent / "charts" / "tossi-unms"
 RELEASE = NAMESPACE = "tossi-unms"
 SECRET = "tossi-unms"
-IMAGE = "docker.io/coranlabs/unms:3349254"   # on the coRAN Labs Docker Hub (2026-12-08)
+IMAGE = "docker.io/coranlabs/unms:1.0.0"   # on the coRAN Labs Docker Hub (2026-12-08)
 PORT = 3000
 TOOL_PORT = 8181
 PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
