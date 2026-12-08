@@ -102,7 +102,7 @@ The SMO can go on **this server** or on **another server the TOSSI agents reach 
 way the core's deploy agent does it: the list comes from the Tossi ANAF master, and the agents' own key reaches them. Nothing has to be
 installed on that server first: the agent clones `it/dep` there, installs what is missing and, on a server with no Kubernetes, installs
 it. Without a master (a lab), the servers are those in `servers.json` in the state folder:
-`{"servers": [{"name": "edge1", "address": "192.168.1.130", "user": "root", "port": 22}]}`. A user other than root needs passwordless sudo.
+`{"servers": [{"name": "edge1", "address": "192.0.2.130", "user": "root", "port": 22}]}`. A user other than root needs passwordless sudo.
 
 - Every command runs **on the chosen server** (`kubectl`, `helm`, the `it/dep` scripts, writing the flavour), over SSH, as a script in a
   private file that is removed when it ends: a command that reads stdin cannot swallow the rest, and a password never shows in `ps`.
@@ -156,7 +156,7 @@ name another account; an **empty value means the default**, never "off". An imag
 **Until the images are on the hub a deploy is blocked at the check, and nothing is changed on the server.** The check asks Docker Hub for the
 manifest of every image of the choice (a 200 is there; a 404 or a 401, a tag or a repository that is not there yet or is private, is
 missing; no answer is asked again three times) and names each one that is missing, with *"the admin team must push the images from
-/home/four/sushant/images-oci first"* (their repositories must also be public). Only the images of the components you chose are asked for.
+the images-oci directory first"* (their repositories must also be public). Only the images of the components you chose are asked for.
 
 **The SMO that is running is untouched** by this: the agent only watches an installed SMO. A **reinstall, or a first deploy, needs the images on
 the hub.** The 53 images the recommended choice pulls (and the one more below) are in `images-oci`, with a push script; the Full SMO needs 16 more

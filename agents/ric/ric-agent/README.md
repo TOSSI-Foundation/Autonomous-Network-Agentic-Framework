@@ -15,7 +15,7 @@ The RIC can go on **this server** or on **another server the TOSSI agents reach 
 way the core's deploy agent and the SMO agent do it: the list comes from the Tossi ANAF master (`GET {master}/api/v1/agents/servers/targets`,
 Bearer = the agents' token), and the agents' own key (`/var/lib/tossi-anaf/ssh/id_ed25519` and its `known_hosts`) reaches them.
 **Nothing has to be on that server first**: not ric-dep, not Helm, not kubectl, not even Kubernetes. Without a master (a lab), the
-servers are those in `servers.json` in the state folder: `{"servers": [{"name": "edge1", "address": "192.168.1.130", "user": "root",
+servers are those in `servers.json` in the state folder: `{"servers": [{"name": "edge1", "address": "192.0.2.130", "user": "root",
 "port": 22}]}`. A name, an address or a user that could be an ssh option or a shell word is dropped. A user other than root needs
 passwordless sudo (`sudo -n bash`: it fails at once, it never waits for a password).
 
@@ -141,7 +141,7 @@ may name a different Docker Hub account; an **empty value means the default**, i
 
 **Until the admin team has pushed the images, a deploy is blocked at the check.** The check "Images exist" asks Docker Hub for the manifest of each of the
 18 images (three tries each); every one that is missing is named, with the instruction *"the admin team must push the images from
-`/home/four/sushant/images-oci` first"* (`push-with-skopeo.sh` or `push-with-ctr.sh` there; the repositories must be public). The deploy stops there:
+the images-oci directory first"* (`push-with-skopeo.sh` or `push-with-ctr.sh` there; the repositories must be public). The deploy stops there:
 nothing is fetched, installed, patched or changed on the server, and the agent does **not** fall back to the original registries. With the hub as the
 only registry, only `registry-1.docker.io` has to be reachable (the checks for the Nexus, GHCR and quay.io registries are gone).
 

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-# the UNMS image (github sushantmundepi/unified_dashboard: portal, API and agents in one container)
+# the UNMS image (portal, API and agents in one container)
 image:
   repository: docker.io/coranlabs/unms
   tag: "1.0.0"

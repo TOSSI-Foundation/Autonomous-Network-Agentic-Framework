@@ -351,7 +351,7 @@ def main() -> int:
     helm = Helm(work)
     helm.prepare()
     dep = Path(tempfile.mkdtemp(prefix="smo-hub-dep-"))
-    src = Path(os.environ.get("IT_DEP", "/home/four/sushant/it-dep")) / "smo-install" / "helm-override"
+    src = Path(os.environ.get("IT_DEP", "it-dep")) / "smo-install" / "helm-override"
     shutil.copytree(src, dep / "smo-install" / "helm-override")
     d = derive(helm, dep)
     print(f"onap: {sum(1 for _ in leaves(d['onap']))} values, oran: {sum(1 for _ in leaves(d['oran']))} values, {len(d['sources'])} images rendered")

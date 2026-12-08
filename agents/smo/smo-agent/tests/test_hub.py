@@ -350,7 +350,7 @@ class Deploy(Base):
         self.assertIn(f"{HUB}/sdnc-image:2.6.1", block)
         self.assertIn(f"{HUB}/kubectl:1.25.15", block)
         self.assertIn("2 of 70 are not on", block)
-        self.assertIn("the admin team must push the images from /home/four/sushant/images-oci first", block)
+        self.assertIn("the admin team must push the images from the images-oci directory first", block)
 
     def test_a_repository_that_is_not_there_yet_is_missing_too(self):
         w, d = self.world("ok")
@@ -377,7 +377,7 @@ class Deploy(Base):
         st = d.state()
         self.assertEqual(st["phase"], "failing")
         self.assertIn(f"{HUB}/mariadb:11.1.2", st["reason"])
-        self.assertIn("the admin team must push the images from /home/four/sushant/images-oci first", st["reason"])
+        self.assertIn("the admin team must push the images from the images-oci directory first", st["reason"])
         self.assertEqual(self.hub_files(w), before)                                      # no flavour folder
         self.assertEqual([x for x in w.calls("git") if "clone" in x or " apply " in f" {x} "], [])
         self.assertEqual([x for x in w.calls("helm") if x.split()[0] in ("upgrade", "install", "deploy", "repo", "plugin") and x != "plugin list"], [])   # only reads

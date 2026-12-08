@@ -25,9 +25,8 @@ KINDS = ("Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod", "Rep
 
 
 def find_checkout(sha: str) -> Path | None:
-    """A ric-dep checkout at `sha` to render from: TOSSI_RIC_TEST_DEP, else the usual places on this machine."""
+    """A ric-dep checkout at `sha` to render from: TOSSI_RIC_TEST_DEP."""
     cands = [os.environ.get("TOSSI_RIC_TEST_DEP", "")]
-    cands += [str(p) for p in Path("/tmp").glob("claude-*/**/scratchpad/ric-pristine")][:3] + ["/home/four/sushant/ric-dep"]
     for c in cands:
         if c and (Path(c) / "helm" / "infrastructure").is_dir():
             r = subprocess.run([GIT or "git", "-C", c, "rev-parse", "HEAD"], capture_output=True, text=True, env={**os.environ, "PATH": ORIG_PATH})

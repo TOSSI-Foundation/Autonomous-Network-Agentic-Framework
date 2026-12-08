@@ -169,7 +169,7 @@ class SharedCluster(unittest.TestCase):
             c = check(d)["Images exist"]
             self.assertFalse(c["ok"], name)
             self.assertIn(f"docker.io/{name}:{tag}", c["found"])
-            self.assertIn("/home/four/sushant/images-oci", c["fix"])
+            self.assertIn("the images-oci directory", c["fix"])
 
     def test_the_report_says_what_the_ric_adds_and_what_it_leaves_alone_on_a_shared_cluster(self):
         w, d = setup()

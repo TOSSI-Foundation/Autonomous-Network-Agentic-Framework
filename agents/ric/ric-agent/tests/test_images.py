@@ -178,7 +178,7 @@ class HubCheck(Base):
         self.assertEqual(rep["verdict"], "incompatible")
         pr = [p for p in rep["problems"] if "Images exist" in p["text"]]
         self.assertTrue(pr and f"docker.io/{HUB}/ric-plt-appmgr:0.5.10" in pr[0]["text"], rep["problems"])
-        self.assertIn("The admin team must push the images from /home/four/sushant/images-oci first", pr[0]["fix"])
+        self.assertIn("The admin team must push the images from the images-oci directory first", pr[0]["fix"])
         self.assertIn("never falls back", pr[0]["fix"])
 
     def test_a_repository_that_does_not_exist_yet_answers_401_and_is_missing_not_unknown(self):

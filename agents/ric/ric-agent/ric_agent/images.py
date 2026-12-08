@@ -4,7 +4,7 @@
 
 This is the ONLY way the agent installs the RIC: there is no "off" mode and no fallback to the ONAP, O-RAN SC, quay or GHCR registries. The
 hub is `tossifoundation` (TOSSI_RIC_IMAGE_HUB may name another account; an empty value is the default, never "off"). The images must have been
-pushed by the admin team first (the archives and scripts are in /home/four/sushant/images-oci): a server that cannot find them stops at the
+pushed by the admin team first (the archives and scripts are in the images-oci directory): a server that cannot find them stops at the
 preflight check "Images exist", before anything is installed or changed.
 
 How an image is named there: Docker Hub has no nested paths, so the new name is the LAST part of the source's path (onap/sdnc-image ->
@@ -21,7 +21,7 @@ import copy
 import re
 
 DEFAULT_HUB = "tossifoundation"
-PUSH_FROM = "/home/four/sushant/images-oci"
+PUSH_FROM = "the images-oci directory"
 HUB_RE = re.compile(r"[a-z0-9][a-z0-9_.-]{1,60}")
 
 # (value path, shape, the source image it replaces) for every image the 11 default components render. The source's tag is the chart's own

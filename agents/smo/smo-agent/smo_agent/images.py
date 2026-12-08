@@ -25,7 +25,7 @@ from pathlib import Path
 
 DEFAULT_HUB = "tossifoundation"
 HUB_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,40}$")
-IMAGES_DIR = "/home/four/sushant/images-oci"
+IMAGES_DIR = "the images-oci directory"
 PUSH_HINT = f"the admin team must push the images from {IMAGES_DIR} first"
 HERE = Path(__file__).resolve().parent
 PLACEHOLDER = "@HUB@"
