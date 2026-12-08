@@ -140,3 +140,29 @@ def test_no_nwdaf_metrics_is_no_data_never_a_number(monkeypatch):
         assert k.value is None and k.healthy is None and "no NWDAF metrics" in k.detail
     _metrics(monkeypatch, "nwdaf_mongodb_up 1\n")
     assert domain.nwdaf_slice_dl_bps().detail.startswith("idle:")
+
+
+def test_every_question_names_its_target_ues_as_any_ue(monkeypatch):
+    """NWDAF 2.0 refuses NF_LOAD without tgt-ue (TS 29.520): every question asks about any UE."""
+    import json as _json
+    import urllib.parse as _up
+    seen = []
+
+    class _R:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b"{}"
+
+    def urlopen(url, timeout=10, context=None):
+        seen.append(url)
+        return _R()
+    monkeypatch.setattr(nwdaf.urllib.request, "urlopen", urlopen)
+    nwdaf._CACHE.clear()
+    nwdaf.analytics("NF_LOAD")
+    q = _up.parse_qs(_up.urlparse(seen[-1]).query)
+    assert q["event-id"] == ["NF_LOAD"] and _json.loads(q["tgt-ue"][0]) == {"anyUe": True}

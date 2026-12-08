@@ -28,6 +28,10 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+# a run's lines the NMS gets and last-run.json keeps: all of a run (a core deploy says ~150). Only the last 60 were
+# sent, so the job view lost a run's first steps and its times (operator 2026-12-08: "3 steps, 1 min 55 s" for a 6-min run)
+RUN_LINES = 1000
+
 from deploy_agent import (blueprint, engine, netplan, preflight, questions, ran_contexts, ranlink, runner, selfupdate, server_connect,
                           subscribers, targets, upf_modes, wizard)
 
@@ -68,7 +72,7 @@ class Service:
         try:
             with open(p + ".tmp", "w") as fh:
                 os.chmod(p + ".tmp", 0o600)
-                json.dump({"lines": self.lines[-300:], "last": self.last, "last_target": self.last_target,
+                json.dump({"lines": self.lines[-RUN_LINES:], "last": self.last, "last_target": self.last_target,
                            "last_host": self.last_host, "action": getattr(self, "action", "deploy")}, fh)
             os.replace(p + ".tmp", p)
         except OSError:
@@ -560,7 +564,7 @@ class Service:
         mine = self._mine(t)
         return {"running": busy and mine, "busy_on": (t["name"] if mine else self.last_target) if busy else None,
                 "action": getattr(self, "action", "deploy") if mine else None,
-                "lines": self.lines[-60:] if mine else [],
+                "lines": self.lines[-RUN_LINES:] if mine else [],
                 "last": {k: v for k, v in (self.last or {}).items()
                          if k in ("ok", "changed", "stopped_at", "why", "action", "ended_at")} if mine else {},
                 "started_at": getattr(self, "started_at", 0.0) if busy else None,
@@ -589,7 +593,7 @@ class Service:
         mine = self._mine(t)
         return {"running": busy and mine, "busy_on": (t["name"] if mine else self.last_target) if busy else None,
                 "action": getattr(self, "action", "deploy") if mine else None,     # what runs or ran last: deploy | destroy
-                "lines": self.lines[-60:] if mine else [],
+                "lines": self.lines[-RUN_LINES:] if mine else [],
                 "last": {k: v for k, v in (self.last or {}).items()
                          if k in ("ok", "changed", "stopped_at", "why", "action", "ended_at")} if mine else {},
                 "deployed": st.get("deployed_fingerprint") is not None, "record": d.state().get("record"),
@@ -896,7 +900,7 @@ class Service:
             jobs.append({"id": f"core:{self.started_at}", "kind": "core", "action": action, "name": "TossiCore",
                          "server": self.last_target or "host", "state": "running" if busy else "ok" if last.get("ok") else "failed",
                          "started": self.started_at or None, "ended": None if busy else last.get("ended_at"),
-                         "why": "" if busy else str(last.get("why") or "")[:200], "lines": self.lines[-60:] if busy else []})
+                         "why": "" if busy else str(last.get("why") or "")[:200], "lines": self.lines[-RUN_LINES:] if busy else []})
         pj = self.plan().job
         if pj:
             run = next((x for x in pj.get("steps") or [] if x.get("state") == "running"), None)

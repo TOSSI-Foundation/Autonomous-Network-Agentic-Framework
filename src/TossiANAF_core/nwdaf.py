@@ -52,7 +52,9 @@ def analytics(event_id: str, event_filter: dict | None = None) -> tuple[dict | N
     hit = _CACHE.get(key)
     if hit and time.time() - hit[0] < CACHE_S:
         return hit[1], hit[2]
-    q = {"event-id": event_id}
+    # tgt-ue: whose analytics. NWDAF 2.0 follows TS 29.520 and refuses NF_LOAD without it (live 2026-12-08 three: 400
+    # MANDATORY_QUERY_PARAM_MISSING, every NF_LOAD of the core agent refused); the agents ask about the whole network
+    q = {"event-id": event_id, "tgt-ue": json.dumps({"anyUe": True}, separators=(",", ":"))}
     if event_filter:
         q["event-filter"] = json.dumps(event_filter, separators=(",", ":"))
     try:
