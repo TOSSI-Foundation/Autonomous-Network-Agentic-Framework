@@ -883,6 +883,51 @@ class Service:
             cached = self._platform_plan = (time.time(), steps)
         return 200, {"installed": True, "steps": cached[1], "jobs": jobs}
 
+    # Every job this agent runs, or ran last, in one short answer (operator 2026-12-08: the NMS top bar shows every
+    # running deploy job on every page): only what it keeps in memory, so nothing is read on a server and no check runs.
+    # A job: {id, kind, action, name, server, state: running | ok | failed | cancelled, started, ended, step, why};
+    # kind: core | plan | platform | install | mcx | link. The core's lines while it runs, for the NMS to find its step.
+    def jobs_view(self) -> dict:
+        jobs: list[dict] = []
+        busy = bool(self.running and self.running.is_alive())
+        last = self.last or {}
+        if busy or last.get("ended_at"):
+            action = (getattr(self, "action", None) if busy else last.get("action")) or "deploy"
+            jobs.append({"id": f"core:{self.started_at}", "kind": "core", "action": action, "name": "TossiCore",
+                         "server": self.last_target or "host", "state": "running" if busy else "ok" if last.get("ok") else "failed",
+                         "started": self.started_at or None, "ended": None if busy else last.get("ended_at"),
+                         "why": "" if busy else str(last.get("why") or "")[:200], "lines": self.lines[-60:] if busy else []})
+        pj = self.plan().job
+        if pj:
+            run = next((x for x in pj.get("steps") or [] if x.get("state") == "running"), None)
+            jobs.append({"id": f"plan:{pj.get('id')}", "kind": "plan", "action": pj.get("kind") or "deploy", "name": "network",
+                         "server": "", "state": {"interrupted": "failed"}.get(pj.get("state"), pj.get("state")),
+                         "started": pj.get("started"), "ended": pj.get("ended"), "step": (run or {}).get("title", "")})
+        # a platform part or an agent install keeps one time: when it started while it runs, when it ended after
+        for kind, rows in (("platform", self.__dict__.get("platform_jobs") or {}), ("install", getattr(self, "installs", {}))):
+            for name, j in rows.items():
+                busy_ = j.get("state") == "running"
+                jobs.append({"id": f"{kind}:{name}", "kind": kind, "action": j.get("action") or "install", "name": name,
+                             "server": "host", "state": "running" if busy_ else "ok" if j.get("state") == "done" else "failed",
+                             "started": j.get("at") if busy_ else None, "ended": None if busy_ else j.get("at"),
+                             "why": str(j.get("why") or "")[:200]})
+        mj = Service.mcx_job
+        if mj.get("state") in ("running", "done", "failed"):
+            busy_ = mj["state"] == "running"
+            jobs.append({"id": "mcx", "kind": "mcx", "action": "start" if mj.get("want") == "on" else "stop", "name": "MCX",
+                         "server": "", "state": "running" if busy_ else "ok" if mj["state"] == "done" else "failed",
+                         "started": mj.get("at") if busy_ else None, "ended": None if busy_ else mj.get("at"),
+                         "why": str(mj.get("why") or "")[:200]})
+        lj = self._linker.job if self._linker else None
+        if lj:
+            # "prepare:<core>:<server>:<stack>" sets a RAN stack up for a core; any other id connects a running one
+            part = str(lj.get("id") or "").split(":")
+            prep = part[0] == "prepare" and len(part) == 4
+            jobs.append({"id": f"link:{lj.get('id')}", "kind": "link", "action": "prepare" if prep else "connect",
+                         "name": part[3] if prep else str(lj.get("id") or ""), "server": part[2] if prep else "",
+                         "state": lj.get("state"), "started": lj.get("started"), "ended": lj.get("ended")})
+        return {"ok": True, "now": time.time(), "jobs": jobs}
+
     def platform_step(self, step: str, action: str) -> tuple[int, dict]:
         """POST {step, action: install | redeploy}: install runs the step when it is not in place; redeploy runs it even
         when its check passes (what was stopped, deleted or changed by hand comes back as the release has it)."""
@@ -1058,6 +1103,8 @@ def handler(svc: Service, token: str):
                 return self._send(200, svc.plan().view())
             if path.startswith("/api/deploy/plan/jobs/"):     # an earlier plan job by its id (a page's earlier deploy window)
                 return self._send(*svc.plan().job_by_id(path.rsplit("/", 1)[1]))
+            if path == "/api/deploy/jobs":                   # every job this agent runs or ran last (the NMS top bar)
+                return self._send(200, svc.jobs_view())
             if path == "/api/deploy/platform":               # the platform parts the NMS governs: state and jobs
                 return self._send(*svc.platform_view())
             if path == "/api/deploy/agents/install":         # the agent installs asked from the pages, and how they went

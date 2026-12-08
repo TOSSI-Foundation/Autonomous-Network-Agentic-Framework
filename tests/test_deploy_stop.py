@@ -224,3 +224,48 @@ def test_the_nms_installs_and_redeploys_the_platform_parts_it_governs():
     svc._platform = lambda: None
     assert svc.platform_step("agents", "install")[0] == 409
     assert svc.platform_view()[1]["installed"] is False
+
+
+def test_every_job_of_the_deploy_agent_in_one_short_answer():
+    """Operator 2026-12-08: the NMS top bar shows every running deploy job. GET /api/deploy/jobs answers from memory only:
+    the core's run, the network plan, platform parts, agent installs, MCX and a RAN link, each with its state and times."""
+    from deploy_agent import api
+    svc = api.Service.__new__(api.Service)
+    svc.running, svc.last, svc.lines, svc.started_at, svc.last_target, svc.action = None, {}, [], 0.0, None, "deploy"
+    svc._linker = None
+
+    class Plan:
+        job = None
+    svc._plan = Plan()
+    api.Service.mcx_job = {"state": "none"}
+    assert svc.jobs_view()["jobs"] == []                                   # nothing ran: nothing said
+
+    class Alive:
+        def is_alive(self):
+            return True
+    svc.running, svc.started_at, svc.last_target, svc.lines = Alive(), 100.0, "seven", ["10:00:00 TossiCore …"]
+    Plan.job = {"id": "p1", "state": "running", "started": 90.0, "ended": None,
+                "steps": [{"title": "TossiCore", "state": "ok"}, {"title": "Near-RT RIC", "state": "running"}]}
+    svc.platform_jobs = {"agents": {"state": "done", "action": "redeploy", "why": "", "at": 50.0}}
+    svc.installs = {"tossi-smo-deploy": {"state": "running", "why": "", "step": "smo-agent", "at": 80.0}}
+    api.Service.mcx_job = {"state": "failed", "want": "on", "at": 70.0, "why": "no image"}
+
+    class Linker:
+        job = {"id": "prepare:host:seven:rfsim", "state": "running", "lines": [], "started": 60.0}
+    svc._linker = Linker()
+    by = {j["kind"]: j for j in svc.jobs_view()["jobs"]}
+    assert by["core"] == {"id": "core:100.0", "kind": "core", "action": "deploy", "name": "TossiCore", "server": "seven",
+                          "state": "running", "started": 100.0, "ended": None, "why": "", "lines": ["10:00:00 TossiCore …"]}
+    assert by["plan"]["state"] == "running" and by["plan"]["step"] == "Near-RT RIC"
+    assert by["platform"] | {} == {"id": "platform:agents", "kind": "platform", "action": "redeploy", "name": "agents",
+                                   "server": "host", "state": "ok", "started": None, "ended": 50.0, "why": ""}
+    assert by["install"]["state"] == "running" and by["install"]["started"] == 80.0 and by["install"]["ended"] is None
+    assert by["mcx"]["action"] == "start" and by["mcx"]["state"] == "failed" and by["mcx"]["why"] == "no image"
+    assert by["link"]["action"] == "prepare" and by["link"]["name"] == "rfsim" and by["link"]["server"] == "seven"
+    # the core run ended: its outcome and end time, no lines; a plan the agent's restart cut short is failed
+    svc.running, svc.last = None, {"ok": False, "why": "helm failed", "action": "destroy", "ended_at": 200.0}
+    Plan.job = {**Plan.job, "state": "interrupted"}
+    by = {j["kind"]: j for j in svc.jobs_view()["jobs"]}
+    assert (by["core"]["state"], by["core"]["action"], by["core"]["ended"], by["core"]["lines"]) == ("failed", "destroy", 200.0, [])
+    assert by["plan"]["state"] == "failed"
+    api.Service.mcx_job = {"state": "none"}
