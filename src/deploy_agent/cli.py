@@ -252,6 +252,10 @@ class _Steps:
             if not self.open and not self.verbose:
                 return
             short = img if self.verbose else _show_image(img)
+            # which stack it is for: every download on the server shows under the running step (operator
+            # 2026-12-08: "why is my NMS downloading the UPF image?" - it was the core's, deployed at the same time)
+            ns = where.split("/", 1)[0] if where else ""
+            short += f" (for {ns})" if ns and not self.verbose else ""
             self._take_task()                              # the task that waits on it first, then the download
             self._add(f"downloading {short}" if what == "pulling" else
                       f"downloaded {short}" + (f" in {took}" if took else "") if what == "pulled" else msg[:200])

@@ -97,9 +97,9 @@ def test_a_terminal_shows_each_step_compose_style(monkeypatch):
     steps.image("pulling", "docker.io/library/mongo:7.0", "tossi-nms/mongodb-0")
     steps.progress("NMS", "its database running")
     mid = _screen(out.getvalue())
-    assert mid[-3:] == ["    ├─ NMS and its database applied", "    ├─ downloading mongo:7.0",
+    assert mid[-3:] == ["    ├─ NMS and its database applied", "    ├─ downloading mongo:7.0 (for tossi-nms)",
                         "    └─ its database running"] or mid[-2:] == ["    ├─ NMS and its database applied",
-                                                                      "    └─ downloading mongo:7.0"], mid
+                                                                      "    └─ downloading mongo:7.0 (for tossi-nms)"], mid
     assert mid[-3].startswith(" ") and "NMS" in "".join(mid)
     clock[0] += 400
     steps.image("pulled", "docker.io/library/mongo:7.0", took="6m49s")

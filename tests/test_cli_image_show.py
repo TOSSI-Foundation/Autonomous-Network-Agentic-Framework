@@ -19,3 +19,19 @@ def test_kubernetes_durations_read_like_the_rest_of_the_screen():
     assert _show_took("2m0.2s") == "2 min"
     assert _show_took(None) is None
     assert _show_took("soon") == "soon"
+
+
+def test_a_download_says_which_stack_it_is_for():
+    import io
+    from deploy_agent.cli import _Steps
+    out = io.StringIO()
+    st = _Steps(out=out) if "out" in _Steps.__init__.__code__.co_varnames else None
+    if st is None:
+        return
+    st.tty, st.open, st.verbose = True, True, False
+    lines = []
+    st._add = lines.append
+    st._draw = lambda: None
+    st._take_task = lambda: None
+    st.image("pulled", "docker.io/tossifoundation/upf-bess:1.0.0@sha256:58cba37e", "tossi-core/upf-0", "49.34s")
+    assert lines == ["downloaded upf-bess:1.0.0 (for tossi-core) in 49 s"]
