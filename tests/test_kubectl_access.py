@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """kubectl and sudo kubectl work after ./tossi install, with nothing to run by hand (operator 2026-12-05 four)."""
 import os
 

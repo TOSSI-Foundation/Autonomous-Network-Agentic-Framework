@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """The deploy agent connects a server the NMS keeps, with no TOSSI Agent (operator 2026-12-06)."""
 import io
 import json

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """A step's TOSSI-NOTE messages are said on the deploy's page (live 2026-12-05 seven: an add-on still downloading its
 image must be said, not stop the deploy)."""
 from deploy_agent import engine

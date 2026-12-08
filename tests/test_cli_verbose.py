@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """./tossi install -v: every task on its own line, and the image downloads Kubernetes reports (operator 2026-12-05)."""
 import io
 import json

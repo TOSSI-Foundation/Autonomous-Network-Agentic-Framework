@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 """The master follows the NMS's list of servers; it never empties its registry before the NMS imported (2026-12-06)."""
 from master_agent import servers_api, servers_sync
 
