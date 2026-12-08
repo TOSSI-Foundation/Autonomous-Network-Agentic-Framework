@@ -44,7 +44,7 @@ class UnmsOps(unittest.TestCase):
         self.assertEqual(unms_ops.operators(""), [])
 
     def test_look_reads_the_deployment_and_says_when_nothing_runs(self):
-        dep = {"spec": {"replicas": 1, "template": {"spec": {"containers": [{"image": "docker.io/tossifoundation/unms:3349254", "env": [{"name": "AIF_ENABLED", "value": "true"}]}]}}},
+        dep = {"spec": {"replicas": 1, "template": {"spec": {"containers": [{"image": "docker.io/coranlabs/unms:1.0.0", "env": [{"name": "AIF_ENABLED", "value": "true"}]}]}}},
                "status": {"readyReplicas": 1}}
         ps = "\n".join(f"{n}|{st}|Up|{p}|{d}" for n, st, p, d in [("keycloak", "running", "agent-identity-fabric", aif.HOME), ("peer0.a", "exited", "network", aif.HOME + "/network"),
                                                                   ("dev-peer0.a-cc", "running", "", ""), ("other", "running", "x", "/x")])

@@ -7,7 +7,7 @@ from smo_agent import unms
 
 class Unms(unittest.TestCase):
     def test_the_operator_entry_is_the_one_unms_computes(self):
-        # the same password and salt hashed by UNMS's own scryptSync (node, in the unms:3349254 image), 2026-11-25
+        # the same password and salt hashed by UNMS's own scryptSync (node, in the unms 1.0.0 image), 2026-11-25
         self.assertEqual(unms.operator_entry("admin", "admin", "test-pass-123", salt="00112233445566778899aabbccddeeff"),
                          "admin:admin:00112233445566778899aabbccddeeff:scrypt$e3c78d0441544fcccf0cdbe38ec919f4973ed794e8b7161ebb40d6107fe0e0fc")
 
