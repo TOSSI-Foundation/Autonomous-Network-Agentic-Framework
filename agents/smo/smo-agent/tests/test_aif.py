@@ -42,7 +42,7 @@ if __name__ == "__main__":
 class Compose(unittest.TestCase):
     def test_compose_comes_first_and_does_nothing_when_it_is_there(self):
         import subprocess, tempfile, os
-        self.assertEqual(aif.steps()[0][1], aif.COMPOSE)
+        self.assertEqual([c for _, c in aif.steps()[:2]], [aif.DOCKER, aif.COMPOSE])
         with tempfile.TemporaryDirectory() as d:
             open(os.path.join(d, "docker"), "w").write('#!/bin/sh\necho "Docker Compose version v2.40.3"\n')
             os.chmod(os.path.join(d, "docker"), 0o755)
@@ -79,3 +79,61 @@ class HubImages(unittest.TestCase):
     def test_it_runs_before_the_fabric_network(self):
         titles = [t for t, _ in aif.steps("/x", 8181)]
         self.assertLess(titles.index("its images from our Docker Hub"), next(i for i, t in enumerate(titles) if "Fabric network" in t))
+
+
+class DockerEngine(unittest.TestCase):
+    """The Docker step on a fake server: every tool it calls is a small script in a folder of its own (no real apt or Docker)."""
+
+    def run_step(self, have_docker=False, containerd_io=False, removes="", forward_after="ACCEPT"):
+        d = tempfile.mkdtemp()
+        b = Path(d) / "bin"
+        b.mkdir()
+        for tool in ("id", "grep", "head", "cat", "sleep", "chmod", "cp"):          # only these real tools: no real docker
+            os.symlink(subprocess.run(["bash", "-c", f"command -v {tool}"], capture_output=True, text=True).stdout.strip(), b / tool)
+        log = Path(d) / "log"
+        fake = {
+            "sudo": '[ "$1" = -n ] && shift; exec "$@"',
+            "dpkg-query": f'echo "{"install ok installed" if containerd_io else ""}"',
+            "apt-get": f"""case " $* " in *" -s "*) echo "Inst $*"; [ -n "{removes}" ] && echo "Remv {removes}";; *) echo "apt-get $*" >> {log}; cp {d}/docker.fake {b}/docker;; esac""",
+            "env": 'while case "$1" in *=*) true;; *) false;; esac; do shift; done; exec "$@"',
+            "systemctl": f'echo "systemctl $*" >> {log}',
+            "iptables": f"""case "$1" in -S) if [ -e {b}/docker ]; then echo "-P FORWARD {forward_after}"; else echo "-P FORWARD ACCEPT"; fi;; *) echo "iptables $*" >> {log};; esac""",
+        }
+        (Path(d) / "docker.fake").write_text('#!/bin/sh\necho "Docker Engine 29.1.3"\n')
+        (Path(d) / "docker.fake").chmod(0o755)
+        if have_docker:
+            (b / "docker").write_text('#!/bin/sh\necho "Docker Engine 29.1.3"\n')
+            (b / "docker").chmod(0o755)
+        for name, body in fake.items():
+            (b / name).write_text("#!/bin/sh\n" + body + "\n")
+            (b / name).chmod(0o755)
+        r = subprocess.run(["/bin/bash", "-c", aif.DOCKER], env={"PATH": str(b)}, capture_output=True, text=True)
+        return r.returncode, r.stdout, log.read_text() if log.exists() else ""
+
+    def test_docker_already_there_installs_nothing(self):
+        rc, out, log = self.run_step(have_docker=True)
+        self.assertEqual((rc, out.strip(), log), (0, "Docker Engine 29.1.3", ""))
+
+    def test_ubuntu_containerd_gets_ubuntu_docker(self):
+        rc, out, log = self.run_step()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("install -y -o Dpkg::Options::=--force-confold docker.io", log)
+        self.assertIn("systemctl enable --now docker", log)
+        self.assertTrue(out.strip().endswith("Docker Engine 29.1.3"))
+
+    def test_dockers_containerd_gets_docker_ce(self):
+        rc, out, log = self.run_step(containerd_io=True)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("docker-ce docker-ce-cli", log)
+
+    def test_nothing_is_installed_when_apt_would_remove_a_package(self):
+        rc, out, log = self.run_step(removes="containerd [2.2.1]")
+        self.assertEqual(rc, 1)
+        self.assertIn("would remove", out)
+        self.assertIn("Remv containerd", out)
+        self.assertEqual(log, "")
+
+    def test_a_forward_policy_docker_turned_to_drop_is_put_back(self):
+        rc, out, log = self.run_step(forward_after="DROP")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("iptables -P FORWARD ACCEPT", log)

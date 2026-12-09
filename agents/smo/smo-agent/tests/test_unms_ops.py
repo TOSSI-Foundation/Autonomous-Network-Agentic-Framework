@@ -279,6 +279,8 @@ class Issues(unittest.TestCase):
 
     def test_compose_missing(self):
         self.assertEqual(ids(detect(status(), self.src.name, probe="compose=1\n")[0]), ["compose-missing"])
+        no_docker = detect(status(), self.src.name, probe="docker=1\ncompose=1\n")[0]
+        self.assertEqual([(i["id"], i["title"]) for i in no_docker if i["id"] == "compose-missing"], [("compose-missing", "Docker is missing")])
 
     def test_the_aif_source_is_missing_and_not_fixable(self):
         for source in ("", "/nowhere", tempfile.gettempdir()):

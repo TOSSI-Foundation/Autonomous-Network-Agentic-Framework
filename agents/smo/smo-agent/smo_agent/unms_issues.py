@@ -13,7 +13,7 @@ CRASH = ("CrashLoopBackOff", "Error")
 PULL = ("ImagePullBackOff", "ErrImagePull")
 SOON_S = 3 * 86400
 CERT = f"{aif.HOME}/unms-tool-tls/server.crt"
-PROBE = (f"docker compose version >/dev/null 2>&1; echo compose=$?; "
+PROBE = (f"command -v docker >/dev/null 2>&1; echo docker=$?; docker compose version >/dev/null 2>&1; echo compose=$?; "
          f"[ -s {shlex.quote(CERT)} ] && {{ openssl x509 -checkend 604800 -noout -in {shlex.quote(CERT)} >/dev/null 2>&1; echo cert=$?; }}; true")
 
 
@@ -102,7 +102,10 @@ def creds_issues(st: dict, sh) -> list[dict]:
 def detect(st: dict, sh, source: str = "") -> list[dict]:
     probe = sh(PROBE, 30)[1]
     res = outside_issues(st) + pod_issues(st, sh) + aif_issues(st, probe) + creds_issues(st, sh)
-    if "compose=" in probe and "compose=0" not in probe:
+    if "docker=1" in probe:            # no Docker at all (a Kubernetes server runs containerd alone): the Compose add-on cannot help
+        res.append(issue("compose-missing", "Docker is missing", "This server has no docker command; AIF runs in Docker Compose.",
+                         "Install Docker Engine beside the server's containerd (nothing Kubernetes uses is replaced), then Docker Compose v2."))
+    elif "compose=" in probe and "compose=0" not in probe:
         res.append(issue("compose-missing", "Docker Compose v2 is missing", "docker compose version fails.",
                          "Install Docker Compose v2 (the NMS's own AIF steps need it)."))
     src = Path(source) if source else None
@@ -150,5 +153,5 @@ def fix_steps(id_: str, st: dict) -> list[tuple[str, str]]:
     if id_ == "aif-agent-creds":
         return [("AIF: the agents' credentials readable by UNMS", f"cd {shlex.quote(aif.HOME)} && chown -R 1000:1000 agents/provisioned")] + restart_if(st)
     if id_ == "compose-missing":
-        return [("AIF: Docker Compose v2", aif.COMPOSE)]
+        return [("AIF: Docker Engine", aif.DOCKER), ("AIF: Docker Compose v2", aif.COMPOSE)]
     return []

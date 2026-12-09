@@ -137,6 +137,31 @@ COMPOSE = (
 )
 
 
+# Docker Engine, when the server has none. A Kubernetes server runs containerd without Docker (operator 2026-12-09: four's UNMS
+# with AIF stopped at "docker: command not found", before AIF's own prerequisite script, which installs Docker, could run).
+# Docker comes from the same place as the containerd already here, so Kubernetes keeps its containerd: Ubuntu's containerd ->
+# Ubuntu's docker.io, Docker's containerd.io -> docker-ce. apt is asked first what it would do: if that removes any package,
+# nothing is installed and the step says why. Docker turns the FORWARD policy to DROP when it switches forwarding on itself;
+# if the policy was ACCEPT before (pods, UE traffic), it is put back.
+DOCKER = (
+    'S=""; [ "$(id -u)" = 0 ] || S="sudo -n"; '
+    'if ! command -v docker >/dev/null 2>&1; then '
+    'command -v apt-get >/dev/null 2>&1 || { echo "No Docker on this server and no apt-get to install it: install Docker Engine, then try again"; exit 1; }; '
+    "if dpkg-query -W -f='${Status}' containerd.io 2>/dev/null | grep -q 'ok installed'; then p='docker-ce docker-ce-cli'; else p=docker.io; fi; "
+    'gone=$($S apt-get -s install -y $p 2>&1 | grep "^Remv" | head -5); '
+    'if [ -n "$gone" ]; then echo "Installing $p would remove:"; echo "$gone"; '
+    'echo "Nothing installed: Kubernetes keeps its containerd. Install Docker Engine by hand, then try again."; exit 1; fi; '
+    'fw=$($S iptables -S FORWARD 2>/dev/null | head -1); '
+    'echo "installing $p beside the containerd already here"; '
+    '$S env DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::=--force-confold $p >/dev/null 2>&1 || { echo "apt-get install $p failed"; exit 1; }; '
+    '$S systemctl enable --now docker >/dev/null 2>&1; '
+    'if [ "$fw" = "-P FORWARD ACCEPT" ] && [ "$($S iptables -S FORWARD 2>/dev/null | head -1)" != "$fw" ]; then '
+    '$S iptables -P FORWARD ACCEPT && echo "Docker set the FORWARD policy to DROP: put back to ACCEPT"; fi; '
+    'fi; '
+    'i=0; while ! $S docker version --format "Docker Engine {{.Server.Version}}" 2>/dev/null; do '
+    'i=$((i+1)); [ $i -ge 15 ] && { echo "Docker is installed but its daemon does not answer"; exit 1; }; sleep 2; done'
+)
+
 
 # AIF's images, as its compose files and Fabric's core.yaml name them upstream: every one comes from our Docker Hub instead
 # (operator rule: images only from docker.io/<hub>; name = the last part of the source path, tag unchanged)
@@ -162,6 +187,7 @@ def steps(home: str = HOME, tool_port: int = 8181, hub: str = "tossifoundation")
     h = shlex.quote(home)
     compose = f"docker compose -f docker-compose.yml -f {OVERRIDE}"
     return [
+        ("Docker Engine (installed when missing, beside the server's containerd)", DOCKER),
         ("Docker Compose v2 (installed when missing)", COMPOSE),
         ("its images from our Docker Hub", hub_cmd(home, hub)),
         ("prerequisites (Docker, Go, the Fabric tools)", f"cd {h} && bash scripts/install-prereqs.sh </dev/null"),
