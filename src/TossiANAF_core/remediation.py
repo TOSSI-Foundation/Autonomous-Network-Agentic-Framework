@@ -550,15 +550,25 @@ _READ_PREFIXES = ("ps", "ls", "cat", "grep", "which", "find", "echo", "top", "df
                   "ss", "netstat", "journalctl", "dmesg", "stat", "head", "tail", "wc", "env",
                   "hostname", "uname", "systemctl is-active", "systemctl status", "systemctl list",
                   "systemctl show", "crictl ps", "crictl inspect", "crictl pods", "crictl images",
-                  "crictl stats", "crictl info", "get", "describe", "logs")
+                  "crictl stats", "crictl info", "get", "describe", "logs",
+                  # is it installed, and which version (operator 2026-12-09: "docker-compose version" waited for an approval)
+                  "command -v", "type ", "dpkg -l", "dpkg -s", "dpkg-query", "apt-cache policy", "apt list --installed",
+                  "docker ps", "docker images", "docker info", "docker inspect", "docker logs", "docker compose ps",
+                  "docker compose ls", "docker-compose ps")
+# output thrown away or folded into the screen: not a file write ("ls x 2>/dev/null" used to count as a write)
+_QUIET = re.compile(r"\s*(?:\d?>&\d|(?:\d|&)?>\s*/dev/null)")
+# a tool asked only for its version: "docker compose version", "kubectl version", "containerd --version"
+_VERSION = re.compile(r"[\w./+-]+(\s+(compose|client|server|buildx))?\s+(version|--version)")
 
 
 def _host_readonly(cmd: str) -> bool:
-    c = str(cmd or "").strip().lower()
+    c = _QUIET.sub("", str(cmd or "")).strip().lower()
     if any(w in c for w in _NODE_WRITE):
         return False                                   # contains a write verb -> destructive
     if re.search(r"(^|\s)(--help|-h|help)(\s|$)", c):
         return True                                    # asking a tool for its own usage is a read
+    if _VERSION.fullmatch(c):
+        return True                                    # and for its version
     return any(c.startswith(p) for p in _READ_PREFIXES)  # else read-only only if it's a known read verb
 
 

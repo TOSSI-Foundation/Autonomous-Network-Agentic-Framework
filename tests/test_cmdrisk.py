@@ -72,3 +72,15 @@ def test_a_scoped_kubectl_change_keeps_the_object_as_it_was_for_the_undo():
     u = cmdrisk.snapshot_undo("kubectl", K("patch", "configmap", "c", "-p", "{}"), get)
     assert got == [["get", "configmap/c", "-o", "yaml"]] and u["action"] == "restore-object"
     assert "resourceVersion" not in u["args"]["yaml"] and "a: b" in u["args"]["yaml"]
+
+
+def test_checking_what_is_installed_is_a_read():
+    # operator 2026-12-09: the intent "docker compose v2 on this server" waited for an approval just to look
+    probe = 'docker-compose version 2>&1; which docker-compose 2>&1; docker compose version 2>&1 || echo "docker compose (v2) not found"'
+    assert cmdrisk.classify("node", N(probe))[0] == "read"
+    for c in ("ls /usr/local/lib/docker/cli-plugins 2>/dev/null", "command -v docker", "dpkg-query -W containerd",
+              "apt-cache policy docker.io", "docker info", "kubectl version", "containerd --version"):
+        assert cmdrisk.classify("node", N(c))[0] == "read", c
+    for c in ("helm upgrade --version", "docker compose up -d", "apt-get install -y docker.io",
+              "curl -L https://example.org/x -o /usr/local/bin/docker-compose", "echo 1 > /proc/sys/net/ipv4/ip_forward"):
+        assert cmdrisk.classify("node", N(c))[0] != "read", c
