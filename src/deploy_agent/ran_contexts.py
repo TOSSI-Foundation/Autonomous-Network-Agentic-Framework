@@ -91,9 +91,22 @@ def _write(path: str, doc: dict) -> None:
         raise
 
 
-def refresh(listing: list[dict], run_for, path: str = KUBECONFIG) -> list[str]:
+def names(path: str) -> list[str]:
+    """The contexts of the kubeconfig at path ([] when there is none)."""
+    try:
+        with open(path) as fh:
+            doc = yaml.safe_load(fh) or {}
+    except FileNotFoundError:
+        return []
+    return [str(c.get("name")) for c in doc.get("contexts") or [] if c.get("name")]
+
+
+def refresh(listing: list[dict], run_for, path: str = KUBECONFIG, known: set[str] | None = None) -> list[str]:
     """Every reachable server that runs Kubernetes, as a context of the RAN deploy agent (when it is installed here):
-    -> what was done, one line per server ("five: added", "seven: not added (why)")."""
+    -> what was done, one line per server ("five: added", "seven: not added (why)").
+    `known`: every server name the Servers page has now. A context of a server not in it is taken out (operator
+    2026-12-09: a server stayed on RAN Deploy after it left the Servers page). None (the NMS did not answer): nothing is
+    taken out on a guess. A server still on the page but not connected keeps its context; the NMS shows it greyed out."""
     if not os.path.isdir(os.path.dirname(path)):
         return []                                   # the RAN deploy agent is not installed here
     out = []
@@ -119,4 +132,8 @@ def refresh(listing: list[dict], run_for, path: str = KUBECONFIG) -> list[str]:
             out.append(f"{t['name']}: added")
         except Exception as e:  # noqa: BLE001 — that server is left out; the others go on
             out.append(f"{t['name']}: not added ({type(e).__name__})")
+    if known is not None:
+        for name in names(path):
+            if name != "host" and name not in known and forget(path, name):
+                out.append(f"{name}: removed (no longer on the Servers page)")
     return out

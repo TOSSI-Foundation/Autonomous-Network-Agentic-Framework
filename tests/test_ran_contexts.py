@@ -88,3 +88,21 @@ def test_a_server_whose_kubernetes_was_removed_loses_its_context_but_an_ssh_fail
     assert [c["name"] for c in doc["contexts"]] == ["five"] and [c["name"] for c in doc["clusters"]] == ["five"]
     assert doc["current-context"] == "five"
     assert "three: removed (no Kubernetes there any more)" not in rc.refresh(servers, run_for, path)   # once
+
+
+def test_a_server_off_the_servers_page_loses_its_context_only_when_the_nms_answered(tmp_path):
+    # operator 2026-12-09: seven stayed on RAN Deploy after it left the Servers page
+    path = str(tmp_path / "kubeconfig")
+    for name in ("host", "three", "seven", "nine"):
+        rc.merge(path, rc.from_server(admin(), name, "192.0.2.1"))
+    servers = [{"name": "host", "host": True, "connected": True},
+               {"name": "three", "address": "192.0.2.4", "connected": True},
+               {"name": "nine", "address": "192.0.2.9", "connected": False}]       # on the page, not connected
+
+    def run_for(t):
+        return lambda cmd, timeout=600: (0, admin())
+    rc.refresh(servers, run_for, path)                                                # the NMS did not answer
+    assert sorted(rc.names(path)) == ["host", "nine", "seven", "three"]
+    said = rc.refresh(servers, run_for, path, known={"host", "three", "nine"})
+    assert "seven: removed (no longer on the Servers page)" in said
+    assert sorted(rc.names(path)) == ["host", "nine", "three"]                             # nine kept: shown greyed out

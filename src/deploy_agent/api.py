@@ -1232,7 +1232,9 @@ def follow_release(svc: Service, say=print) -> bool:
 def ran_servers(say=print) -> None:
     """The servers with Kubernetes, as contexts of the TOSSI RAN deploy agent (ran_contexts): said when one is added."""
     try:
-        for line in ran_contexts.refresh(targets.listing(), targets.run_for):
+        ts = targets.listing()
+        known = {str(t.get("name")) for t in ts} if targets.nms_answers() else None   # None: nothing taken out on a guess
+        for line in ran_contexts.refresh(ts, targets.run_for, known=known):
             if not line.endswith(": added") or line not in _said:
                 say(f"TOSSI RAN deploy agent: {line}")
                 _said.add(line)

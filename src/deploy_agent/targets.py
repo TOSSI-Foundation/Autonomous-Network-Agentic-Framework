@@ -55,6 +55,11 @@ def _from_master(opener) -> list[dict]:
     return [t for t in got if isinstance(t, dict) and _NAME.fullmatch(str(t.get("name") or ""))]
 
 
+def nms_answers(opener=urllib.request.urlopen) -> bool:
+    """Whether the NMS answered with its servers: only then is a server missing from listing() really gone."""
+    return _from_nms(opener) is not None
+
+
 def listing(opener=urllib.request.urlopen) -> list[dict]:
     """This host first, then the servers the NMS keeps; the agents' own list only adds a server the NMS has not taken
     over yet (its one-time import waits for the agents). Neither answering: this host only."""
