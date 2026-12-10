@@ -495,6 +495,18 @@ class Deploy(Base):
         self.assertEqual(w.ran(f"install {FULL_FLAVOUR}"), 2)          # cleaned up and installed again
         self.assertEqual(w.ran("uninstall-onap"), 1)
 
+    def test_a_job_the_agent_restart_cut_off_shows_as_failed_not_running(self):
+        w, d = self.world("ok")
+        job = finish(d, d.deploy({}))
+        f = job.dir / "job.json"
+        v = json.loads(f.read_text()); v.update(state="running", rc=None, ended=None); f.write_text(json.dumps(v))
+        d2 = Deployer(d.cfg)
+        j = next(x for x in d2.jobs if x.id == job.id)
+        self.assertEqual((j.state, j.rc), ("failed", 1))
+        self.assertTrue(j.ended)
+        self.assertIn("the agent restarted while this job was running", j.log_path.read_text())
+        self.assertEqual(json.loads(f.read_text())["state"], "failed")      # said once, on disk too
+
     def test_a_blocked_cluster_stops_before_anything_is_installed(self):
         w, d = self.world(k8s="v1.28.4")
         job = finish(d, d.deploy({}))

@@ -216,6 +216,14 @@ class Deployer:
                 j.__dict__.update(id=v["id"], action=v["action"], flavour=v["flavour"], target=v["target"], user=v["user"],
                                   state=v["state"], rc=v["rc"], started=v["started"], ended=v["ended"], steps=v["steps"],
                                   dir=f.parent, log_path=f.parent / "log", runner=Runner(), cancelled=False)
+                if j.state == "running":
+                    # the agent restarted in the middle of it (live 12-10: ./tossi install during a Stop): nothing runs it
+                    # any more, and it would show "running" for ever
+                    j.state, j.rc, j.ended = "failed", j.rc if j.rc not in (None, 0) else 1, j.ended or f.stat().st_mtime
+                    with open(j.log_path, "a") as lf:
+                        lf.write("\n!! the agent restarted while this job was running: it stopped here. Run it again.\n")
+                    v.update(state=j.state, rc=j.rc, ended=j.ended)
+                    f.write_text(json.dumps(v))
             except (OSError, ValueError, KeyError):
                 continue
             self.jobs.append(j)
