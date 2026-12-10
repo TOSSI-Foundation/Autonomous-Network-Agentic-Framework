@@ -67,12 +67,10 @@ def _num(text: str | None) -> float | None:
         return None
 
 
-def aif_info(rows: list[dict], expires_out: str, home: str = aif.HOME) -> dict:
-    ours = aif_rows(rows, home)
-    installed = bool(ours)
-    keep = [dict(r, group=GROUPS[r["project"]]) for r in ours]
-    if installed:
-        keep += [dict(r, group="chaincode") for r in rows if r["name"].startswith("dev-peer")]
+def aif_info(pods: list[dict], expires_out: str, home: str = aif.HOME) -> dict:
+    """The NMS's AIF: its pods on Kubernetes (aif.pods: name, state, status, group)."""
+    installed = bool(pods)
+    keep = pods
     found = dict(l.split(None, 1) for l in expires_out.splitlines() if len(l.split(None, 1)) == 2)
     exp, hours = (_num(found.get(k)) for k in ("expires", "hours"))
     return {"home": home, "installed": installed, "expires": exp, "hours": None if hours is None else int(hours),
@@ -80,7 +78,9 @@ def aif_info(rows: list[dict], expires_out: str, home: str = aif.HOME) -> dict:
 
 
 def outside_aif(rows: list[dict], installed: bool, home: str = aif.HOME) -> dict | None:
-    heads = [r for r in rows if r["project"] == "agent-identity-fabric" and not under(home, r["dir"])]
+    """An AIF in Docker on this server: one installed outside the NMS, or the NMS's own from before AIF moved to
+    Kubernetes (2026-12-10). Either is replaced the same way (its volumes backed up first)."""
+    heads = [r for r in rows if r["project"] == "agent-identity-fabric"]
     if not heads:
         return None
     base = heads[0]["dir"]

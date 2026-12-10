@@ -26,7 +26,9 @@ aif:
   # the tool server's TLS files inside that folder, and the CA of the gateway's client certificate
   toolCert: unms-tool-tls/server.crt
   toolKey: unms-tool-tls/server.key
-  clientCa: network/organizations/fabric-ca/securityorg/ca-cert.pem
+  # AIF's data folder on Kubernetes (its Fabric identities): the gateway's client certificate CA is there
+  data: /var/lib/tossi-aif/data
+  clientCa: /var/lib/tossi-aif/data/organizations/fabric-ca/securityorg/ca-cert.pem
   clientCn: system-provisioner
 # more environment (a model server: LLM_BASE_URL, LLM_MODEL...), as name: value
 env: {}

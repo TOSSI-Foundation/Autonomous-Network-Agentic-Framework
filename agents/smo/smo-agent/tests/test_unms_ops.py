@@ -46,9 +46,8 @@ class UnmsOps(unittest.TestCase):
     def test_look_reads_the_deployment_and_says_when_nothing_runs(self):
         dep = {"spec": {"replicas": 1, "template": {"spec": {"containers": [{"image": "docker.io/coranlabs/unms:1.0.0", "env": [{"name": "AIF_ENABLED", "value": "true"}]}]}}},
                "status": {"readyReplicas": 1}}
-        ps = "\n".join(f"{n}|{st}|Up|{p}|{d}" for n, st, p, d in [("keycloak", "running", "agent-identity-fabric", aif.HOME), ("peer0.a", "exited", "network", aif.HOME + "/network"),
-                                                                  ("dev-peer0.a-cc", "running", "", ""), ("other", "running", "x", "/x")])
-        sh = lambda cmd, t=60: (0, json.dumps(dep)) if "get deploy" in cmd else (0, "192.0.2.2 100.64.0.9 fd00::1\n") if "hostname" in cmd else (0, ps)  # noqa: E731
+        pods = aif_pods("keycloak", "peer0-securityorg", "cc-agentregistry", down=("peer0-securityorg",))
+        sh = lambda cmd, t=60: (0, json.dumps(dep)) if "get deploy" in cmd else (0, "192.0.2.2 100.64.0.9 fd00::1\n") if "hostname" in cmd else (0, pods) if "tossi-aif get pods" in cmd else (0, "")  # noqa: E731
         got = unms_ops.look(sh, "192.0.2.2")
         self.assertEqual((got["installed"], got["ready"], got["aif"], got["aif_containers"], got["aif_total"], got["url"]), (True, True, True, 2, 3, "http://192.0.2.2:3000"))
         self.assertEqual(got["host_ips"], ["192.0.2.2", "100.64.0.9"])
@@ -143,15 +142,27 @@ def pod_json(ready=True, reason="", restarts=0, name="tossi-unms-7d9f-abc"):
                                  {"metadata": {"name": name}, "status": {"phase": "Running", "startTime": "2026-11-26T10:00:00Z", "containerStatuses": [st]}}]})
 
 
+def aif_pods(*apps, down=()):
+    """AIF's pods on Kubernetes, as kubectl -n tossi-aif get pods -o json gives them (labels app=<workload>)."""
+    items = []
+    for a in apps:
+        ok = a not in down
+        st = {"ready": ok, "restartCount": 0, "state": {"running": {}} if ok else {"waiting": {"reason": "CrashLoopBackOff"}}}
+        items.append({"metadata": {"name": f"{a}-5d8-x", "labels": {"app": a}, "creationTimestamp": "2026-12-10T10:00:00Z"},
+                      "status": {"phase": "Running", "startTime": "2026-12-10T10:00:00Z", "containerStatuses": [st]}})
+    return json.dumps({"items": items})
+
+
+OURS_PODS = aif_pods("ca-securityorg", "peer0-securityorg", "cc-agentregistry", "keycloak", "gateway", down=("keycloak",))
 DEPLOY = json.dumps({"spec": {"replicas": 1, "template": {"spec": {"containers": [{"image": "i:1", "env": []}]}}}, "status": {"readyReplicas": 1}})
 OURS_ROWS = "\n".join([row("agent-identity-fabric-gateway-1", "running", "agent-identity-fabric", OURS),
                        row("agent-identity-fabric-keycloak-1", "exited", "agent-identity-fabric", OURS + "/sub"),
                        row("peer0.org1", "running", "network", OURS + "/network"), row("dev-peer0-x", "running"), row("unrelated", "running")])
 
 
-def look_with(rows="", pod="", expires="", units="", deploy=DEPLOY):
+def look_with(rows="", pod="", expires="", units="", deploy=DEPLOY, aif=""):
     sh = HostSh()
-    sh.by = {"get deploy": deploy, "get pods": pod, "docker ps -a": rows, "python3 -c": expires, "systemctl cat": units}
+    sh.by = {"get deploy": deploy, "tossi-aif get pods": aif, "get pods": pod, "docker ps -a": rows, "python3 -c": expires, "systemctl cat": units}
     return unms_ops.look(sh, "192.0.2.2"), sh
 
 
@@ -164,17 +175,17 @@ class LookMore(unittest.TestCase):
         self.assertIsNone(look_with(pod="")[0]["pod"])
 
     def test_our_aif_and_its_containers_are_grouped_and_expiry_and_lifetime_are_read(self):
-        got, _ = look_with(rows=OURS_ROWS, expires="expires 1800000000\nhours 720\n")
+        got, _ = look_with(aif=OURS_PODS, expires="expires 1800000000\nhours 720\n")
         info = got["aif_info"]
         self.assertEqual((info["home"], info["installed"], info["expires"], info["hours"]), (OURS, True, 1800000000, 720))
-        self.assertEqual({c["name"]: c["group"] for c in info["containers"]},
-                         {"agent-identity-fabric-gateway-1": "service", "agent-identity-fabric-keycloak-1": "service",
-                          "peer0.org1": "fabric", "dev-peer0-x": "chaincode"})
+        self.assertEqual({c["name"]: (c["group"], c["state"]) for c in info["containers"]},
+                         {"ca-securityorg": ("fabric", "running"), "peer0-securityorg": ("fabric", "running"), "cc-agentregistry": ("chaincode", "running"),
+                          "keycloak": ("service", "crashloopbackoff"), "gateway": ("service", "running")})
         self.assertEqual(set(info["containers"][0]), {"name", "state", "status", "group"})
         self.assertIsNone(got["outside"]["aif"])
 
     def test_expiry_and_lifetime_are_none_when_unreadable(self):
-        info = look_with(rows=OURS_ROWS, expires="garbage\nhours x\n")[0]["aif_info"]
+        info = look_with(aif=OURS_PODS, expires="garbage\nhours x\n")[0]["aif_info"]
         self.assertEqual((info["expires"], info["hours"]), (None, None))
         self.assertIn("agent.json", unms_view.EXPIRES_CMD)
 
@@ -188,8 +199,9 @@ class LookMore(unittest.TestCase):
                           row("orderer", "running", "network", OLD + "/network"), row("dev-peer0-x", "running")])
         out = look_with(rows=rows)[0]["outside"]["aif"]
         self.assertEqual(out, {"home": OLD, "running": 3, "total": 4})
-        ours_too = rows + "\n" + row("g", "running", "agent-identity-fabric", OURS)
-        self.assertEqual(look_with(rows=ours_too)[0]["outside"]["aif"], {"home": OLD, "running": 2, "total": 3})
+        self.assertEqual(look_with(rows=rows, aif=OURS_PODS)[0]["outside"]["aif"], {"home": OLD, "running": 2, "total": 3})
+        # the NMS's own AIF from before it moved to Kubernetes (2026-12-10) is an old one too
+        self.assertEqual(look_with(rows=row("g", "running", "agent-identity-fabric", OURS))[0]["outside"]["aif"], {"home": OURS, "running": 1, "total": 1})
 
     def test_outside_unms_units(self):
         got, _ = look_with(units="unms-backend active enabled\nunms-frontend inactive disabled\n")
@@ -212,7 +224,7 @@ def ids(found):
 def detect(st, source="", **by):
     from smo_agent import unms_issues
     sh = HostSh()
-    sh.by = {"docker compose version": by.get("probe", "compose=0\n"), "logs deploy": by.get("logs", "boom line\n")}
+    sh.by = {"openssl x509": by.get("probe", ""), "logs deploy": by.get("logs", "boom line\n")}
     return unms_issues.detect(st, sh, source), sh
 
 
@@ -277,10 +289,11 @@ class Issues(unittest.TestCase):
         self.assertEqual(detect(self.aif_status(), self.src.name, probe="compose=0\n")[0], [])
         self.assertEqual(detect(status(), self.src.name, probe="compose=0\ncert=1\n")[0], [])
 
-    def test_compose_missing(self):
-        self.assertEqual(ids(detect(status(), self.src.name, probe="compose=1\n")[0]), ["compose-missing"])
-        no_docker = detect(status(), self.src.name, probe="docker=1\ncompose=1\n")[0]
-        self.assertEqual([(i["id"], i["title"]) for i in no_docker if i["id"] == "compose-missing"], [("compose-missing", "Docker is missing")])
+    def test_no_docker_is_no_issue_any_more(self):
+        # AIF runs on Kubernetes (2026-12-10): a server without Docker is fine
+        self.assertEqual(detect(status(), self.src.name, probe="docker=1\ncompose=1\n")[0], [])
+        from smo_agent import unms_issues
+        self.assertNotIn("compose-missing", unms_issues.IDS)
 
     def test_the_aif_source_is_missing_and_not_fixable(self):
         for source in ("", "/nowhere", tempfile.gettempdir()):
@@ -372,7 +385,7 @@ class Replace(unittest.TestCase):
             self.assertEqual(len(steps), unms_ops.plan_install(True, False, True))
             self.assertTrue(steps[0].startswith("AIF: back up"))
             self.assertTrue(all(s.startswith(("UNMS", "AIF")) for s in steps))
-            self.assertEqual(steps[-3], "AIF: the SDK UNMS signs with")
+            self.assertEqual(steps[-3], "AIF: the SDK UNMS signs with (built in a pod)")
             bad = []
             unms_ops.install(job, lambda j, c, t=0: bad.append(c) or (0, ""), sh, "192.0.2.2", "a-good-password", True, src, owner="x'; y", pre=unms_ops.replace_steps(OLD, "x"))
             self.assertEqual(bad, [])
@@ -400,7 +413,8 @@ class Review(unittest.TestCase):
         self.assertIsNone(look_with(rows=only)[0]["outside"]["aif"])
         mine = "\n".join([row("g", "running", "agent-identity-fabric", OURS), row("n", "running", "network", OURS + "/network"),
                           row("x", "running", "network", "/srv/other/network")])
-        self.assertEqual([c["name"] for c in look_with(rows=mine)[0]["aif_info"]["containers"]], ["g", "n"])
+        self.assertEqual(look_with(rows=mine)[0]["aif_info"]["containers"], [])
+        self.assertEqual(look_with(rows=mine)[0]["outside"]["aif"], {"home": OURS, "running": 2, "total": 2})
 
     def test_the_pod_is_the_newest_live_one(self):
         def p(name, created, phase="Running", gone=False):
@@ -431,7 +445,7 @@ class Review(unittest.TestCase):
     def test_gateway_is_recreated_and_commands_do_not_end_in_true(self):
         from smo_agent import aif, unms_issues
         steps = unms_issues.fix_steps("aif-tool-cert", status())
-        self.assertIn("--force-recreate gateway", steps[1][1])
+        self.assertIn("aif.yml --tags install", steps[1][1])
         for _, c in aif.restart_steps() + aif.start_steps():
             self.assertFalse(c.rstrip().endswith("true"), c)
 

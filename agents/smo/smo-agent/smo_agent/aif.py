@@ -1,41 +1,38 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""AIF, the agent identity gateway UNMS's agents call their tools through, set up on the SMO's server the way AIF
-installs itself (its Makefile: prerequisites, Fabric network, Keycloak, identity service, gateway, agent identities),
-with two differences: its own images come from Docker Hub (docker.io/tossifoundation/aif-*, built from the same commit)
-instead of being built on the server, and the gateway is pointed at UNMS's tool server (mutual TLS, as on the SMO team's
-test server).
+"""AIF, the agent identity gateway UNMS's agents call their tools through, on the SMO's server's Kubernetes: AIF's own
+deploy (its deploy/ folder: `make install`, an Ansible play with its Helm chart, as TOSSI-CORE installs itself), given
+the settings that tie it to UNMS. Nothing of it runs in Docker any more (operator 2026-12-10: everything else runs in
+Kubernetes; AIF and UNMS move there too).
 
-The wiring, both ways:
-  gateway -> UNMS   https://host.docker.internal:<tool port>, trusting UNMS's own server certificate (unms-tool-tls/)
+The wiring, both ways (AIF's Keycloak, identity service and gateway use the node's network, as UNMS does):
+  gateway -> UNMS   https://host.docker.internal:<tool port> (127.0.0.1 in the gateway pod), trusting UNMS's own server
+                    certificate (unms-tool-tls/server.crt, handed to the chart as gateway.downstream_ca_file)
   UNMS -> gateway   UNMS accepts the gateway's client certificate (CN system-provisioner) issued by AIF's security CA
-                    (network/organizations/fabric-ca/securityorg/ca-cert.pem, made by the Fabric network's start)
+                    (<DATA>/organizations/fabric-ca/securityorg/ca-cert.pem, made by the chart's setup Job)
+Every AIF pod runs on UNMS's node: they share its data folder, and the host-side tools (make provision) reach them there.
 
   SOURCE              where the AIF source comes from: a folder on this agent's host or a git URL (TOSSI_AIF_SOURCE)
   definitions(dir)    the UNMS agents' manifests in a source tree (agents/*.yaml, the template excluded)
-  override(...)       docker-compose.tossi.yml: the Docker Hub images, no build, restarts, the gateway -> UNMS link
+  settings(...)       the deploy's settings for this server (vars on top of deploy/vars/aif.yml)
   steps(...)          the shell steps on the server, in order: (title, command)
   shim_cmd(...)       the command that writes <home>/.tossi-bin/make: what UNMS's `make validate-agents` and `make provision-reprovision` reach this agent through
 """
 from __future__ import annotations
 
 import base64
+import json
 import os
 import secrets
 import shlex
 from pathlib import Path
 
 HOME = os.environ.get("TOSSI_AIF_HOME", "/var/lib/tossi-aif/AgentIdentityFabric")      # where AIF lives on the SMO's server (the UNMS chart mounts it)
-REF = "4200a26"
-REGISTRY = "docker.io/tossifoundation"
 # the AIF source: for now the TOSSI-Foundation copy on this agent's host; a git URL once it is published
 SOURCE = os.environ.get("TOSSI_AIF_SOURCE", "")
-APP = ("identity-service", "gateway", "mcp-demo")      # AIF's own images (the rest are the upstream Fabric, Keycloak)
-OVERRIDE = "docker-compose.tossi.yml"
 GO = 'PATH="/usr/local/go/bin:$PATH"'
 TO_UNMS = " && chown -R 1000:1000 agents/provisioned"
 WAIT_ID = "timeout 180 bash -c 'until (exec 3<>/dev/tcp/127.0.0.1/8082) 2>/dev/null; do sleep 2; done' && sleep 5 && "
-PROJECTS = ("agent-identity-fabric", "network")
 SYNC_PATH = "/api/smo/aif/sync"
 SYNC_CMDS = {"validate-agents": "python3 scripts/validate-agents.py",
              "provision-reprovision": f"{GO} make provision-reprovision ARGS=--yes </dev/null{TO_UNMS}"}
@@ -100,18 +97,6 @@ def definitions(src: str) -> list[str]:
     return sorted(p.name for p in d.glob("*.yaml") if p.name != "_template.yaml") if d.is_dir() else []
 
 
-def override(tool_port: int, ref: str = REF, registry: str = REGISTRY) -> str:
-    lines = ["# written by the TOSSI SMO deploy agent: AIF's images from Docker Hub, the gateway calling UNMS", "services:"]
-    for svc in APP:
-        lines += [f"  {svc}:", f"    image: {registry}/aif-{svc}:{ref}", "    pull_policy: always", "    restart: unless-stopped"]
-        if svc == "gateway":
-            lines += ["    environment:", f'      DOWNSTREAM_URL: "https://host.docker.internal:{tool_port}"',
-                      '      DOWNSTREAM_CA: "/app/unms-tool-ca/server.crt"',
-                      "    volumes:", "      - ./unms-tool-tls/server.crt:/app/unms-tool-ca/server.crt:ro"]
-    lines += ["  keycloak:", "    restart: unless-stopped"]
-    return "\n".join(lines) + "\n"
-
-
 def tls_cmd(home: str = HOME) -> str:
     """UNMS's tool-server certificate (self-signed, for host.docker.internal and localhost; the gateway trusts this very
     certificate), made once and kept."""
@@ -122,121 +107,151 @@ def tls_cmd(home: str = HOME) -> str:
             f"chown 1000:1000 {d}/server.key")
 
 
-# Docker Compose v2 (`docker compose`), which AIF's own prerequisite script only reports: the package that provides it depends on where
-# Docker came from (Docker's repository: docker-compose-plugin; Ubuntu's docker.io: docker-compose-v2), else Docker's release binary
-COMPOSE_VERSION = "v2.40.3"
-COMPOSE = (
-    'S=""; [ "$(id -u)" = 0 ] || S="sudo -n"; '
-    'if ! docker compose version >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then '
-    '$S env DEBIAN_FRONTEND=noninteractive apt-get install -y docker-compose-plugin >/dev/null 2>&1 || '
-    '$S env DEBIAN_FRONTEND=noninteractive apt-get install -y docker-compose-v2 >/dev/null 2>&1; fi; '
-    'if ! docker compose version >/dev/null 2>&1 && command -v dnf >/dev/null 2>&1; then $S dnf install -y docker-compose-plugin >/dev/null 2>&1; fi; '
-    'if ! docker compose version >/dev/null 2>&1; then d=/usr/local/lib/docker/cli-plugins; $S mkdir -p $d && '
-    f'$S curl -fsSL --retry 3 -o $d/docker-compose "https://github.com/docker/compose/releases/download/{COMPOSE_VERSION}/docker-compose-linux-$(uname -m)" && '
-    '$S chmod +x $d/docker-compose; fi; docker compose version'
-)
+# --- on Kubernetes --------------------------------------------------------------------------------------------------
+NS = RELEASE = "tossi-aif"
+DATA = "/var/lib/tossi-aif/data"                  # the chart's data folder on the node (identities, ledger, Keycloak)
+DEPLOY = "/var/lib/tossi-aif/deploy"              # the deploy's work folder (its role puts the chart and values there)
+VARS = f"{DEPLOY}/tossi-vars.yml"                 # this agent's settings for it, kept for the fixes that run it again
+PLAY = "ANSIBLE_NOCOLOR=1 ansible-playbook -i inventory.ini aif.yml"
+FABRIC = ("ca-securityorg", "ca-businessorg", "ca-auditorg", "orderer", "peer0-securityorg", "peer0-businessorg", "peer0-auditorg")
+CHAINCODE = ("cc-agentregistry", "cc-delegationchain", "cc-revocationmgr")
+SERVICES = ("keycloak", "identity-service", "gateway", "mcp-demo")
+GROUP = {**{n: "fabric" for n in FABRIC}, **{n: "chaincode" for n in CHAINCODE}, **{n: "service" for n in SERVICES}}
+SUDO = 'S=""; [ "$(id -u)" = 0 ] || S="sudo -n"; '
 
 
-# Docker Engine, when the server has none. A Kubernetes server runs containerd without Docker (operator 2026-12-09: four's UNMS
-# with AIF stopped at "docker: command not found", before AIF's own prerequisite script, which installs Docker, could run).
-# Docker comes from the same place as the containerd already here, so Kubernetes keeps its containerd: Ubuntu's containerd ->
-# Ubuntu's docker.io, Docker's containerd.io -> docker-ce. apt is asked first what it would do: if that removes any package,
-# nothing is installed and the step says why. Docker turns the FORWARD policy to DROP when it switches forwarding on itself;
-# if the policy was ACCEPT before (pods, UE traffic), it is put back.
-DOCKER = (
-    'S=""; [ "$(id -u)" = 0 ] || S="sudo -n"; '
-    'if ! command -v docker >/dev/null 2>&1; then '
-    'command -v apt-get >/dev/null 2>&1 || { echo "No Docker on this server and no apt-get to install it: install Docker Engine, then try again"; exit 1; }; '
-    "if dpkg-query -W -f='${Status}' containerd.io 2>/dev/null | grep -q 'ok installed'; then p='docker-ce docker-ce-cli'; else p=docker.io; fi; "
-    'gone=$($S apt-get -s install -y $p 2>&1 | grep "^Remv" | head -5); '
-    'if [ -n "$gone" ]; then echo "Installing $p would remove:"; echo "$gone"; '
-    'echo "Nothing installed: Kubernetes keeps its containerd. Install Docker Engine by hand, then try again."; exit 1; fi; '
-    'fw=$($S iptables -S FORWARD 2>/dev/null | head -1); '
-    'echo "installing $p beside the containerd already here"; '
-    '$S env DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::=--force-confold $p >/dev/null 2>&1 || { echo "apt-get install $p failed"; exit 1; }; '
-    '$S systemctl enable --now docker >/dev/null 2>&1; '
-    'if [ "$fw" = "-P FORWARD ACCEPT" ] && [ "$($S iptables -S FORWARD 2>/dev/null | head -1)" != "$fw" ]; then '
-    '$S iptables -P FORWARD ACCEPT && echo "Docker set the FORWARD policy to DROP: put back to ACCEPT"; fi; '
-    'fi; '
-    'i=0; while ! $S docker version --format "Docker Engine {{.Server.Version}}" 2>/dev/null; do '
-    'i=$((i+1)); [ $i -ge 15 ] && { echo "Docker is installed but its daemon does not answer"; exit 1; }; sleep 2; done'
-)
+def settings(tool_port: int, node: str, home: str = HOME, remove_data: bool = False) -> str:
+    """The deploy's settings for this server, on top of its deploy/vars/aif.yml (JSON is YAML for ansible-playbook -e @file).
+    @KUBECONFIG@ is filled in on the server (settings_cmd): the kubeconfig kubectl uses there."""
+    return json.dumps({
+        "k8s": {"install": False, "kubeconfig": "@KUBECONFIG@", "become": False, "namespace": NS, "release": RELEASE,
+                "pod_cidr": "10.244.0.0/16"},
+        "node": node,
+        "data_dir": DATA,
+        "gateway": {"downstream_ca_file": f"{home}/unms-tool-tls/server.crt",
+                    "env": {"DOWNSTREAM_URL": f"https://host.docker.internal:{tool_port}", "TOOL_ROUTES_PATH": "",
+                            "HLF_CACHE_TTL": "25s"}},
+        "remove": {"data": bool(remove_data)},
+    }, indent=1) + "\n"
 
 
-# AIF's images, as its compose files and Fabric's core.yaml name them upstream: every one comes from our Docker Hub instead
-# (operator rule: images only from docker.io/<hub>; name = the last part of the source path, tag unchanged)
-AIF_IMAGES = ("hyperledger/fabric-orderer", "hyperledger/fabric-peer", "hyperledger/fabric-tools", "hyperledger/fabric-ca",
-              "quay.io/keycloak/keycloak", "prom/prometheus", "grafana/grafana")
-COMPOSE_FILES = ("docker-compose.yml", "network/docker-compose-net.yml", "network/docker-compose-ca.yml")
+def settings_cmd(text: str, path: str = VARS) -> str:
+    b64 = base64.b64encode(text.encode()).decode()
+    f, d = shlex.quote(path), shlex.quote(os.path.dirname(path))
+    return (f'KC="${{KUBECONFIG:-$HOME/.kube/config}}"; [ -r "$KC" ] || KC=/etc/kubernetes/admin.conf; '
+            f"mkdir -p {d} && printf %s {b64} | base64 -d | sed \"s#@KUBECONFIG@#$KC#\" > {f} && chmod 600 {f}")
 
 
-def hub_cmd(home: str, hub: str) -> str:
-    """One command, on the server, run in AIF's folder: its images renamed to docker.io/<hub>/..., and the chaincode builder
-    and runtime the peers pull (fabric-ccenv, fabric-baseos, at the peers' two-digit version) too."""
+def play(home: str, tags: str) -> str:
+    return f"cd {shlex.quote(home)}/deploy && {PLAY} --tags {tags} -e @{VARS} </dev/null"
+
+
+# Go, for `make provision` (scripts/provision.sh runs the provisioning tool with go run on this server), at the version its
+# go.mod asks for, from go.dev as AIF's own prerequisite script installs it; jq and curl, which that script also needs
+GO_CMD = (SUDO + 'need=$(sed -n "s/^go \\([0-9][0-9.]*\\).*/\\1/p" cmd/provision-agents/go.mod | head -1); '
+          '[ -n "$need" ] || { echo "cmd/provision-agents/go.mod names no Go version"; exit 1; }; '
+          'have=$(/usr/local/go/bin/go env GOVERSION 2>/dev/null | sed "s/^go//"); '
+          'if [ -z "$have" ] || [ "$(printf "%s\\n%s\\n" "$need" "$have" | sort -V | head -1)" != "$need" ]; then '
+          'case "$(uname -m)" in x86_64) a=amd64;; aarch64) a=arm64;; *) echo "no Go build for $(uname -m)"; exit 1;; esac; '
+          'v=$need; case "$v" in *.*.*) ;; *) v=$v.0;; esac; '
+          'curl -fsSL --retry 3 -o /tmp/tossi-go.tgz "https://go.dev/dl/go$v.linux-$a.tar.gz" && '
+          '$S rm -rf /usr/local/go && $S tar -C /usr/local -xzf /tmp/tossi-go.tgz && rm -f /tmp/tossi-go.tgz || exit 1; fi; '
+          'for t in jq curl; do command -v $t >/dev/null 2>&1 || $S env DEBIAN_FRONTEND=noninteractive apt-get install -y $t >/dev/null 2>&1 || '
+          '{ echo "$t is missing and could not be installed"; exit 1; }; done; /usr/local/go/bin/go version')
+
+# Ansible, which AIF's deploy is: the TOSSI install brings it to the platform's server; another SMO server gets Ubuntu's
+ANSIBLE_CMD = (SUDO + "command -v ansible-playbook >/dev/null 2>&1 || $S env DEBIAN_FRONTEND=noninteractive apt-get install -y ansible-core "
+               ">/dev/null 2>&1 || { echo 'ansible-playbook is missing and could not be installed'; exit 1; }; "
+               "command -v helm >/dev/null 2>&1 || { echo 'helm is missing on this server'; exit 1; }; ansible-playbook --version | head -1")
+
+
+def steps(home: str = HOME, tool_port: int = 8181, node: str = "") -> list[tuple[str, str]]:
+    """The AIF install on the server, after its source is in `home`. Nothing waits for a terminal."""
     h = shlex.quote(home)
-    seds = " ".join(f"-e 's#image: *{src}:#image: docker.io/{hub}/{src.rsplit('/', 1)[1]}:#'" for src in AIF_IMAGES)
-    files = " ".join(shlex.quote(f) for f in COMPOSE_FILES)
-    return (f"cd {h} && sed -i {seds} {files} && "
-            f"v=$(grep -m1 -oE 'fabric-peer:[0-9]+\\.[0-9]+' network/docker-compose-net.yml | cut -d: -f2) && [ -n \"$v\" ] && "
-            f"sed -i -e \"s#\\$(DOCKER_NS)/fabric-ccenv:\\$(TWO_DIGIT_VERSION)#docker.io/{hub}/fabric-ccenv:$v#\" "
-            f"-e \"s#\\$(DOCKER_NS)/fabric-baseos:\\$(TWO_DIGIT_VERSION)#docker.io/{hub}/fabric-baseos:$v#\" network/peercfg/core.yaml")
-
-def steps(home: str = HOME, tool_port: int = 8181, hub: str = "tossifoundation") -> list[tuple[str, str]]:
-    """The AIF install on the server, after its source is in `home`. Nothing waits for a terminal (stdin is /dev/null:
-    configure-secrets takes its defaults, provisioning gets --yes)."""
-    h = shlex.quote(home)
-    compose = f"docker compose -f docker-compose.yml -f {OVERRIDE}"
     return [
-        ("Docker Engine (installed when missing, beside the server's containerd)", DOCKER),
-        ("Docker Compose v2 (installed when missing)", COMPOSE),
-        ("its images from our Docker Hub", hub_cmd(home, hub)),
-        ("prerequisites (Docker, Go, the Fabric tools)", f"cd {h} && bash scripts/install-prereqs.sh </dev/null"),
-        ("secrets (defaults)", f"cd {h} && bash scripts/configure-secrets.sh </dev/null"),
+        ("Ansible and Helm (AIF's own deploy runs with them)", ANSIBLE_CMD),
+        ("Go, jq and curl (for the agents' identities)", f"cd {h} && {GO_CMD}"),
         ("UNMS's tool-server certificate", tls_cmd(home)),
-        ("the Fabric network (peers, orderer, CAs, channel, chaincode)", f"cd {h} && make fabric-up </dev/null"),
-        ("Keycloak", f"cd {h} && bash scripts/gen-secrets.sh </dev/null && {compose} up -d --no-build keycloak && "
-                     "set -a && . ./oauth/.env && set +a && bash oauth/scripts/bootstrap-keycloak.sh >/dev/null && "
-                     "bash scripts/gen-gateway-secret.sh </dev/null"),
-        ("identity service, gateway (images from Docker Hub)", f"cd {h} && {compose} pull {' '.join(APP)} && "
-                                                              f"{compose} up -d --no-build {' '.join(APP)}"),
+        ("its settings for this server (the node, the gateway -> UNMS link)", settings_cmd(settings(tool_port, node, home))),
+        ("on Kubernetes: checks, chart (Fabric, chaincode, Keycloak, identity service, gateway), health", play(home, "install")),
         ("the UNMS agents' identities", f"cd {h} && {WAIT_ID}{GO} make provision ARGS=--yes </dev/null{TO_UNMS}"),
     ]
 
 
+def sdk_step(home: str = HOME, node: str = "", image: str = "") -> tuple[str, str]:
+    """AIF's TypeScript SDK, which UNMS loads from <home>/sdk/typescript/dist, built in a pod of UNMS's own image (Node 22,
+    npm; uid 1000 as UNMS) on UNMS's node: nothing is built with Docker on the server."""
+    sdk = f"{home}/sdk/typescript"
+    spec = {"restartPolicy": "Never", "securityContext": {"runAsUser": 1000, "runAsGroup": 1000},
+            "containers": [{"name": "sdk", "image": image, "workingDir": "/w", "env": [{"name": "HOME", "value": "/tmp"}],
+                            "command": ["sh", "-c", "npm ci --no-audit --no-fund && npm run build"],
+                            "volumeMounts": [{"name": "w", "mountPath": "/w"}]}],
+            "volumes": [{"name": "w", "hostPath": {"path": sdk, "type": "Directory"}}]}
+    if node:
+        spec["nodeSelector"] = {"kubernetes.io/hostname": node}
+    over = json.dumps({"apiVersion": "v1", "spec": spec})
+    return ("the SDK UNMS signs with (built in a pod)",
+            f"{SUDO}$S chown -R 1000:1000 {shlex.quote(sdk)} && kubectl -n {NS} delete pod aif-sdk-build --ignore-not-found >/dev/null && "
+            f"kubectl -n {NS} run aif-sdk-build --rm -i --restart=Never --pod-running-timeout=10m --image={shlex.quote(image)} "
+            f"--overrides={shlex.quote(over)} </dev/null")
+
+
 def down_steps(home: str = HOME) -> list[tuple[str, str]]:
-    """AIF removed from the server: its containers and volumes (the Fabric network's too); the folder is kept."""
-    h = shlex.quote(home)
-    return [("AIF's containers", f"cd {h} && docker compose -f docker-compose.yml -f {OVERRIDE} down -v --remove-orphans"),
-            ("the Fabric network", f"cd {h} && bash scripts/network-down.sh </dev/null 2>&1 | tail -3 || true")]
+    """AIF removed from the server: its release, namespace and data folder (identities and ledger); the folder is kept."""
+    return [("its settings for the removal", settings_cmd(settings(8181, "", home, remove_data=True))),
+            ("removed from Kubernetes, with its data folder", play(home, "remove"))]
 
 
-def sdk_step(home: str = HOME) -> tuple[str, str]:
-    sdk = shlex.quote(f"{home}/sdk/typescript")
-    return ("the SDK UNMS signs with", f'docker run --rm -v {sdk}:/w -w /w node:22 sh -c "npm ci && npm run build"')
-
-
-def _fabric(home: str, verb: str, *patterns: str) -> str:
-    fn = ("r() { docker ps -a --filter label=com.docker.compose.project=network "
-          "--format '{{.Names}}|{{.Label \"com.docker.compose.project.working_dir\"}}' | "
-          f"awk -F'|' -v b={shlex.quote(home)} 'index($2, b \"/\") == 1 || $2 == b {{print $1}}' | grep -E \"$1\" | xargs -r docker {verb}; }}")
-    return fn + "; " + " && ".join(f"r {shlex.quote(p)}" for p in patterns)
-
-
-def _chaincode(verb: str) -> str:
-    return f"docker ps -a --format '{{{{.Names}}}}' | grep '^dev-peer' | xargs -r docker {verb}"
-
-
-def compose_cmd(home: str) -> str:
-    return f"cd {shlex.quote(home)} && docker compose -f docker-compose.yml -f {OVERRIDE}"
+def rollout(names: tuple) -> str:
+    deps = " ".join(f"deployment/{n}" for n in names)
+    return (f"kubectl -n {NS} rollout restart {deps} && "
+            + " && ".join(f"kubectl -n {NS} rollout status deployment/{n} --timeout=600s" for n in names))
 
 
 def restart_steps(home: str = HOME) -> list[tuple[str, str]]:
-    return [("the Fabric network (CAs, orderer, peers; the peers start their chaincode again)",
-             _chaincode("rm -f") + " && " + _fabric(home, "restart", "^ca", "^orderer", "^peer")),
-            ("Keycloak, identity service, gateway", f"{compose_cmd(home)} restart keycloak identity-service gateway")]
+    return [("the Fabric network (CAs, orderer, peers)", rollout(FABRIC)),
+            ("the chaincode", rollout(CHAINCODE)),
+            ("Keycloak, identity service, gateway", rollout(("keycloak", "identity-service", "gateway")))]
 
 
 def start_steps(home: str = HOME) -> list[tuple[str, str]]:
-    return [("the old chaincode containers removed (the peers start them again on first use)", _chaincode("rm -f")),
-            ("the Fabric network's containers (CAs, orderer, peers, cli)", _fabric(home, "start", "^ca", "^orderer", "^peer", "^cli")),
-            ("Keycloak, identity service, gateway", f"{compose_cmd(home)} up -d --no-build")]
+    """AIF's pods back: its deploy run again with the settings it was installed with (it changes only what differs),
+    then every pod restarted in order."""
+    return [("its deploy again (what differs from the release is put back)", play(home, "install"))] + restart_steps(home)
+
+
+PODS_CMD = f"kubectl -n {NS} get pods -o json 2>/dev/null"
+
+
+def pods(out: str, now: float | None = None) -> list[dict]:
+    """AIF's pods as the NMS shows them: one row per workload (its newest pod), name, state, status, group."""
+    import calendar
+    import time as _t
+    try:
+        items = json.loads(out).get("items", []) if out.strip().startswith("{") else []
+    except ValueError:
+        return []
+    now = _t.time() if now is None else now
+    best: dict = {}
+    for p in items:
+        app = ((p.get("metadata") or {}).get("labels") or {}).get("app", "")
+        if app not in GROUP or (p.get("metadata") or {}).get("deletionTimestamp"):
+            continue
+        if app not in best or p["metadata"].get("creationTimestamp", "") > best[app]["metadata"].get("creationTimestamp", ""):
+            best[app] = p
+    rows = []
+    for app in [n for n in GROUP if n in best]:
+        p = best[app]
+        st = p.get("status") or {}
+        cs = st.get("containerStatuses") or []
+        ready = bool(cs) and all(c.get("ready") for c in cs)
+        why = next(((c.get("state") or {}).get("waiting", {}).get("reason") for c in cs if (c.get("state") or {}).get("waiting")), "")
+        try:
+            up = int(now - calendar.timegm(_t.strptime(st.get("startTime", ""), "%Y-%m-%dT%H:%M:%SZ")))
+        except ValueError:
+            up = -1
+        age = "" if up < 0 else (f"{up // 86400} days" if up >= 172800 else f"{up // 3600} hours" if up >= 7200 else f"{max(1, up // 60)} minutes")
+        restarts = sum(int(c.get("restartCount", 0)) for c in cs)
+        rows.append({"name": app, "group": GROUP[app], "state": "running" if ready else (why or st.get("phase", "Pending")).lower(),
+                     "status": (f"Up {age}" if ready else (why or st.get("phase", "Pending"))) + (f", {restarts} restarts" if restarts else "")})
+    return rows

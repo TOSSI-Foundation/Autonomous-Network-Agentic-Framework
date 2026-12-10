@@ -1,31 +1,18 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
+"""AIF on Kubernetes (aif.py): AIF's own deploy with the settings that tie it to UNMS, and its pods as the NMS shows them."""
+import json
 import os
+import shlex
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-import yaml
-
 from smo_agent import aif
 
 
 class Aif(unittest.TestCase):
-    def test_the_override_pulls_our_images_and_points_the_gateway_at_unms(self):
-        o = yaml.safe_load(aif.override(8181))["services"]
-        self.assertEqual({s: o[s]["image"] for s in aif.APP},
-                         {s: f"docker.io/tossifoundation/aif-{s}:4200a26" for s in aif.APP})
-        self.assertEqual(o["gateway"]["environment"]["DOWNSTREAM_URL"], "https://host.docker.internal:8181")
-        self.assertIn("./unms-tool-tls/server.crt:/app/unms-tool-ca/server.crt:ro", o["gateway"]["volumes"])
-
-    def test_no_step_waits_for_a_terminal_or_builds_an_image(self):
-        for title, cmd in aif.steps():
-            self.assertNotIn("--build ", cmd, title)
-            if "bash scripts/" in cmd or "make " in cmd:
-                self.assertIn("</dev/null", cmd, title)
-        self.assertIn("ARGS=--yes", aif.steps()[-1][1])
-
     def test_the_agent_definitions_are_the_manifests_but_the_template(self):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "agents").mkdir()
@@ -34,106 +21,82 @@ class Aif(unittest.TestCase):
             self.assertEqual(aif.definitions(d), ["reporting.yaml", "sla-manager.yaml"])
             self.assertEqual(aif.definitions(d + "/none"), [])
 
+    def test_nothing_runs_in_docker_and_nothing_waits_for_a_terminal(self):
+        for title, cmd in aif.steps("/x", 8181, "n1") + aif.down_steps("/x") + aif.restart_steps() + aif.start_steps():
+            self.assertNotIn("docker ", cmd.replace("host.docker.internal", ""), title)
+            if "ansible-playbook -i" in cmd or "make " in cmd:
+                self.assertIn("</dev/null", cmd, title)
+        titles = [t for t, _ in aif.steps("/x", 8181, "n1")]
+        self.assertTrue(titles[0].startswith("Ansible") and titles[-1] == "the UNMS agents' identities", titles)
+        self.assertLess(titles.index("UNMS's tool-server certificate"), next(i for i, t in enumerate(titles) if t.startswith("on Kubernetes")))
+        self.assertTrue(aif.steps()[-1][1].endswith("chown -R 1000:1000 agents/provisioned"))
+
+
+class Settings(unittest.TestCase):
+    def test_the_gateway_calls_unms_and_trusts_its_certificate_and_every_pod_goes_to_unms_node(self):
+        s = json.loads(aif.settings(8181, "node1", "/srv/aif"))
+        self.assertEqual(s["node"], "node1")
+        self.assertEqual(s["gateway"]["downstream_ca_file"], "/srv/aif/unms-tool-tls/server.crt")
+        self.assertEqual(s["gateway"]["env"]["DOWNSTREAM_URL"], "https://host.docker.internal:8181")
+        self.assertEqual((s["k8s"]["namespace"], s["k8s"]["release"], s["k8s"]["install"], s["data_dir"]), ("tossi-aif", "tossi-aif", False, aif.DATA))
+        self.assertFalse(s["remove"]["data"])
+        self.assertTrue(json.loads(aif.settings(8181, "", "/x", remove_data=True))["remove"]["data"])
+
+    def test_the_settings_file_gets_this_servers_kubeconfig(self):
+        with tempfile.TemporaryDirectory() as d:
+            kc = Path(d) / "kc"
+            kc.write_text("x")
+            out = Path(d) / "deploy" / "v.yml"
+            subprocess.run(["bash", "-c", aif.settings_cmd(aif.settings(8181, "n1"), str(out))], check=True, env={**os.environ, "KUBECONFIG": str(kc)})
+            self.assertEqual(json.loads(out.read_text())["k8s"]["kubeconfig"], str(kc))
+            self.assertEqual(oct(out.stat().st_mode & 0o777), "0o600")
+
+    def test_go_comes_from_the_version_go_mod_names(self):
+        self.assertIn("cmd/provision-agents/go.mod", aif.GO_CMD)
+        self.assertIn("https://go.dev/dl/go$v.linux-$a.tar.gz", aif.GO_CMD)
+        r = subprocess.run(["bash", "-n", "-c", aif.GO_CMD], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+
+class Sdk(unittest.TestCase):
+    def test_the_sdk_is_built_in_a_pod_of_unms_image_on_its_node(self):
+        title, cmd = aif.sdk_step("/srv/aif", "node1", "docker.io/coranlabs/unms:1.0.0")
+        self.assertEqual(title, "the SDK UNMS signs with (built in a pod)")
+        args = shlex.split(cmd.split(" && kubectl -n tossi-aif run ", 1)[1])
+        over = json.loads(next(a.split("=", 1)[1] for a in args if a.startswith("--overrides=")))
+        spec = over["spec"]
+        self.assertEqual(spec["nodeSelector"], {"kubernetes.io/hostname": "node1"})
+        self.assertEqual(spec["volumes"][0]["hostPath"]["path"], "/srv/aif/sdk/typescript")
+        self.assertEqual(spec["securityContext"]["runAsUser"], 1000)
+        self.assertIn("--image=docker.io/coranlabs/unms:1.0.0", args)
+        self.assertNotIn("nodeSelector", json.loads(shlex.split(aif.sdk_step("/x", "", "i:1")[1].split("--overrides=")[1].split(" </dev/null")[0])[0])["spec"])
+
+
+class Pods(unittest.TestCase):
+    def pod(self, app, created, ready=True, reason="", restarts=0, gone=False):
+        m = {"name": f"{app}-{created[-9:-1]}", "labels": {"app": app}, "creationTimestamp": created,
+             **({"deletionTimestamp": created} if gone else {})}
+        st = {"ready": ready, "restartCount": restarts, "state": {"waiting": {"reason": reason}} if reason else {"running": {}}}
+        return {"metadata": m, "status": {"phase": "Running", "startTime": "2026-12-10T10:00:00Z", "containerStatuses": [st]}}
+
+    def test_one_row_per_workload_newest_pod_in_fabric_chaincode_service_order(self):
+        items = [self.pod("gateway", "2026-12-10T10:00:00Z", False, "CrashLoopBackOff", 4),
+                 self.pod("orderer", "2026-12-10T09:00:00Z", False, "Error"), self.pod("orderer", "2026-12-10T10:00:00Z"),
+                 self.pod("keycloak", "2026-12-10T11:00:00Z", gone=True), self.pod("cc-agentregistry", "2026-12-10T10:00:00Z"),
+                 self.pod("fabric-setup", "2026-12-10T10:00:00Z"), self.pod("tossi-unms", "2026-12-10T10:00:00Z")]
+        rows = aif.pods(json.dumps({"items": items}), now=1796896800 + 3 * 3600)
+        self.assertEqual([(r["name"], r["group"], r["state"]) for r in rows],
+                         [("orderer", "fabric", "running"), ("cc-agentregistry", "chaincode", "running"), ("gateway", "service", "crashloopbackoff")])
+        self.assertEqual(rows[0]["status"], "Up 3 hours")
+        self.assertEqual(rows[2]["status"], "CrashLoopBackOff, 4 restarts")
+        self.assertEqual(aif.pods(""), [])
+        self.assertEqual(aif.pods("not json {"), [])
+
+    def test_restart_rolls_every_workload_out_and_waits(self):
+        cmds = " ".join(c for _, c in aif.restart_steps())
+        for n in aif.FABRIC + aif.CHAINCODE + ("keycloak", "identity-service", "gateway"):
+            self.assertIn(f"rollout status deployment/{n} ", cmds)
+
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class Compose(unittest.TestCase):
-    def test_compose_comes_first_and_does_nothing_when_it_is_there(self):
-        import subprocess, tempfile, os
-        self.assertEqual([c for _, c in aif.steps()[:2]], [aif.DOCKER, aif.COMPOSE])
-        with tempfile.TemporaryDirectory() as d:
-            open(os.path.join(d, "docker"), "w").write('#!/bin/sh\necho "Docker Compose version v2.40.3"\n')
-            os.chmod(os.path.join(d, "docker"), 0o755)
-            r = subprocess.run(["bash", "-c", aif.COMPOSE], env={"PATH": d + ":/usr/bin:/bin"}, capture_output=True, text=True)
-            self.assertEqual((r.returncode, r.stdout.strip()), (0, "Docker Compose version v2.40.3"))
-
-
-class HubImages(unittest.TestCase):
-    FILES = {"docker-compose.yml": "    image: quay.io/keycloak/keycloak:26.6.3\n    image: prom/prometheus:v3.7.2\n    image: grafana/grafana:12.3.1\n",
-             "network/docker-compose-net.yml": "    image: hyperledger/fabric-orderer:2.5.16\n    image: hyperledger/fabric-peer:2.5.16\n",
-             "network/docker-compose-ca.yml": "    image: hyperledger/fabric-ca:1.5.21\n",
-             "network/peercfg/core.yaml": "  builder: $(DOCKER_NS)/fabric-ccenv:$(TWO_DIGIT_VERSION)\n"
-                                          "    name: $(DOCKER_NS)/fabric-baseos:$(TWO_DIGIT_VERSION)\n"}
-
-    def _run(self, d):
-        return subprocess.run(["bash", "-c", aif.hub_cmd(d, "ourhub")], capture_output=True, text=True)
-
-    def test_every_image_comes_from_our_hub_and_a_second_run_changes_nothing(self):
-        with tempfile.TemporaryDirectory() as d:
-            for f, text in self.FILES.items():
-                Path(d, f).parent.mkdir(parents=True, exist_ok=True)
-                Path(d, f).write_text(text)
-            self.assertEqual(self._run(d).returncode, 0)
-            once = {f: Path(d, f).read_text() for f in self.FILES}
-            self.assertEqual(self._run(d).returncode, 0)
-            self.assertEqual(once, {f: Path(d, f).read_text() for f in self.FILES})
-            text = "".join(once.values())
-            for ref in ("docker.io/ourhub/keycloak:26.6.3", "docker.io/ourhub/fabric-peer:2.5.16", "docker.io/ourhub/fabric-ca:1.5.21",
-                        "docker.io/ourhub/fabric-ccenv:2.5", "docker.io/ourhub/fabric-baseos:2.5"):
-                self.assertIn(ref, text)
-            self.assertNotIn("quay.io", text)
-            self.assertNotIn("DOCKER_NS", text)
-
-    def test_it_runs_before_the_fabric_network(self):
-        titles = [t for t, _ in aif.steps("/x", 8181)]
-        self.assertLess(titles.index("its images from our Docker Hub"), next(i for i, t in enumerate(titles) if "Fabric network" in t))
-
-
-class DockerEngine(unittest.TestCase):
-    """The Docker step on a fake server: every tool it calls is a small script in a folder of its own (no real apt or Docker)."""
-
-    def run_step(self, have_docker=False, containerd_io=False, removes="", forward_after="ACCEPT"):
-        d = tempfile.mkdtemp()
-        b = Path(d) / "bin"
-        b.mkdir()
-        for tool in ("id", "grep", "head", "cat", "sleep", "chmod", "cp"):          # only these real tools: no real docker
-            os.symlink(subprocess.run(["bash", "-c", f"command -v {tool}"], capture_output=True, text=True).stdout.strip(), b / tool)
-        log = Path(d) / "log"
-        fake = {
-            "sudo": '[ "$1" = -n ] && shift; exec "$@"',
-            "dpkg-query": f'echo "{"install ok installed" if containerd_io else ""}"',
-            "apt-get": f"""case " $* " in *" -s "*) echo "Inst $*"; [ -n "{removes}" ] && echo "Remv {removes}";; *) echo "apt-get $*" >> {log}; cp {d}/docker.fake {b}/docker;; esac""",
-            "env": 'while case "$1" in *=*) true;; *) false;; esac; do shift; done; exec "$@"',
-            "systemctl": f'echo "systemctl $*" >> {log}',
-            "iptables": f"""case "$1" in -S) if [ -e {b}/docker ]; then echo "-P FORWARD {forward_after}"; else echo "-P FORWARD ACCEPT"; fi;; *) echo "iptables $*" >> {log};; esac""",
-        }
-        (Path(d) / "docker.fake").write_text('#!/bin/sh\necho "Docker Engine 29.1.3"\n')
-        (Path(d) / "docker.fake").chmod(0o755)
-        if have_docker:
-            (b / "docker").write_text('#!/bin/sh\necho "Docker Engine 29.1.3"\n')
-            (b / "docker").chmod(0o755)
-        for name, body in fake.items():
-            (b / name).write_text("#!/bin/sh\n" + body + "\n")
-            (b / name).chmod(0o755)
-        r = subprocess.run(["/bin/bash", "-c", aif.DOCKER], env={"PATH": str(b)}, capture_output=True, text=True)
-        return r.returncode, r.stdout, log.read_text() if log.exists() else ""
-
-    def test_docker_already_there_installs_nothing(self):
-        rc, out, log = self.run_step(have_docker=True)
-        self.assertEqual((rc, out.strip(), log), (0, "Docker Engine 29.1.3", ""))
-
-    def test_ubuntu_containerd_gets_ubuntu_docker(self):
-        rc, out, log = self.run_step()
-        self.assertEqual(rc, 0, out)
-        self.assertIn("install -y -o Dpkg::Options::=--force-confold docker.io", log)
-        self.assertIn("systemctl enable --now docker", log)
-        self.assertTrue(out.strip().endswith("Docker Engine 29.1.3"))
-
-    def test_dockers_containerd_gets_docker_ce(self):
-        rc, out, log = self.run_step(containerd_io=True)
-        self.assertEqual(rc, 0, out)
-        self.assertIn("docker-ce docker-ce-cli", log)
-
-    def test_nothing_is_installed_when_apt_would_remove_a_package(self):
-        rc, out, log = self.run_step(removes="containerd [2.2.1]")
-        self.assertEqual(rc, 1)
-        self.assertIn("would remove", out)
-        self.assertIn("Remv containerd", out)
-        self.assertEqual(log, "")
-
-    def test_a_forward_policy_docker_turned_to_drop_is_put_back(self):
-        rc, out, log = self.run_step(forward_after="DROP")
-        self.assertEqual(rc, 0, out)
-        self.assertIn("iptables -P FORWARD ACCEPT", log)

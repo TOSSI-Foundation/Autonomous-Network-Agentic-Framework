@@ -937,7 +937,7 @@ class UnmsManage(Base):
         import base64
         nodes = json.dumps({"items": [{"metadata": {"name": "n"}, "status": {"conditions": [{"type": "Ready", "status": "True"}], "addresses": []}}]})
         data = {k: base64.b64encode(v.encode()).decode() for k, v in (secret or {}).items()}
-        by = {"get deploy": (1, "") if fresh else test_unms_ops.DEPLOY, "docker ps -a": rows, "get nodes": nodes, "get secret": json.dumps({"data": data}) if secret else (1, "")}
+        by = {"tossi-aif get pods": more.pop("aif", ""), "get deploy": (1, "") if fresh else test_unms_ops.DEPLOY, "docker ps -a": rows, "get nodes": nodes, "get secret": json.dumps({"data": data}) if secret else (1, "")}
         by.update({k.replace("_", " "): v for k, v in more.items()})
         calls = []
 
@@ -1058,9 +1058,8 @@ class UnmsManage(Base):
         self.host(d)
         self.assertEqual(self.post(d, "/aif/restart", {})[0], 400)
         self.assertEqual(self.post(d, "/aif/destroy", {"confirm": "destroy"})[0], 400)
-        rows = test_unms_ops.OURS_ROWS
-        self.host(d, rows=rows)
-        self.assertEqual(self.run_job(d, self.post(d, "/aif/restart", {})).total, 2)
+        self.host(d, aif=test_unms_ops.OURS_PODS)
+        self.assertEqual(self.run_job(d, self.post(d, "/aif/restart", {})).total, 3)
         self.assertIn("would_remove", self.post(d, "/aif/destroy", {})[1])
         self.assertEqual(self.run_job(d, self.post(d, "/aif/destroy", {"confirm": "destroy"})).total, 2)
 
@@ -1068,7 +1067,7 @@ class UnmsManage(Base):
         w, d = self.world()
         self.host(d)
         self.assertEqual(self.post(d, "/aif/delegations", {})[0], 400)
-        self.host(d, rows=test_unms_ops.OURS_ROWS)
+        self.host(d, aif=test_unms_ops.OURS_PODS)
         for bad in (0, 366, "x", True, 1.5):
             self.assertEqual(self.post(d, "/aif/delegations", {"days": bad})[0], 400)
         plain = self.run_job(d, self.post(d, "/aif/delegations", {}))
@@ -1092,12 +1091,12 @@ class UnmsManage(Base):
 
     def test_logs_sources_are_checked_and_the_tail_is_clamped(self):
         w, d = self.world()
-        calls = self.host(d, rows=test_unms_ops.OURS_ROWS)
+        calls = self.host(d, aif=test_unms_ops.OURS_PODS)
         self.assertEqual(self.post(d, "/unms/logs", q={"src": ["x; reboot"]})[0], 400)
         self.assertEqual(self.post(d, "/unms/logs", q={"src": ["unrelated"]})[0], 400)
-        code, v = self.post(d, "/unms/logs", q={"src": ["peer0.org1"], "tail": ["999999"]})
-        self.assertEqual((code, v["src"]), (200, "peer0.org1"))
-        self.assertTrue(any("docker logs --tail 2000 peer0.org1" in c for c in calls))
+        code, v = self.post(d, "/unms/logs", q={"src": ["peer0-securityorg"], "tail": ["999999"]})
+        self.assertEqual((code, v["src"]), (200, "peer0-securityorg"))
+        self.assertTrue(any("kubectl -n tossi-aif logs deploy/peer0-securityorg --all-containers --tail=2000" in c for c in calls))
         self.post(d, "/unms/logs", q={"src": ["unms"], "tail": ["1"]})
         self.assertTrue(any("deploy/tossi-unms --tail=20 " in c for c in calls))
         self.post(d, "/unms/logs", q={"src": ["unms"], "tail": ["abc"]})
@@ -1131,13 +1130,12 @@ class UnmsManage(Base):
 
     def test_issues_and_logs_do_not_read_the_whole_status(self):
         w, d = self.world()
-        calls = self.host(d, rows=test_unms_ops.OURS_ROWS)
+        calls = self.host(d, aif=test_unms_ops.OURS_PODS)
         self.post(d, "/unms/issues")
         self.assertFalse(any("get deploy" in c for c in calls))
         del calls[:]
-        self.post(d, "/unms/logs", q={"src": ["peer0.org1"]})
-        self.assertEqual(len([c for c in calls if "docker ps" in c]), 1)
-        self.assertEqual(len(calls), 2)
+        self.post(d, "/unms/logs", q={"src": ["peer0-securityorg"]})
+        self.assertEqual(len(calls), 1)                      # only the logs: the source is checked against AIF's workloads
         del calls[:]
         self.post(d, "/unms/logs", q={"src": ["unms"]})
         self.assertFalse(any("docker ps" in c for c in calls))

@@ -44,7 +44,7 @@ spec:
             - {name: AIF_HOME, value: {{ .Values.aif.home | quote }}}
             - {name: TOOL_TLS_CERT, value: "{{ .Values.aif.home }}/{{ .Values.aif.toolCert }}"}
             - {name: TOOL_TLS_KEY, value: "{{ .Values.aif.home }}/{{ .Values.aif.toolKey }}"}
-            - {name: TOOL_CLIENT_CA, value: "{{ .Values.aif.home }}/{{ .Values.aif.clientCa }}"}
+            - {name: TOOL_CLIENT_CA, value: "{{ if hasPrefix "/" .Values.aif.clientCa }}{{ .Values.aif.clientCa }}{{ else }}{{ .Values.aif.home }}/{{ .Values.aif.clientCa }}{{ end }}"}
             - {name: TOOL_ALLOWED_CLIENT_CN, value: {{ .Values.aif.clientCn | quote }}}
             {{- else }}
             - {name: AIF_ENABLED, value: "false"}
@@ -78,6 +78,9 @@ spec:
             - {name: data, mountPath: /data}
             {{- if .Values.aif.enabled }}
             - {name: aif, mountPath: {{ .Values.aif.home | quote }}}
+            {{- with .Values.aif.data }}
+            - {name: aif-data, mountPath: {{ . | quote }}, readOnly: true}
+            {{- end }}
             {{- end }}
             {{- with .Values.smo.kubeconfigSecret }}
             - {name: smo-access, mountPath: /etc/unms-smo, readOnly: true}
@@ -88,6 +91,10 @@ spec:
         {{- if .Values.aif.enabled }}
         - name: aif
           hostPath: {path: {{ .Values.aif.home }}, type: Directory}
+        {{- with .Values.aif.data }}
+        - name: aif-data
+          hostPath: {path: {{ . }}, type: DirectoryOrCreate}
+        {{- end }}
         {{- end }}
         {{- with .Values.smo.kubeconfigSecret }}
         - name: smo-access

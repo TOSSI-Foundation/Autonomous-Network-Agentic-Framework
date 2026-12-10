@@ -712,10 +712,9 @@ class Deployer:
             if not text.strip():
                 text = self.sh(base + " --previous", 60)[1]
             return {"src": src, "text": text}
-        rows = unms_view.containers(self.sh(unms_view.DOCKER_PS, 30)[1])
-        if src not in [c["name"] for c in unms_view.aif_info(rows, "")["containers"]]:
+        if src not in aif.GROUP:
             raise ValueError("unknown log source")
-        return {"src": src, "text": self.sh(f"docker logs --tail {tail} {shlex.quote(src)} 2>&1", 60)[1]}
+        return {"src": src, "text": self.sh(f"kubectl -n {aif.NS} logs deploy/{src} --all-containers --tail={tail} 2>&1", 60)[1]}
 
     @staticmethod
     def _unms_job(job: Job, work) -> bool:

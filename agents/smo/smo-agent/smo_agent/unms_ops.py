@@ -160,12 +160,9 @@ def install(job, run, sh, address: str, admin_password: str, with_aif: bool, aif
         if rc:
             job.log(f"!! AIF: the agents' owner could not be set: {out.strip()[-200:]}")
             return False
-        rc, out = sh(f"printf %s {shlex.quote(base64.b64encode(aif.override(unms.TOOL_PORT).encode()).decode())} | base64 -d "
-                     f"> {shlex.quote(aif.HOME + '/' + aif.OVERRIDE)}", 30)
-        if rc:
-            job.log(f"!! AIF: its compose override could not be written: {out.strip()[-200:]}")
-            return False
-        if not run_steps(job, run, [(f"AIF: {t}", c) for t, c in aif.steps(aif.HOME, unms.TOOL_PORT) + [aif.sdk_step(aif.HOME)]], 3600):
+        node, _ = node_of(sh, address)                 # AIF's pods run on UNMS's node (they share it: aif.py)
+        if not run_steps(job, run, [(f"AIF: {t}", c) for t, c in aif.steps(aif.HOME, unms.TOOL_PORT, node)
+                                    + [aif.sdk_step(aif.HOME, node, unms.IMAGE)]], 3600):
             return False
     job.step("UNMS: its Secret (the admin's password hash and a session key; never shown)")
     rc, out = sh(f"kubectl get ns {unms.NAMESPACE} >/dev/null 2>&1 || kubectl create ns {unms.NAMESPACE}; "
@@ -213,8 +210,7 @@ def look(sh, address: str) -> dict:
     ready = (d.get("status") or {}).get("readyReplicas", 0) or 0
     env = {e.get("name"): e.get("value") for c in ((d.get("spec") or {}).get("template", {}).get("spec", {}).get("containers") or [])
            for e in c.get("env") or []}
-    rc, ps = sh(unms_view.DOCKER_PS, 30)
-    boxes = unms_view.aif_info(unms_view.containers(ps) if rc == 0 else [], "")["containers"]
+    boxes = unms_view.aif_info(aif.pods(sh(aif.PODS_CMD, 30)[1]), "")["containers"]
     rc_ops, ops = sh(f"kubectl -n {unms.NAMESPACE} get secret {unms.RELEASE} -o jsonpath='{{.data.OPERATORS}}' 2>/dev/null | base64 -d 2>/dev/null", 20) if d else (1, "")
     rc, ips = sh("hostname -I", 10)
     return {"installed": bool(d), "operators": operators(ops) if rc_ops == 0 else [], "ready": bool(d) and ready >= max(want, 1), "url": f"http://{address}:{unms.PORT}" if d else "",
@@ -231,8 +227,8 @@ def look_issues(sh) -> dict:
 
 def look_more(sh, installed: bool) -> dict:
     pod = unms_view.pod_view(sh(f"kubectl -n {unms.NAMESPACE} get pods -o json 2>/dev/null", 30)[1]) if installed else None
-    rows = unms_view.containers(sh(unms_view.DOCKER_PS, 30)[1])
-    info = unms_view.aif_info(rows, sh(unms_view.EXPIRES_CMD, 30)[1])
+    rows = unms_view.containers(sh(unms_view.DOCKER_PS, 30)[1])        # Docker: only an old AIF can be there now
+    info = unms_view.aif_info(aif.pods(sh(aif.PODS_CMD, 30)[1]), sh(unms_view.EXPIRES_CMD, 30)[1])
     return {"pod": pod, "aif_info": info,
             "outside": {"unms_units": unms_view.units(sh(unms_view.UNITS_CMD, 30)[1]),
                         "aif": unms_view.outside_aif(rows, info["installed"])}}
