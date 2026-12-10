@@ -155,7 +155,7 @@ def _password(body: dict, key: str, required: bool) -> str:
 def _owner(body: dict) -> str:
     v = _text(body, "owner", 254).strip()
     if v and not unms_ops.OWNER.fullmatch(v):
-        raise ValueError("the owner must be an email address (or empty for the default)")
+        raise ValueError("the owner must be a name of letters, digits and . _ % + @ - (or empty for the default)")
     return v
 
 

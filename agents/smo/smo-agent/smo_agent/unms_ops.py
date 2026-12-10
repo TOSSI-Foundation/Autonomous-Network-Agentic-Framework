@@ -65,7 +65,8 @@ def node_of(sh, address: str) -> tuple[str, str]:
 
 
 DEFAULT_OWNER = "unms-operator@tossi.local"
-OWNER = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}")
+# any name (admin, ops.team@example.org): it goes into a sed command and a YAML line, so only safe characters
+OWNER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._%+@-]{0,253}")
 
 
 
@@ -139,7 +140,7 @@ def install(job, run, sh, address: str, admin_password: str, with_aif: bool, aif
     """`remote` {kubeconfig, address}: the SMO is on another server (smo_access made the kubeconfig there)."""
     owner = (owner or "").strip() or DEFAULT_OWNER    # optional in the NMS: AIF still records an owner for every agent
     if with_aif and not OWNER.fullmatch(owner):
-        job.log("!! AIF: the owner of UNMS's agents must be an email address (or left empty for the default)")
+        job.log("!! AIF: the owner of UNMS's agents must be a name of letters, digits and . _ % + @ - (or left empty for the default)")
         return False
     if with_aif:
         src = Path(aif_source) if aif_source else None

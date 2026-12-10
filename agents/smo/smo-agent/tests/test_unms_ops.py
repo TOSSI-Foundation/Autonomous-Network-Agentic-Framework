@@ -57,7 +57,7 @@ class UnmsOps(unittest.TestCase):
 
 
 class Owner(unittest.TestCase):
-    def test_aif_needs_a_real_owner_email_before_anything_is_done(self):
+    def test_aif_needs_a_safe_owner_name_before_anything_is_done(self):
         logs = []
         job = type("J", (), {"log": lambda self, t: logs.append(t), "step": lambda self, t: logs.append(t)})()
         ran = []
@@ -68,6 +68,9 @@ class Owner(unittest.TestCase):
         self.assertIn("owner", logs[-1])
         self.assertTrue(unms_ops.OWNER.fullmatch("ops.team@example.org"))
         self.assertTrue(unms_ops.OWNER.fullmatch(unms_ops.DEFAULT_OWNER))     # what an empty owner becomes
+        self.assertTrue(unms_ops.OWNER.fullmatch("admin"))                    # a plain name is fine (operator 12-10)
+        for bad in ("a/b", "a b", "a:b", "a#b", "-x", "a&b", "a\\b"):
+            self.assertFalse(unms_ops.OWNER.fullmatch(bad), bad)
 
 
 class RemoteSmo(unittest.TestCase):
