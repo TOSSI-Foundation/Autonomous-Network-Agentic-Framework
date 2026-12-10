@@ -29,7 +29,9 @@ class Unms(unittest.TestCase):
     def test_helm_settings_follow_the_aif_box(self):
         on = unms.helm_args("smo1", aif=True, aif_home="/var/lib/tossi-aif/AgentIdentityFabric")
         self.assertIn("aif.enabled=true", on)
-        self.assertIn("image.tag=1.0.0", on)
+        self.assertIn("image.tag=1.0.0@" + unms.IMAGE.split("@")[1], on)          # pinned: a node with an older 1.0.0 still gets this one
+        plain = unms.helm_args("n", image="docker.io/x/y:2.1")
+        self.assertEqual([a for a in plain if a.startswith("image.")], ["image.repository=docker.io/x/y", "image.tag=2.1"])
         self.assertIn("aif.enabled=false", unms.helm_args("smo1", aif=False))
 
 

@@ -20,7 +20,7 @@ from pathlib import Path
 CHART = Path(__file__).parent / "charts" / "tossi-unms"
 RELEASE = NAMESPACE = "tossi-unms"
 SECRET = "tossi-unms"
-IMAGE = "docker.io/coranlabs/unms:1.0.0"   # on the coRAN Labs Docker Hub (2026-12-08)
+IMAGE = "docker.io/coranlabs/unms:1.0.0@sha256:91caaa5ffee273af597ae07e72f691141a15281cdcf59c1840761ac639e3d7c9"   # coRAN Labs Docker Hub; tossi-unms 2ffae88 (2026-12-10)
 PORT = 3000
 TOOL_PORT = 8181
 PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -73,7 +73,9 @@ def helm_args(node: str, image: str = IMAGE, aif: bool = True, aif_home: str = "
               smo_secret: str = "", smo_address: str = "") -> list[str]:
     """--set values for the tossi-unms chart (charts/tossi-unms/values.yaml says what each one does). smo_*: the SMO is on
     another server (its cluster's kubeconfig in that Secret, its public address)."""
-    repo, _, tag = image.rpartition(":")
+    ref, _, digest = image.partition("@")              # a digest after the tag stays with it: <repo>:<tag>@sha256:...
+    repo, _, tag = ref.rpartition(":")
+    tag = f"{tag}@{digest}" if digest else tag
     out = [f"node={node}", f"image.repository={repo}", f"image.tag={tag}", f"secretName={SECRET}", f"port={port}",
            f"aif.enabled={'true' if aif else 'false'}"]
     if aif and aif_home:
