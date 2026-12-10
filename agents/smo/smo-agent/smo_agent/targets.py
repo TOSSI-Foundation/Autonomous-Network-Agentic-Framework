@@ -15,6 +15,8 @@ import os
 import re
 import socket
 import subprocess
+import threading
+import time
 import urllib.request
 from pathlib import Path
 
@@ -55,13 +57,43 @@ def own_names() -> set[str]:
     return {a.replace(".", "-") for a in addrs if a.count(".") == 3} | {socket.gethostname().split(".")[0].lower()}
 
 
+# How long the master's server list is used before it is asked again. A page is never kept waiting for the master: after the
+# first answer, a list older than this is still answered from memory while a fresh one is fetched in the background
+# (live 12-10: the master slow during a network outage, every UNMS/SMO page request waited 5 s per call and timed out)
+FRESH_S = 30
+
+
 class Targets:
-    def __init__(self, cfg, opener=urllib.request.urlopen):
-        self.cfg, self.opener = cfg, opener
+    def __init__(self, cfg, opener=urllib.request.urlopen, clock=time.monotonic):
+        self.cfg, self.opener, self.clock = cfg, opener, clock
+        self._lock = threading.Lock()
+        self._got: list[dict] | None = None      # the master's last good answer
+        self._at: float | None = None            # when the master was last asked (answered or not)
+        self._refresh: threading.Thread | None = None
 
     def _from_master(self) -> list[dict] | None:
+        """The master's list: from memory when it is fresh; when old, from memory while it is refreshed in the background;
+        asked and waited for only the first time. None: no master, or it never answered (servers.json is used then)."""
         if not self.cfg.master_url:
             return None
+        with self._lock:
+            if self._at is not None:
+                if self.clock() - self._at >= FRESH_S and not (self._refresh and self._refresh.is_alive()):
+                    self._refresh = threading.Thread(target=self._ask_and_keep, daemon=True)
+                    self._refresh.start()
+                return self._got
+            self._at = self.clock()
+        return self._ask_and_keep()
+
+    def _ask_and_keep(self) -> list[dict] | None:
+        got = self._ask_master()
+        with self._lock:
+            if got is not None:
+                self._got = got
+            self._at = self.clock()
+            return self._got
+
+    def _ask_master(self) -> list[dict] | None:
         req = urllib.request.Request(f"{self.cfg.master_url}/api/v1/agents/servers/targets",
                                      headers={"Authorization": f"Bearer {self.cfg.master_token}"})
         try:

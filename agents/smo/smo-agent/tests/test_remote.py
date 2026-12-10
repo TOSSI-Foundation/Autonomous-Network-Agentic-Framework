@@ -63,6 +63,33 @@ class Servers(unittest.TestCase):
         def down(req, timeout=0): raise OSError("refused")
         self.assertEqual([x["name"] for x in Targets(d.cfg, down).listing()], ["host", "edge1"])
 
+    def test_a_page_never_waits_for_the_master_after_its_first_answer(self):
+        w, d = setup()
+        class R:
+            def __init__(self, t): self.t = t
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+            def read(self): return json.dumps({"targets": self.t}).encode()
+        asked, now = [], [100.0]
+        answer = {"down": False, "names": ["first"]}
+        def opener(req, timeout=0):
+            asked.append(now[0])
+            if answer["down"]:
+                raise OSError("timed out")
+            return R([{"name": n, "address": "10.5.5.5", "user": "root", "connected": True} for n in answer["names"]])
+        d.cfg.master_url, d.cfg.master_token = "http://master:30890", "tok"
+        t = Targets(d.cfg, opener, clock=lambda: now[0])
+        self.assertEqual([x["name"] for x in t.listing()], ["host", "first"])
+        self.assertEqual([x["name"] for x in t.listing()], ["host", "first"])
+        self.assertEqual(len(asked), 1, "a fresh list is not asked for again")
+        now[0] += 31; answer.update(down=True)
+        self.assertEqual([x["name"] for x in t.listing()], ["host", "first"], "an old list answers at once while the master is asked")
+        t._refresh.join(5)
+        self.assertEqual([x["name"] for x in t.listing()], ["host", "first"], "a master that does not answer keeps the last good list")
+        now[0] += 31; answer.update(down=False, names=["second"])
+        t.listing(); t._refresh.join(5)
+        self.assertEqual([x["name"] for x in t.listing()], ["host", "second"], "the refreshed list is used once it came")
+
     def test_a_server_nobody_reaches_is_an_error_that_says_how_to_add_it(self):
         w, d = setup()
         with self.assertRaises(ValueError) as cm:
