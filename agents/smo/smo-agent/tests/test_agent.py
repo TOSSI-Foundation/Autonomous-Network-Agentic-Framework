@@ -507,6 +507,14 @@ class Deploy(Base):
         self.assertIn("the agent restarted while this job was running", j.log_path.read_text())
         self.assertEqual(json.loads(f.read_text())["state"], "failed")      # said once, on disk too
 
+    def test_logs_of_what_is_not_deployed_say_so_plainly(self):
+        w, d = self.world()
+        d.sh = lambda c, t=60: (1, 'Error from server (NotFound): deployments.apps "tossi-unms" not found\n')
+        self.assertEqual(d.unms_logs("unms")["text"],
+                         "UNMS is not deployed on this server: there are no logs to show. Deploy it, then its logs appear here.")
+        d.sh = lambda c, t=60: (0, "line 1\nError from server (NotFound): x\nline 3\n")       # a real log is shown as it is
+        self.assertIn("line 3", d.unms_logs("unms")["text"])
+
     def test_a_blocked_cluster_stops_before_anything_is_installed(self):
         w, d = self.world(k8s="v1.28.4")
         job = finish(d, d.deploy({}))

@@ -719,10 +719,11 @@ class Deployer:
             text = self.sh(base, 60)[1]
             if not text.strip():
                 text = self.sh(base + " --previous", 60)[1]
-            return {"src": src, "text": text}
+            return {"src": src, "text": _not_there(text, "UNMS")}
         if src not in aif.GROUP:
             raise ValueError("unknown log source")
-        return {"src": src, "text": self.sh(f"kubectl -n {aif.NS} logs deploy/{src} --all-containers --tail={tail} 2>&1", 60)[1]}
+        text = self.sh(f"kubectl -n {aif.NS} logs deploy/{src} --all-containers --tail={tail} 2>&1", 60)[1]
+        return {"src": src, "text": _not_there(text, f"AIF's {src}")}
 
     @staticmethod
     def _unms_job(job: Job, work) -> bool:
@@ -1540,6 +1541,13 @@ class _Say:
     """The watcher's log: the agent's own output (journal), as a job's log is during a deploy."""
     def log(self, x: str) -> None:
         print(f"[watch] {x}", flush=True)
+
+
+def _not_there(text: str, what: str) -> str:
+    """kubectl's NotFound for a workload that is not deployed, said plainly (live 12-10: a red kubectl error on the logs)."""
+    if "(NotFound)" in (text or "") and len((text or "").strip().splitlines()) <= 2:
+        return f"{what} is not deployed on this server: there are no logs to show. Deploy it, then its logs appear here."
+    return text
 
 
 TRIED_RELEASE = re.compile(r'^Release "([^"]+)" does not exist\. Installing it now\.', re.M)
