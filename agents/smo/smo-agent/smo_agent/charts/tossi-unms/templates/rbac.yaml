@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-{{- /* what the UNMS backend calls in the cluster (its HANDOVER.md section 8) */ -}}
+{{/* what the UNMS backend calls in the cluster (its HANDOVER.md section 8); no trim marks: they would glue the next line onto the licence header (12-09: apiVersion not set) */}}
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: {{ .Release.Name }}, labels: {app.kubernetes.io/instance: {{ .Release.Name }}}}
