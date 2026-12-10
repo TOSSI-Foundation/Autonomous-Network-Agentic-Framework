@@ -100,3 +100,9 @@ class Pods(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SdkBuild(unittest.TestCase):
+    def test_the_sdk_build_installs_typescript_although_the_image_says_production(self):
+        _, cmd = aif.sdk_step(aif.HOME, "node1", "docker.io/example/unms:1@sha256:" + "0" * 64)
+        self.assertIn("npm ci --include=dev", cmd)

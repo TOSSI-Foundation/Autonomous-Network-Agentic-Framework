@@ -182,13 +182,15 @@ def steps(home: str = HOME, tool_port: int = 8181, node: str = "") -> list[tuple
     ]
 
 
+# --include=dev: the UNMS image sets NODE_ENV=production, and npm then leaves out devDependencies, TypeScript among
+# them: the build stopped at `tsc: not found` (live 12-10)
 def sdk_step(home: str = HOME, node: str = "", image: str = "") -> tuple[str, str]:
     """AIF's TypeScript SDK, which UNMS loads from <home>/sdk/typescript/dist, built in a pod of UNMS's own image (Node 22,
     npm; uid 1000 as UNMS) on UNMS's node: nothing is built with Docker on the server."""
     sdk = f"{home}/sdk/typescript"
     spec = {"restartPolicy": "Never", "securityContext": {"runAsUser": 1000, "runAsGroup": 1000},
             "containers": [{"name": "sdk", "image": image, "workingDir": "/w", "env": [{"name": "HOME", "value": "/tmp"}],
-                            "command": ["sh", "-c", "npm ci --no-audit --no-fund && npm run build"],
+                            "command": ["sh", "-c", "npm ci --include=dev --no-audit --no-fund && npm run build"],
                             "volumeMounts": [{"name": "w", "mountPath": "/w"}]}],
             "volumes": [{"name": "w", "hostPath": {"path": sdk, "type": "Directory"}}]}
     if node:
