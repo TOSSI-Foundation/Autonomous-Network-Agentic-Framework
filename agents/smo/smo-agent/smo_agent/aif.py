@@ -30,7 +30,11 @@ from pathlib import Path
 HOME = os.environ.get("TOSSI_AIF_HOME", "/var/lib/tossi-aif/AgentIdentityFabric")      # where AIF lives on the SMO's server (the UNMS chart mounts it)
 # the AIF source: for now the TOSSI-Foundation copy on this agent's host; a git URL once it is published
 SOURCE = os.environ.get("TOSSI_AIF_SOURCE", "")
-GO = 'PATH="/usr/local/go/bin:$PATH"'
+# KC_URL_MGMT: Keycloak's management port, as AIF's Kubernetes deploy set it (deploy/vars/aif.yml keycloak.management_port;
+# 9000, compose's, when the file names none). AIF's scripts read it; they run in AIF's folder (live 12-10: :9000 hardcoded)
+KC_MGMT = ('KC_URL_MGMT="http://localhost:$(sed -n "/^keycloak:/,/^[^ ]/s/^  management_port: *\\([0-9][0-9]*\\).*/\\1/p" '
+           'deploy/vars/aif.yml 2>/dev/null | head -1 | grep . || echo 9000)"')
+GO = 'PATH="/usr/local/go/bin:$PATH" ' + KC_MGMT
 TO_UNMS = " && chown -R 1000:1000 agents/provisioned"
 WAIT_ID = "timeout 180 bash -c 'until (exec 3<>/dev/tcp/127.0.0.1/8082) 2>/dev/null; do sleep 2; done' && sleep 5 && "
 SYNC_PATH = "/api/smo/aif/sync"
