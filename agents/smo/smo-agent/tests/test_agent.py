@@ -475,6 +475,26 @@ class Deploy(Base):
         self.assertEqual(job.state, "failed")
         self.assertIn("the install script exited with an error and nothing was deployed: helm timed out", d.state()["reason"])
 
+    def test_a_chart_the_install_could_not_download_is_a_failed_attempt_not_a_healthy_smo(self):
+        # live 2026-12-10: oran-smo's chart download hit "no route to host"; every pod that existed came up, the smo part never did
+        w, d = self.world("ok,ok")
+        s = w.dep / "smo-install" / "scripts" / "layer-2" / "2-install-oran.sh"
+        s.rename(s.with_name("real-install.sh"))
+        drop = "import json,sys; f=sys.argv[1]; json.dump([r for r in json.load(open(f)) if r['name'] != 'oran-smo'], open(f + '.n', 'w'))"
+        s.write_text('#!/bin/bash\nbash "$(dirname "$0")/real-install.sh" "$@"; rc=$?\n'
+                     'if [ ! -e "$FAKE/once" ]; then touch "$FAKE/once"\n'
+                     'echo \'Release "oran-smo" does not exist. Installing it now.\'\n'
+                     'echo \'Error: Get "https://charts.example/smo-1.0.0.tgz": dial tcp 192.0.2.9:443: connect: no route to host\'\n'
+                     f'python3 -c "{drop}" "$FAKE/helm-list.json" && mv "$FAKE/helm-list.json.n" "$FAKE/helm-list.json"\nfi\n'
+                     'exit $rc\n')
+        s.chmod(0o755)
+        job = finish(d, d.deploy({}))
+        log = job.log_path.read_text()
+        self.assertEqual(job.state, "ok", log)
+        self.assertIn("!! the install did not install oran-smo: Error: Get", log)
+        self.assertEqual(w.ran(f"install {FULL_FLAVOUR}"), 2)          # cleaned up and installed again
+        self.assertEqual(w.ran("uninstall-onap"), 1)
+
     def test_a_blocked_cluster_stops_before_anything_is_installed(self):
         w, d = self.world(k8s="v1.28.4")
         job = finish(d, d.deploy({}))

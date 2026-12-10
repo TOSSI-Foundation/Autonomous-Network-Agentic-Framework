@@ -1019,7 +1019,14 @@ class Deployer:
             if rc != 0:
                 job.log(f"!! the install script exited with an error: {_last(out)}")
                 job.log(f"The deployment is over; the pods decide now: they get {c.fail_grace_s // 60} min to come out of any error state.")
-            if rc != 0 and (snap is None or snap["total"] == 0):
+            missing = self._missing_releases(out)
+            if missing:
+                # a chart the script tried to install is not there (live 2026-12-10: oran-smo's download hit "no route
+                # to host"): its pods never appear, so the pods alone would call the SMO up with a part missing
+                why = _helm_error(out)
+                job.log(f"!! the install did not install {', '.join(missing)}" + (f": {why}" if why else ""))
+                reason = f"the install did not install {', '.join(missing)}" + (f" ({why})" if why else "")
+            elif rc != 0 and (snap is None or snap["total"] == 0):
                 reason = f"the install script exited with an error and nothing was deployed: {_last(out)}"
             else:
                 job.step(f"Wait for the pods (attempt {n})")
@@ -1093,6 +1100,18 @@ class Deployer:
             job.log(f"== {ns}/{name} could not pull its image: restarted to pull again now")
             self.sh(f"kubectl -n {shlex.quote(ns)} delete pod {shlex.quote(name)} --wait=false", 30)
         return True
+
+    def _missing_releases(self, out: str) -> list[str]:
+        """The Helm releases the install script started ("Release X does not exist. Installing it now.") that Helm does not have."""
+        tried = list(dict.fromkeys(TRIED_RELEASE.findall(out or "")))
+        if not tried:
+            return []
+        rc, lst = self.sh("helm list -A -o json 2>/dev/null", 30)
+        try:
+            have = {r.get("name") for r in json.loads(lst or "[]")} if rc == 0 else None
+        except ValueError:
+            have = None
+        return [] if have is None else [r for r in tried if r not in have]    # Helm unreadable: the pods decide, as before
 
     def _converge(self, job: Job, started: float) -> tuple[str, str]:
         c = self.cfg
@@ -1513,6 +1532,14 @@ class _Say:
     """The watcher's log: the agent's own output (journal), as a job's log is during a deploy."""
     def log(self, x: str) -> None:
         print(f"[watch] {x}", flush=True)
+
+
+TRIED_RELEASE = re.compile(r'^Release "([^"]+)" does not exist\. Installing it now\.', re.M)
+
+
+def _helm_error(out: str, n: int = 240) -> str:
+    """Helm's first "Error: ..." line in the output ("" if none)."""
+    return next((x.strip()[:n] for x in (out or "").splitlines() if x.startswith("Error: ")), "")
 
 
 def _last(out: str, n: int = 240) -> str:
