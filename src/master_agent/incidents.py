@@ -49,7 +49,9 @@ _LOADED = {"done": False}
 
 # a fault whose repair PREVENTS the next outage of the whole RAN/core gets a live-service slot (live 2026-10-21: the
 # operator's AMF rule waited behind "the last slot is reserved for live UE/gNB faults" — the AMF crashed 9 min later)
-PREVENTS_OUTAGE = ("amf-ue-context-unreadable", "ue-ip-pool")
+# a function out of NRF service discovery fails every new registration and session (live 12-11: a UDR that could not
+# register waited 30 min as "priority 2" behind a stuck repair, its proven-enough repair never got a slot)
+PREVENTS_OUTAGE = ("amf-ue-context-unreadable", "ue-ip-pool", "nrf-register:")
 
 
 # the host's side of the user plane: every UE packet crosses it, so a fault here is a live UE fault, not housekeeping
@@ -686,7 +688,7 @@ def attach(report: dict) -> None:
         # what was measured while it failed: the detection's evidence, or a fix's (a sentinel replay can report its
         # fix before any detection reaches the master)
         if kind in ("detected", "execute") and report.get("evidence") and not inc.get("problem"):
-            inc["problem"] = str(report["evidence"])[:300]
+            inc["problem"] = str(report["evidence"])[:1000]
         if kind == "references" and isinstance(report.get("references"), list):     # the latest set (refs.py)
             if _refs_sig(report["references"]) == _refs_sig(inc.get("references") or []):
                 _save()
@@ -956,7 +958,7 @@ def problems(facts: dict | None = None, limit: int = 40, by_agent: dict | None =
         degraded = serving_now and not service_truth.is_user_level(inc["root"]) and not inc["root"].startswith(REC)
         # the fact's CURRENT evidence describes the problem only while it still fails — after the fix it reads healthy
         # (live 2026-10-17: a fixed NAT problem was titled "MASQUERADE ... present")
-        measured = inc.get("problem") or (str(f.get("evidence") or "")[:300] if f.get("status") == "fail" else "")
+        measured = inc.get("problem") or (str(f.get("evidence") or "")[:1000] if f.get("status") == "fail" else "")
         fixed_at = (healed or {}).get("ts") or (closed if resolved and fix else None)
         out.append({
             "where": where_of(inc.get("agent") or _OWNER_AGENT.get(str(inc.get("owner") or f.get("owner") or "")) or "",
@@ -1275,7 +1277,7 @@ def _remember(inc: dict, affecting: bool, why: str) -> dict:
         fnd["times"] += 1
     lead = _lead(inc)
     fnd.update(last_seen=now, affecting=affecting, why=why,
-               evidence=str(inc.get("problem") or "")[:300] or fnd.get("evidence", ""),
+               evidence=str(inc.get("problem") or "")[:1000] or fnd.get("evidence", ""),
                cause=lead[:400] or fnd.get("cause", ""),
                researched_min=int(fnd.get("researched_min", 0) + (now - float(inc["opened"])) // 60),
                refs=[str(r.get("title") or "") for r in (inc.get("references") or [])][:6] or fnd.get("refs", []))

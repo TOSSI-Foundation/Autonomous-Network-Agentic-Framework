@@ -1020,14 +1020,14 @@ def test_l2_one_round_can_run_several_separating_checks():
 def test_d4_an_investigation_ends_when_its_time_budget_is_spent():
     world()
     saved = investigate.TIME_BUDGET_S
-    investigate.TIME_BUDGET_S = 0                                      # already spent after round 1
+    investigate.TIME_BUDGET_S = 0                                      # already spent after round 1: round 2 still runs
     try:
         go = {"hypotheses": [{"id": "H1", "cause": H_FM}, {"id": "H2", "cause": H_OOM}], "best": "H1", "conclusion": "",
               "check": {"tool": "container_status", "args": {"pod": "upf-0", "container": "bessd"}}}
         st, prompts = _run([go] * 5)
     finally:
         investigate.TIME_BUDGET_S = saved
-    assert st["round"] == 1 and "time budget is spent" in st["reason"] and st["phase"] == "finished"
+    assert st["round"] == investigate.MIN_ROUNDS and "time budget is spent" in st["reason"] and st["phase"] == "finished"
 
 
 def test_f6_the_falsifier_is_the_second_model_and_falls_back_to_the_primary():

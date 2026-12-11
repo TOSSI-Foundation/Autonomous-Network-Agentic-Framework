@@ -1008,6 +1008,10 @@ STALL_ROUNDS = int(os.getenv("AGENT_INVESTIGATE_STALL_ROUNDS", "3"))   # rounds 
 # a hard wall-clock budget: the investigation ends with its best result so far (published at once); an unproven
 # end is taken up again by the retry loop with this attempt as context — nobody waits on an open-ended loop
 TIME_BUDGET_S = int(os.getenv("AGENT_INVESTIGATE_BUDGET_S", "180"))
+# the budget never cuts an investigation before its second round: with a slow model one round can take 5 min, and a
+# right but thin first finding then ended "probable" every attempt, never confirmed (live 12-11, three: a UDR with a
+# wrong nrfUri, the config named as the cause in round 1 of three attempts, never proven, never repaired)
+MIN_ROUNDS = int(os.getenv("AGENT_INVESTIGATE_MIN_ROUNDS", "2"))
 
 
 def _ledger_sig(verdict: str, hyps: list[dict]) -> tuple:
@@ -1206,7 +1210,7 @@ def _run(st: dict, domain, facts: list[dict], root: dict, fid: str, seed: dict) 
                               "contradict — then request the check that separates what is still open.")
     max_rounds = SEEDED_ROUNDS if seeded else MAX_ROUNDS
     for rnd in range(1, max_rounds + 1):
-        if rnd > 1 and time.time() - t0 > TIME_BUDGET_S:
+        if rnd > MIN_ROUNDS and time.time() - t0 > TIME_BUDGET_S:
             reason += f"; stopped: the {TIME_BUDGET_S}s time budget is spent (best result so far kept)"
             break
         if rnd > 1 and _cleared(root["fact"]["id"], t0):
