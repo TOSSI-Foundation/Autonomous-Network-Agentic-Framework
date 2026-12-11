@@ -13,7 +13,7 @@ LAYERS = (
                   "known-good:", "ptp-lock:", "kube-api:")),          # the host state the stack served with: under everything          # host: = the RAN NFs' host prerequisites (CPU, hugepages, PTP)
     ("ran", ("gnb-n2", "ng-setup", "gnb-n3")),
     ("nf", ("nf-ready:", "upf-datapath-pod", "bess-observable", "bess-pipeline", "upf-instance:", "upf-facts", "datapath-facts", "mongo-",
-            "nrf-heartbeat:", "restart:", "rollouts:", "amf-panics", "amf-stale-ue-context", "bessd-crash-loop", "nrf-profile-expiry", "nrf-stale-profiles", "nrf-stale-subscriptions", "nrf-notify", "sbi-dead-peer")),
+            "nrf-heartbeat:", "nrf-register:", "restart:", "rollouts:", "amf-panics", "amf-stale-ue-context", "bessd-crash-loop", "nrf-profile-expiry", "nrf-stale-profiles", "nrf-stale-subscriptions", "nrf-notify", "sbi-dead-peer")),
     # the RAN NFs (CU/DU agents): their transport (N2/F1/E1/N3 binds) before their radio and service outcomes
     ("ran-transport", ("cu-n2", "cu-f1c", "cu-e1", "du-f1c", "cu-binds", "du-binds", "cu-gtpu", "du-gtpu",
                        "cu-metrics", "du-metrics", "cu-fatal", "du-fatal")),
