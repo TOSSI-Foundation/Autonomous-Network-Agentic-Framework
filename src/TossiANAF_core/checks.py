@@ -252,10 +252,36 @@ def config_docs(data_key: str) -> dict[str, str]:
     return _DOCS_CACHE[data_key]
 
 
+_CM_SUFFIX = re.compile(r"[-_.](config|configmap|conf|cfg|cm|settings)$")
+
+
+def _configmap_named(name: str) -> tuple[str, str]:
+    """(the ConfigMap to read, a note) for a name the model guessed: as asked when it exists; else the one named after
+    the same component (`ausf-config` -> `ausf`) when exactly one is; else a CheckError that lists the real names (live
+    12-11, three: the model asked for `ausf-config`, the AUSF's ConfigMap is `ausf`, it never saw the wrong nrfUri and
+    guessed the NRF was down instead)."""
+    raw = tools._kubectl(["get", "configmap", "-o", "jsonpath={.items[*].metadata.name}"])
+    if raw.startswith("[tool-error]") or "[stderr]" in raw:
+        return name, ""
+    names = raw.split()
+    if not names or not all(_NAME.match(n) for n in names):   # not a list of names: read the name as asked
+        return name, ""
+    if name in names:
+        return name, ""
+    stem = _CM_SUFFIX.sub("", name)
+    hits = [n for n in names if n == stem] or [n for n in names if _CM_SUFFIX.sub("", n) == stem] or \
+        [n for n in names if n.startswith(stem + "-") or n.startswith(stem + "_")]
+    if len(hits) == 1:
+        return hits[0], f"(no ConfigMap {name!r} in {tools.NS}; this is {hits[0]!r}, the one named after {stem!r})\n"
+    raise CheckError(f"no ConfigMap {name!r} in namespace {tools.NS} "
+                     f"({'several match ' + repr(stem) + ': ' + str(hits) if hits else 'ConfigMaps: ' + str(sorted(names)[:40])})")
+
+
 def configmap(args: dict) -> str:
     """A ConfigMap's data, JSON(C) values flattened to `path = value` lines, secrets masked; a key the component
-    documents in its image carries that documentation (`// ...`)."""
-    name = _name(args.get("name"), "configmap")
+    documents in its image carries that documentation (`// ...`). A name that does not exist resolves to the ConfigMap
+    named after the same component, or fails with the real names."""
+    name, note = _configmap_named(_name(args.get("name"), "configmap"))
     raw = tools._kubectl(["get", "configmap", name, "-o", "json"])
     try:
         data = json.loads(raw).get("data") or {}
@@ -272,7 +298,7 @@ def configmap(args: dict) -> str:
         docs = config_docs(k) if k in CONFIG_DOCS else {}
         rows += [f"{k}:{p} = {x}" + (f"   // {docs[p.split('.')[-1]]}" if p.split(".")[-1] in docs else "")
                  for p, x in flat]
-    return "\n".join(r for r in rows if not grep or grep.search(r))[:MAX_OUT] or "no matching keys"
+    return (note + ("\n".join(r for r in rows if not grep or grep.search(r)) or "no matching keys"))[:MAX_OUT]
 
 
 def _flatten(v, path=""):
