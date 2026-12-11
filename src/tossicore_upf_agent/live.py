@@ -143,6 +143,25 @@ def _routectl(src: Source, t: float, line: str) -> None:
         src.state["disconnected"] = t
 
 
+_EXIT = re.compile(r"->\s*\d+:(\S+)")
+
+
+def route_exits(show: str) -> list[str]:
+    """`bessctl show module accessRoutes` -> the modules its routes lead to (a next hop's DstMAC module), without the
+    default exit (accessbad_route): an empty list is an empty route table."""
+    out, in_out = [], False
+    for line in (show or "").splitlines():
+        if line.strip().startswith("Output gates"):
+            in_out = True
+            continue
+        if in_out and line.strip().startswith(("Deadends", "Input gates")):
+            break
+        m = _EXIT.search(line) if in_out else None
+        if m and not m.group(1).endswith("bad_route"):
+            out.append(m.group(1))
+    return out
+
+
 class UpfLogs:
     """The three datapath containers' logs of ONE UPF (pfcp-agent, bessd, routectl) and the facts read from them.
     suffix '' = the primary UPF (ids as they always were); ':<instance>' for every other one."""
@@ -262,6 +281,20 @@ class UpfLogs:
             when = time.strftime("%H:%M:%S", time.gmtime(since)) if since else "?"
             for tab, fid in (("accessRoutes", "bess-access-routes"), ("coreRoutes", "bess-core-routes")):
                 rts = [pfx for pfx, t in valid.items() if t == tab]
+                if not rts:
+                    # the log has no add since bessd's recorded start: ask BESS itself before calling the table empty
+                    # (live 12-11, server .115: routectl's adds stamped 12-09 19:22, bessd "started" 12-10 10:19 by
+                    # the node's clock, the tables full: the facts said EMPTY and the NMS said "UPF keeps restarting")
+                    exits = self._route_exits(tab)
+                    if exits:
+                        older = sorted(pfx for pfx, (mod, _t) in (r.state.get("routes") or {}).items() if mod == tab)
+                        out.append(fact(fid + sfx, True, "upf",
+                                        f"BESS{where} {tab} routes to {', '.join(exits)}"
+                                        + (f" (routectl added {older}; its log times are older than bessd's recorded "
+                                           f"start {when}: a clock difference, not a lost table)" if older else ""),
+                                        source="bessctl show module (the live table)", scope=f"{tab}{where} now",
+                                        confidence="high", routes=older, exits=exits))
+                        continue
                 out.append(fact(fid + sfx, bool(rts), "upf", f"BESS{where} {tab}: {rts}" if rts else
                                 f"BESS{where} {tab} is EMPTY — nothing added since bessd started at {when} (a restart "
                                 f"clears it; routectl must re-add) — packets toward it die in "
@@ -284,6 +317,25 @@ class UpfLogs:
         if self.suffix:                                  # every fact of a non-primary UPF names it
             out = [{**f, "upf": self.inst} for f in out]
         return out
+
+
+def _route_exits(self, tab: str) -> list[str]:
+    """The live table's exits (read-only `bessctl show module`), cached 60 s; [] when BESS cannot be read."""
+    cache = self.__dict__.setdefault("_exits", {})
+    hit = cache.get(tab)
+    if hit and time.time() - hit[0] < 60:
+        return hit[1]
+    src = self.sources["routectl"]
+    pod = (src.pod or "").split("/")[0]
+    got = []
+    if pod:
+        txt = tools.kubectl_in(src.ns, ["exec", pod, "-c", "bessd", "--", "bessctl", "show", "module", tab], timeout=20)
+        got = [] if txt.startswith("[tool-error]") or "[stderr]" in txt else route_exits(txt)
+    cache[tab] = (time.time(), got)
+    return got
+
+
+UpfLogs._route_exits = _route_exits
 
 
 # the primary UPF (the datapath pod in this agent's namespace): module-level, as it always was
