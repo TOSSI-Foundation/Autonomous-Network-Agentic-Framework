@@ -75,6 +75,8 @@ EXPLAINS: dict[str, tuple[str, ...]] = {
                                 "ue-service:"),
     "sbi-dead-peer": ("pdu:", "ue:", "ue-journey:", "ue-service:", "sbi:", "log:"),
     # a live subscriber refusing the NRF's notifications: the NRF refuses the registration that triggered them
+    "nrf-register:": ("sbi:", "log:", "ue:", "ue-journey:", "ue-service:", "pdu:", "kpi:registration", "kpi:pdu",
+                      "nrf-heartbeat:", "subscriber:"),
     "nrf-notify": ("sbi:nrf", "log:nrf", "log:amf", "log:smf", "kpi:nrf_", "nrf-stale-profiles", "nrf-heartbeat:"),
     "amf-panics": ("pdu:", "ue:", "ue-journey:", "ue-service:", "sbi:amf", "log:amf", "log:smf", "sbi:smf", "smf-sessions"),
     "ng-setup:": ("ue:", "ue-journey:", "ue-service:", "pdu:", "hop:", "bess-uplink:", "bess-downlink:", "smf-sessions", "upf-has-smf-sessions"),

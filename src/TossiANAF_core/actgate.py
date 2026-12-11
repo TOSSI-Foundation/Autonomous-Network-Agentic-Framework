@@ -35,14 +35,17 @@ from TossiANAF_core.model import prefer as _prefer
 SERVICE = ("ue:", "ue-journey:", "ue-service:", "pdu:", "ng-setup", "hop:", "bess-session:", "bess-uplink:",
            "bess-downlink:", "upf-route-to-gnb",
            "host-ue-return:",    # a live UE's internet path back through the host
-           "ue-mss:")            # a DNN's UEs cannot carry full-size TCP over N3 (speed tests stall) — judged and verified
+           "ue-mss:",            # a DNN's UEs cannot carry full-size TCP over N3 (speed tests stall) — judged and verified
+           # UEs are trying to register and failing (live 12-11: a crash-looping UE, registration_success_rate failing,
+           # read as "no UE is trying and failing")
+           "kpi:registration_success_rate")
 #                                 structurally (MTU arithmetic + the clamp rules): no live traffic is needed to know
 #                                 whether a fix is right (live 2026-09-30: diagnosed, then "no live service is failing")
 #                                 the entry above: a live UE's internet path back through the host (live 2026-09-30: missing here, the
 #                                 gate refused the fix of the UE's out-of-pool address as "explains no failing service")    # the last: fails only while an ACTIVE session's downlink needs it
 # core functions: broken = no one can be served, phone or not. Counted once broken for CORE_PERSIST_S, so the brief
 # re-association/re-registration right after a change of our own is never "repaired"
-CORE = ("sbi:", "nf-ready:", "nrf-heartbeat:", "kpi:nrf_", "mongo-primary", "pfcp-association", "bess-pipeline",
+CORE = ("sbi:", "nf-ready:", "nrf-heartbeat:", "nrf-register:", "kpi:nrf_", "mongo-primary", "pfcp-association", "bess-pipeline",
         # a UPF refusing the SMF (its own pfcp-agent's reason) and a subscriber refusing the NRF's notifications: the
         # SMF cannot use that UPF, the NRF refuses registrations (live 2026-10-15: both followed a UPF scale-out)
         "n4-accept", "n4-relay", "nrf-notify",

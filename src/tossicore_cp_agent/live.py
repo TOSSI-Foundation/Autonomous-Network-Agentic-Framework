@@ -559,10 +559,34 @@ def _webui(src: Source, t: float, line: str) -> None:
             got.append(p.group(2))                                              # pool; keeping one flagged the 1st)
 
 
+# an NF's registration at the NRF, in its own log (the NRF's own log no longer names the NF on a heartbeat since the
+# TossiCore log restyle, so nrf-heartbeat:* read unknown for every NF; live 12-11: a PCF with a wrong nrfUri failed every
+# 40 s and no fact said so). "Registered with the NRF" / "Registration with the NRF failed, retrying  error=..."
+_NRF_REG_OK = re.compile(r"Registered with the NRF\b")
+_NRF_REG_FAIL = re.compile(r"Registration with the NRF failed[^\n]*?(?:error=(.*))?$")
+
+
+def _with_nrf_reg(h):
+    def handle(src: Source, t: float, line: str) -> None:
+        if _NRF_REG_OK.search(line):
+            src.state["nrf_reg"] = {"ok": True, "t": t}
+        else:
+            m = _NRF_REG_FAIL.search(line)
+            if m:
+                prev = src.state.get("nrf_reg") or {}
+                src.state["nrf_reg"] = {"ok": False, "t": t, "error": (m.group(1) or "").strip().strip('"')[:300],
+                                        "since": prev.get("since") if prev.get("ok") is False else t,
+                                        "tries": (prev.get("tries", 0) if prev.get("ok") is False else 0) + 1}
+        if h:
+            h(src, t, line)
+    return handle
+
+
 # ERROR-level lines each NF emits during normal operation (checked in the live logs, 2026-09-25)
 _NOT_ERRORS = {"amf": r"Creating new AmfUe EventChannel"}
 # every replica of every CP NF (one Group each: with one pod it is that pod's Source, unchanged)
-SOURCES = {nf: Group(nf, pods_of(nf), handler=h, not_errors=_NOT_ERRORS.get(nf, "")) for nf, h in (
+SOURCES = {nf: Group(nf, pods_of(nf), handler=_with_nrf_reg(h) if nf.upper() in EXPECTED_NF_TYPES else h,
+                     not_errors=_NOT_ERRORS.get(nf, "")) for nf, h in (
     ("amf", _amf), ("smf", _smf), ("ausf", None), ("udm", _udm), ("udr", _udr), ("pcf", None),
     ("nrf", _nrf), ("nssf", None), ("webui", _webui))}
 # the SMF's N4 bridge (CP-side); its log has no SBI access lines
@@ -947,6 +971,30 @@ def _amf_asked(imsis: list[str], have: set[str], no_ran: str) -> list[dict]:
     return out
 
 
+def nrf_register_facts(sources: dict) -> list[dict]:
+    """Each NF's registration at the NRF, from its own log: a failing one is a core function out of service discovery."""
+    out: list[dict] = []
+    for typ in EXPECTED_NF_TYPES:
+        src = sources.get(typ.lower())
+        reg = (src.state.get("nrf_reg") if src is not None and not src.error else None) or {}
+        if not reg:
+            out.append(fact(f"nrf-register:{typ}", None, "cp", f"no NRF registration line in the {typ}'s log yet",
+                            source=f"{typ} log", scope=f"{typ} registration at the NRF",
+                            na=f"the {typ}'s log holds no NRF registration line (its start may be older than the log)"))
+            continue
+        if reg["ok"]:
+            out.append(fact(f"nrf-register:{typ}", True, "cp", f"{typ} registered with the NRF at {_hms(reg['t'])}",
+                            source=f"{typ} log", scope=f"{typ} registration at the NRF"))
+            continue
+        out.append(fact(f"nrf-register:{typ}", False, "cp",
+                        f"{typ} CANNOT register with the NRF: {reg.get('tries', 1)} failed attempt(s) since "
+                        f"{_hms(reg.get('since') or reg['t'])}, last {_hms(reg['t'])}: {reg.get('error') or 'no error given'} "
+                        f"— it is out of service discovery: the other NFs cannot find it",
+                        source=f"{typ} log (NRF-REG)", scope=f"{typ} registration at the NRF", confidence="high",
+                        nf=typ.lower(), error=reg.get("error") or "", since=reg.get("since") or reg["t"]))
+    return out
+
+
 def facts() -> list[dict]:
     """Every CP NF's generic log/SBI facts + the lifecycle facts, each knowing when it applies."""
     out: list[dict] = []
@@ -1312,6 +1360,8 @@ def facts() -> list[dict]:
         out.append(fact("gnb-n3", True, "ran", f"gNB N3 (downlink GTP-U) address(es) from the SMF's datapath: "
                         + ", ".join(f"{ip} (last {_hms(t)})" for ip, t in n3.items()), source="SMF log",
                         scope="SMF datapath AN tunnel endpoints", confidence="medium", addrs=sorted(n3)))
+
+    out += nrf_register_facts(SOURCES)
 
     # NRF heartbeats per NF type
     hb = nrf.state.get("hb") or {}

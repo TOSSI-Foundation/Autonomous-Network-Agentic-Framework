@@ -100,6 +100,13 @@ def _route_to_gnb(m: dict[str, dict]) -> list[dict]:
     def covered(ip):
         return any(ipaddress.ip_address(ip) in ipaddress.ip_network(p, strict=False) for p in ar.get("routes") or [])
     miss = [ip for ip in n3.get("addrs") or [] if not covered(ip)]
+    if miss and not ar.get("routes") and ar.get("exits"):
+        # the route list came from routectl's log and holds nothing, while BESS's live table routes to a next hop: which
+        # prefixes it holds is not readable, so coverage is unknown — never "no route" (live 12-11, three: 3.8 M downlink
+        # packets out through accessDstMAC..., the incident "BESS has no access route to gNB N3 (access routes: [])")
+        return [fact("upf-route-to-gnb", None, "upf",
+                     f"gNB N3 {n3.get('addrs')}: routectl's log gives no access-route list, BESS's live accessRoutes "
+                     f"routes to {ar.get('exits')} — coverage not readable here", source=src, scope=scope)]
     # The route list is what routectl RE-PROGRAMMED, read from its log — and that log RESETS when routectl restarts,
     # while bessd KEEPS its routes across a routectl restart (bessd did not restart). So a route 'missing' from the
     # re-programmed list can still be LIVE in the datapath. Trust the DATAPATH over the proxy: if downlink is NOT

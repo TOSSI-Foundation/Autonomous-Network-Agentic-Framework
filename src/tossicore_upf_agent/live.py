@@ -242,9 +242,21 @@ class UpfLogs:
                     + f"; {p.state.get('session_adds', 0)} session(s) programmed since the pod started",
                     source="pfcp-agent log", scope=scope))
             else:
-                out.append(fact("pfcp-peer" + sfx, False, "upf", f"the pfcp-agent{where} has NO PFCP connection from "
-                                f"the SMF side (no N4 association) — no session can be programmed",
-                                source="pfcp-agent log", scope=scope))
+                lost = [d for d in p.state.get("drops") or [] if now - d["t"] <= WINDOW_S]
+                none_at = p.state.get("no_conn")
+                if lost or (none_at and now - none_at <= WINDOW_S):
+                    out.append(fact("pfcp-peer" + sfx, False, "upf", f"the pfcp-agent{where} has NO PFCP connection from "
+                                    f"the SMF side (no N4 association) — no session can be programmed"
+                                    + (f"; it lost {lost[-1]['peer']} ({lost[-1]['why']}) at "
+                                       f"{time.strftime('%H:%M:%S', time.gmtime(lost[-1]['t']))}" if lost else
+                                       "; it says it has no active PFCP connection"),
+                                    source="pfcp-agent log", scope=scope))
+                else:
+                    # an association older than the log shows no event in it (live 12-11, three: sessions programmed
+                    # and the UE online, the fact "NO PFCP connection" open for hours): unknown, not down
+                    out.append(fact("pfcp-peer" + sfx, None, "upf", f"no PFCP connection event in the pfcp-agent{where}'s "
+                                    f"log since {p.first_rt}: whether N4 is up is not readable from it",
+                                    source="pfcp-agent log", scope=scope))
             # chronic: bessd keeps dying under the pfcp-agent
             lo = [x for x in p.state.get("losses") or [] if now - x["t"] <= LOOP_WINDOW_S]
             if self.measure_flow() is False:         # the proven cause is switched off: judge only what came after
