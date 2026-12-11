@@ -204,6 +204,15 @@ def _image(ref: str) -> str:
     return (ref or "").rsplit("/", 1)[-1][:60]
 
 
+def own_agents(disc: dict | None) -> bool:
+    """The server runs its own TOSSI Agents (a TossiANAF install of its own): they look after its stacks. Another install
+    may show it but never binds agents to it, sets up access on it or revokes access there (live 12-11: four's agents
+    repaired three's core next to three's own agents, and four's revoke deleted the access three's agents used)."""
+    # its own master (only a full install has one: agents another install binds to it run on that install's host)
+    return any(w.get("namespace") == "tossi-anaf" and str(w.get("name") or "").startswith("master-agent")
+               and str(w.get("phase") or "").startswith(("Running", "Up")) for w in (disc or {}).get("workloads") or [])
+
+
 def stacks(disc: dict) -> list[dict]:
     """The stacks found on a server: [{id, label, where (namespaces), via {k8s, docker, process: n}, count, running,
     roles, items (a few workloads: name, via, where, how)}] — how and where each stack runs, for the operator."""

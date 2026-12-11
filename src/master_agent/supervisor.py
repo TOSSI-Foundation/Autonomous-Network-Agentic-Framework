@@ -164,6 +164,15 @@ def plan() -> tuple[dict, dict]:
         if not rec.get("connected_at"):
             continue
         found = {st["id"]: st["where"] for st in servers.stacks(disc.get(name) or {})} if disc.get(name) else None
+        if not rec.get("self") and servers.own_agents(disc.get(name)):
+            for i, x in list(b.items()):                 # its agents of this install stop (they acted beside its own)
+                if x["server"] == name:
+                    del b[i]
+            for stack in rec.get("watch_stacks") or []:
+                status[f"{name}/{stack}"] = {"state": "own-agents", "why": "this server runs its own TOSSI Agents: they "
+                                             "look after it, so TOSSI Agents here do not (two installs never repair "
+                                             "one server)"}
+            continue
         for stack in rec.get("watch_stacks") or []:
             spec = fleet.stack_spec(stack)
             key = f"{name}/{stack}"

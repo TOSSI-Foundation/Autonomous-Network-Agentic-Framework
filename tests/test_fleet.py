@@ -28,7 +28,8 @@ import yaml  # noqa: E402
 from TossiANAF_core import fleet, servers, target  # noqa: E402
 
 FIX = os.path.join(os.path.dirname(__file__), "fixtures", "discovery-three.txt")
-DISC = servers.parse_discovery(open(FIX).read())
+# three as another install sees it: its stacks, without a TOSSI Agents master of its own (one with its own: OWN below)
+DISC = servers.parse_discovery("".join(l for l in open(FIX) if "\tmaster-agent-" not in l))
 
 
 # --- the access on the target cluster --------------------------------------------------------------------------- #
@@ -816,3 +817,54 @@ def test_a_retired_role_lets_its_binding_go_and_its_agent_stops(monkeypatch):
     inst, status = sv.plan()
     assert "cu-agent" not in sv._bindings() and "du-agent-four" not in sv._bindings()
     assert "ran-layers-agent" in inst and "cu-agent" not in inst and status["three/ocudu"]["state"] == "bound"
+
+
+# --- a server with its own TOSSI Agents is theirs (live 12-11: four repaired three's core beside three's own agents, and
+# four's revoke deleted the access three's agents used: three's infra agent was blind until a restart) ------------------ #
+OWN = servers.parse_discovery(open(FIX).read())            # three as it is: its own master runs there
+
+
+def test_a_server_running_its_own_agents_gets_none_from_another_install(monkeypatch):
+    assert servers.own_agents(OWN) and not servers.own_agents(DISC)
+    sv = _fleet(monkeypatch, {"three": {**THREE, "watch_stacks": ["ocudu", "tossicore"]},
+                              "five": {**FIVE, "watch_stacks": ["tossicore"]}}, {"three": OWN, "five": DISC})
+    inst, status = sv.plan()
+    assert all(x["server"] != "three" for x in inst.values())             # no agent of this install on three
+    assert {k: v["state"] for k, v in status.items() if k.startswith("three/")} == {"three/ocudu": "own-agents",
+                                                                                    "three/tossicore": "own-agents"}
+    assert any(x["server"] == "five" for x in inst.values())               # five, without its own, is still looked after
+
+
+def test_no_access_is_set_up_or_revoked_on_a_server_with_its_own_agents(monkeypatch):
+    from infra_agent import remote
+    srv = {"name": "three", **THREE, "watch_stacks": ["ocudu"]}
+    remote._ST.update(disc={"three": OWN}, watch={"three": {"reachable": True}},
+                      access={"three": {"at": 1.0, "sig": "{}", "srv": srv, "retry": 0}}, access_busy=set())
+    ran = []
+    monkeypatch.setattr(remote.node_tools, "node_exec", lambda cmd, timeout=30, stdin=None, local=False: ran.append(cmd) or "")
+    monkeypatch.setattr(remote, "_master", lambda path, body=None: {"ok": True})
+    remote._access_cycle([srv], time.time())
+    assert ran == [] and "three" not in remote._ST["access"]             # nothing set up, nothing revoked: theirs
+    assert "get deploy master-agent" in fleet.revoke_script(foreign=True)    # and the script itself refuses on such a server
+    assert "master-agent" not in fleet.revoke_script()                     # the TossiANAF host's own revoke is unchanged
+
+
+def test_a_blind_agents_access_is_renewed_with_its_last_stacks_without_a_discovery(monkeypatch):
+    from infra_agent import remote
+    srv = {"name": "three", **THREE, "watch_stacks": ["ocudu"]}
+    remote._ST.update(disc={}, watch={"three": {"reachable": True}}, access_busy=set(),
+                      access={"three": {"at": 0.0, "sig": json.dumps({"ocudu": ["tossi-ran"]}), "srv": srv, "retry": 0}})
+    got = []
+    monkeypatch.setattr(remote, "_access", lambda s, stacks: got.append(stacks))
+
+    class Now:
+        def __init__(self, target, args, **kw):
+            self.t, self.a = target, args
+
+        def start(self):
+            self.t(*self.a)
+    monkeypatch.setattr(remote.threading, "Thread", Now)
+    monkeypatch.setattr(remote, "_renew_blind", lambda now: [])
+    remote._access_cycle([srv], time.time())
+    assert got == [{"ocudu": ["tossi-ran"]}]                               # renewed now, with the stacks it had
+

@@ -168,6 +168,11 @@ def _watched(srv: dict) -> dict[str, list[str]] | None:
     return {s: found[s] for s in chosen if found.get(s)}
 
 
+def _foreign(srv: dict) -> bool:
+    """Another server that runs its own TOSSI Agents (its discovery shows them): not this install's to manage."""
+    return not srv.get("self") and servers.own_agents(_ST["disc"].get(srv["name"]))
+
+
 def _on(srv: dict, script: str) -> str:
     """The TossiANAF-host command that runs `script` on the server: over SSH, or right here for the TossiANAF host itself."""
     return script if srv.get("self") else servers.ssh_command(srv, script)
@@ -221,7 +226,7 @@ def _access(srv: dict, stacks: dict[str, list[str]]) -> None:
 def _revoke(name: str, srv: dict) -> None:
     """The operator stopped watching every stack there (or removed the server): what the access setup created goes."""
     try:
-        out = node_tools.node_exec(_on(srv, fleet.revoke_script()), timeout=60, local=True)
+        out = node_tools.node_exec(_on(srv, fleet.revoke_script(foreign=not srv.get("self"))), timeout=60, local=True)
         ok = "@@REVOKED" in out
         config.log("SERVER", f"access to {name}'s cluster " + ("revoked" if ok else f"NOT revoked: {out[-160:]}"))
         if ok:
@@ -256,9 +261,10 @@ def _access_cycle(srvs: list[dict], now: float) -> None:
     by = {s["name"]: s for s in srvs}
     for name, a in list(_ST["access"].items()):          # removed from the registry, or nothing watched any more
         srv = by.get(name)
-        if name in _ST["access_busy"] or (srv is not None and _watched(srv) != {}):
+        if name in _ST["access_busy"] or (srv is not None and _watched(srv) != {} and not _foreign(srv)):
             continue
-        if not a.get("at"):                              # never set up: nothing to take away
+        if not a.get("at") or (srv is not None and _foreign(srv)):
+            # never set up, or the server runs its own TOSSI Agents: what is there is theirs, never revoked from here
             _ST["access"].pop(name, None)
         elif srv is None or _reachable(srv):             # removed (try with what we knew), or reachable and unwatched
             _ST["access_busy"].add(name)
@@ -267,10 +273,17 @@ def _access_cycle(srvs: list[dict], now: float) -> None:
         name = srv["name"]
         if name in _ST["access_busy"] or not _reachable(srv):
             continue
+        if _foreign(srv):
+            _say(name, "access", f"{name} runs its own TOSSI Agents: they look after it; no access is set up from here")
+            continue
         stacks = _watched(srv)
+        a = _ST["access"].get(name) or {}
+        if stacks is None and a.get("sig") and not a.get("at"):
+            # an agent blind on this cluster cannot discover it either: renew with the stacks it had access for (live
+            # 12-11: three's own infra agent stayed blind until a restart, its renewal waiting for a discovery it could not do)
+            stacks = json.loads(a["sig"])
         if not stacks:
             continue
-        a = _ST["access"].get(name) or {}
         fresh = a.get("at") and now - a["at"] < RENEW_S and a.get("sig") == json.dumps(stacks, sort_keys=True)
         if fresh or now < float(a.get("retry") or 0):
             continue

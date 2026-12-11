@@ -136,9 +136,12 @@ def bootstrap_script(roles: list[str]) -> str:
             'echo "@@API $($K config view --minify -o jsonpath=\'{.clusters[0].cluster.server}\')"\n' + toks + "\n")
 
 
-def revoke_script() -> str:
-    """Run on a server TossiANAF stops watching: everything the bootstrap created there goes (and every token with it)."""
-    return (_FIND_KUBECTL + f"$K delete ns {ACCESS_NS} --wait=false >/dev/null 2>&1; "
+def revoke_script(foreign: bool = False) -> str:
+    """Run on a server TossiANAF stops watching: everything the bootstrap created there goes (and every token with it).
+    foreign: run from another install's host; a server whose own TOSSI Agents run keeps everything (it is theirs)."""
+    own = (f"if $K -n {TAG} get deploy master-agent >/dev/null 2>&1; then echo @@REVOKED; echo @@OWN_AGENTS; exit 0; fi; "
+           if foreign else "")
+    return (_FIND_KUBECTL + own + f"$K delete ns {ACCESS_NS} --wait=false >/dev/null 2>&1; "
             f"$K delete clusterrolebinding,clusterrole -l app.kubernetes.io/managed-by={TAG} >/dev/null 2>&1; "
             f"for ns in $($K get rolebinding -A -l app.kubernetes.io/managed-by={TAG} -o jsonpath='{{range .items[*]}}"
             f"{{.metadata.namespace}} {{end}}'); do "
