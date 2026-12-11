@@ -94,6 +94,30 @@ def plain(out: str) -> str:
     return _ANSI.sub("", out) if "\x1b[" in out else out
 
 
+# `kubectl logs --timestamps` puts the time the container runtime wrote each line in front of it, in the NODE's time
+# zone: 2026-12-11T17:04:56.664947172+05:30 on a node set to India time. Every log reader expects UTC (...Z), so on such
+# a node none of the lines matched and the agents read nothing from any log (live 12-11, three: 0 lines from every
+# core NF, a PCF failing its NRF registration every 40 s went unseen). Rewritten to UTC once, here, for every reader.
+_TS_OFFSET = re.compile(r"(?m)^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?([+-])(\d\d):(\d\d)(?= |$)")
+
+
+def utc_stamps(out: str) -> str:
+    """Each line's leading `--timestamps` time in UTC (`...Z`); lines without one, and lines already in UTC, as they are."""
+    import datetime as dt
+
+    def to_utc(m: re.Match) -> str:
+        base, frac, sign, hh, mm = m.groups()
+        off = dt.timedelta(hours=int(hh), minutes=int(mm))
+        t = dt.datetime.strptime(base, "%Y-%m-%dT%H:%M:%S") - (off if sign == "+" else -off)
+        return t.strftime("%Y-%m-%dT%H:%M:%S") + (frac or "") + "Z"
+    return _TS_OFFSET.sub(to_utc, out) if out[:40].count("T") else out
+
+
+def log_text(out: str) -> str:
+    """`kubectl logs` output as every reader expects it: no colour codes, timestamps in UTC."""
+    return utc_stamps(plain(out))
+
+
 def _kubectl(args: list[str], timeout: int = 30, stdin: str | None = None) -> str:
     if not shutil.which("kubectl"):
         out = "[tool-error] no kubectl / k8s client"
@@ -103,7 +127,7 @@ def _kubectl(args: list[str], timeout: int = 30, stdin: str | None = None) -> st
                                text=True, timeout=timeout, input=stdin)
             out = r.stdout if r.returncode == 0 else f"{r.stdout}\n[stderr] {r.stderr.strip()}"
             if args and args[0] == "logs":
-                out = plain(out)
+                out = log_text(out)
         except Exception as e:  # noqa: BLE001
             out = f"[tool-error] {e}"
     senses.note("cluster", out)                       # the sensor self-check listens to every read
@@ -120,7 +144,7 @@ def kubectl_in(ns: str | None, args: list[str], timeout: int = 30) -> str:
     try:
         r = subprocess.run(["kubectl", "-n", ns, *args], capture_output=True, text=True, timeout=timeout)
         out = r.stdout if r.returncode == 0 else f"{r.stdout}\n[stderr] {r.stderr.strip()}"
-        return plain(out) if args and args[0] == "logs" else out
+        return log_text(out) if args and args[0] == "logs" else out
     except Exception as e:  # noqa: BLE001
         return f"[tool-error] {e}"
 
