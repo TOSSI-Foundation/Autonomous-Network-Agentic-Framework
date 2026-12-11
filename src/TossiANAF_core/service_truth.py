@@ -205,7 +205,11 @@ def annotate_sessions(sessions: list[dict], by_id: dict) -> list[dict]:
         # SMF gave it out again — this record is left over (live 2026-10-25: 192.168.64.1 listed for two phones)
         reused = [x for x in others if s.get("ip") and x.get("ip") == s.get("ip") and _imsi(x.get("imsi")) != im
                   and str(x.get("since") or "") > str(s.get("since") or "")]
+        amf = (by_id.get(f"ue:{im}") or {}).get("amf_pdus") or {} if im else {}
+        cur = amf.get(str(s.get("pdu")))
+        replaced = cur if cur and s.get("ref") and cur != str(s.get("ref")) else ""
         out.append({**s, "ue_state": attach_state(by_id.get(f"ue:{im}")) if im else "unknown",
+                    **({"replaced_in_amf": replaced} if replaced else {}),
                     **({"superseded_by": newer[0].get("ip")} if newer else {}),
                     **({"address_reused_by": _imsi(reused[0].get("imsi"))} if reused else {})})
     return out
@@ -221,6 +225,10 @@ def stale_reason(sess: dict | None) -> str:
     if sess.get("address_reused_by"):
         return (f"its address {sess.get('ip')} now belongs to a newer session of imsi-{sess['address_reused_by']} — this "
                 f"record from {sess.get('since') or '?'} is left over")
+    if sess.get("replaced_in_amf"):
+        return (f"the phone's live context in the AMF holds another session for PDU {sess.get('pdu')} "
+                f"({sess['replaced_in_amf']}); this SMF record ({sess.get('ref')}, address {sess.get('ip')}) is no session "
+                f"the phone uses — left over")
     if sess.get("ue_state") == "detached":
         return "its phone is not attached to the core — no user is on this session (its next registration replaces it)"
     return ""

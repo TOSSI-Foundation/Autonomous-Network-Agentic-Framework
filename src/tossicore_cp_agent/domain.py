@@ -339,7 +339,8 @@ def _store_sessions(s: Signals, facts: list[dict]) -> list[dict]:
     since = {(str(x.get("imsi")), x.get("ip")): x.get("since") for x in log_f.get("list") or [] if isinstance(x, dict)}
     act = [x for x in store if x.get("state") == SM_ACTIVE and x.get("ip") and x["ip"] != "0.0.0.0"]
     lst = [{"imsi": (im := str(x.get("supi") or "").replace("imsi-", "")), "pdu": x.get("pdu"), "ip": x["ip"],
-            "since": since.get((im, x["ip"])), "dnn": x.get("dnn"), "gnb_n3": x.get("gnb_n3") or ""} for x in act]
+            "since": since.get((im, x["ip"])), "dnn": x.get("dnn"), "gnb_n3": x.get("gnb_n3") or "",
+            **({"ref": x["ref"]} if x.get("ref") else {})} for x in act]
     pend = sum(1 for x in store if x.get("state") != SM_ACTIVE)
     new = fact("smf-sessions", True, "cp",
                f"{len(lst)} active PDU session(s) in the SMF's session store: "
@@ -754,11 +755,11 @@ def _probe() -> dict:
             # N2 peer is not it (live 2026-11-14: a gNB on another server reached N2 through a Kubernetes Service that
             # rewrote its address to the core server's, and no agent knew where the downlink had to go)
             smf_db = coredb.db_for(c, "smf")
-            sm = [{"supi": x.get("supi"), "pdu": x.get("pduSessionID"), "dnn": x.get("dnn"),
+            sm = [{"supi": x.get("supi"), "pdu": x.get("pduSessionID"), "dnn": x.get("dnn"), "ref": x.get("ref"),
                    "ip": ((x.get("pduAddress") or {}).get("Ip")), "state": x.get("smContextState"),
                    "gnb_n3": (((x.get("tunnel") or {}).get("ANInformation") or {}).get("IPAddress") or "")}
                   for x in c[smf_db]["smf.data.smContext"].find(
-                      {}, {"_id": 0, "supi": 1, "pduSessionID": 1, "dnn": 1, "pduAddress.Ip": 1,
+                      {}, {"_id": 0, "supi": 1, "pduSessionID": 1, "dnn": 1, "pduAddress.Ip": 1, "ref": 1,
                            "smContextState": 1, "tunnel.ANInformation": 1}).limit(5000)] if smf_db else None
         return {"mongo_rs_states": states, "mongo_context_count": ctx, "mongo_error": "", "nrf_profiles": prof,
                 "nrf_subscriptions": subs, "nrf_profile_indexes": prof_idx, "nrf_db": _mdb, "smf_store": sm}

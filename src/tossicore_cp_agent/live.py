@@ -931,7 +931,12 @@ def _amf_context(imsi: str) -> str:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json"}),
                                         timeout=3, context=ctx) as r:
                 rows = json.loads(r.read() or b"[]")
-            return "attached" if any(isinstance(x, dict) and x.get("Supi") == supi for x in rows or []) else "unknown"
+            mine = next((x for x in rows or [] if isinstance(x, dict) and x.get("Supi") == supi), None)
+            if mine is None:
+                return "unknown"
+            _AMF_PDUS[imsi] = {str(p.get("PduSessionId")): str(p.get("SmContextRef"))
+                               for p in mine.get("PduSessions") or [] if isinstance(p, dict) and p.get("SmContextRef")}
+            return "attached"
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return "detached"
@@ -939,6 +944,13 @@ def _amf_context(imsi: str) -> str:
         except Exception:  # noqa: BLE001 — try the other scheme, else unknown
             continue
     return "unknown"
+
+
+# the SM contexts the AMF holds for each phone it was asked about (PDU session id -> ref): a session record in the SMF
+# whose PDU id the AMF maps to ANOTHER context is left over (live 12-11, three: after a power cut the SMF store kept a
+# session of address .34 as active; the phone had re-attached with a new context; the agents re-registered the phone
+# every few minutes to "restore" the old record and knocked its working session off each time)
+_AMF_PDUS: dict[str, dict[str, str]] = {}
 
 
 def _amf_asked(imsis: list[str], have: set[str], no_ran: str) -> list[dict]:
@@ -967,7 +979,8 @@ def _amf_asked(imsis: list[str], have: set[str], no_ran: str) -> list[dict]:
         elif st == "attached":
             out.append(fact(f"ue:{imsi}", True, "cp", "registered (the AMF holds its context; the AMF log does not show "
                             "since when)", source="AMF OAM registered-ue-context", scope=scope, confidence="high",
-                            attach="attached", na=f"{no_ran} — registered (CM-IDLE) but unreachable" if no_ran else ""))
+                            attach="attached", na=f"{no_ran} — registered (CM-IDLE) but unreachable" if no_ran else "",
+                            amf_pdus=dict(_AMF_PDUS.get(imsi) or {})))
     return out
 
 
