@@ -21,6 +21,9 @@ def kubectl(args, *a, **k):
         return NAMES
     if args[:3] == ["get", "configmap", "ausf"]:
         return json.dumps(AUSF)
+    if args[:2] == ["get", "service"]:
+        return json.dumps({"items": [{"metadata": {"name": "nrf"}, "spec": {"ports": [{"port": 29510}]}},
+                                     {"metadata": {"name": "sbi"}, "spec": {"ports": [{"port": 80}]}}]})
     return "[stderr] Error from server (NotFound)"
 
 
@@ -36,6 +39,20 @@ class ConfigmapNamed(unittest.TestCase):
         out = checks.configmap({"name": "ausf-config", "grep": "nrf"})
         self.assertIn("nrfUri: https://nrf:29511", out)
         self.assertIn("this is 'ausf'", out)
+
+    def test_a_url_to_a_service_is_checked_against_its_ports(self):
+        out = checks.configmap({"name": "ausf", "grep": "nrf"})
+        self.assertIn("nrfUri: https://nrf:29511   // Service nrf exposes port(s) [29510]: 29511 is NOT one of them", out)
+
+    def test_a_matching_port_says_so(self):
+        self.assertEqual(checks._url_notes("x: https://nrf:29510/a", {"nrf": [29510]}),
+                         "   // Service nrf exposes port 29510: matches")
+
+    def test_other_namespaces_and_unknown_hosts_get_no_note(self):
+        svcs = {"nrf": [29510]}
+        self.assertEqual(checks._url_notes("x: https://nrf.other.svc:29511", svcs), "")
+        self.assertEqual(checks._url_notes("x: https://example:29511", svcs), "")
+        self.assertIn("NOT", checks._url_notes(f"x: https://nrf.{checks.tools.NS}.svc.cluster.local:1", svcs))
 
     def test_the_real_name_reads_as_before(self):
         out = checks.configmap({"name": "ausf", "grep": "nrf"})

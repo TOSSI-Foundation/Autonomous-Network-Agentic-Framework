@@ -277,6 +277,37 @@ def _configmap_named(name: str) -> tuple[str, str]:
                      f"({'several match ' + repr(stem) + ': ' + str(hits) if hits else 'ConfigMaps: ' + str(sorted(names)[:40])})")
 
 
+_URL = re.compile(r"\bhttps?://([a-z0-9](?:[-a-z0-9]*[a-z0-9])?)((?:\.[a-z0-9-]+)*):(\d{1,5})\b")
+
+
+def _service_ports() -> dict[str, list[int]]:
+    """Each Service in this namespace -> the ports it exposes ({} when they cannot be read)."""
+    raw = tools._kubectl(["get", "service", "-o", "json"])
+    try:
+        items = json.loads(raw).get("items") or []
+    except ValueError:
+        return {}
+    return {i["metadata"]["name"]: sorted({int(p["port"]) for p in (i.get("spec") or {}).get("ports") or []
+                                           if p.get("port")}) for i in items if i.get("metadata", {}).get("name")}
+
+
+def _url_notes(row: str, svcs: dict[str, list[int]]) -> str:
+    """A config value that is a URL to a Service of this namespace, checked against the ports that Service exposes (live
+    12-11, three: `nrfUri: https://nrf:29511` read as "the correct URL"; the NRF Service exposes 29510, and nothing in
+    the evidence said so — the investigation ended undetermined three times)."""
+    notes = []
+    for m in _URL.finditer(row):
+        host, dom, port = m.group(1), m.group(2), int(m.group(3))
+        if dom and dom != "." + tools.NS and not dom.startswith("." + tools.NS + "."):
+            continue                                     # another namespace's Service, or not a Service name at all
+        ports = svcs.get(host)
+        if ports is None:
+            continue
+        notes.append(f"Service {host} exposes port {port}: matches" if port in ports else
+                     f"Service {host} exposes port(s) {ports}: {port} is NOT one of them")
+    return ("   // " + "; ".join(notes)) if notes else ""
+
+
 def configmap(args: dict) -> str:
     """A ConfigMap's data, JSON(C) values flattened to `path = value` lines, secrets masked; a key the component
     documents in its image carries that documentation (`// ...`). A name that does not exist resolves to the ConfigMap
@@ -298,7 +329,11 @@ def configmap(args: dict) -> str:
         docs = config_docs(k) if k in CONFIG_DOCS else {}
         rows += [f"{k}:{p} = {x}" + (f"   // {docs[p.split('.')[-1]]}" if p.split(".")[-1] in docs else "")
                  for p, x in flat]
-    return (note + ("\n".join(r for r in rows if not grep or grep.search(r)) or "no matching keys"))[:MAX_OUT]
+    rows = [r for r in rows if not grep or grep.search(r)]
+    if any(_URL.search(r) for r in rows):
+        svcs = _service_ports()
+        rows = [r + _url_notes(r, svcs) for r in rows]
+    return (note + ("\n".join(rows) or "no matching keys"))[:MAX_OUT]
 
 
 def _flatten(v, path=""):
