@@ -79,3 +79,20 @@ def test_the_servers_come_from_the_nms_and_the_agents_only_add_one_not_taken_ove
     assert [t["name"] for t in got] == ["host", "192-168-1-114"] and got[0]["host"]
     assert [t["name"] for t in targets.listing(Opener(None, master))] == ["host", "192-168-1-114", "192-168-1-113"]
     assert [t["name"] for t in targets.listing(Opener(None, None))] == ["host"]
+
+
+def test_a_server_keyed_by_hand_is_connected_once_the_agents_reach_it(monkeypatch):
+    # the NMS marks connected only a server whose key it installed itself (the password way)
+    monkeypatch.setattr(targets, "own_names", lambda: {"192-168-1-114"})
+    nms = {"servers": [{"name": "192-168-1-115", "address": "192.168.1.115", "user": "five", "connected": False},
+                       {"name": "192-168-1-116", "address": "192.168.1.116", "user": "six", "connected": False}]}
+    master = {"targets": [{"name": "host", "host": True, "connected": True},
+                          {"name": "192-168-1-115", "address": "192.168.1.115", "connected": True, "reachable": True},
+                          {"name": "192-168-1-116", "address": "192.168.1.116", "connected": False, "reachable": False}]}
+    got = {t["name"]: t for t in targets.listing(Opener(nms, master))}
+    assert got["192-168-1-115"]["connected"] and got["192-168-1-115"]["reachable"]
+    assert not got["192-168-1-116"]["connected"]                 # its key is not in yet: still not reached
+    assert targets.find("192-168-1-115", Opener(nms, master))["user"] == "five"
+    got = {t["name"]: t for t in targets.listing(Opener(nms, None))}   # the agents are not running: the NMS's word only
+    assert not got["192-168-1-115"]["connected"]
+

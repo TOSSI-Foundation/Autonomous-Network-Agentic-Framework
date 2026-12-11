@@ -67,6 +67,15 @@ def listing(opener=urllib.request.urlopen) -> list[dict]:
     master = _from_master(opener)
     host = next((t for t in master if t.get("host")), None) or dict(HOST)
     mine = own_names() if nms else set()
+    # a server whose key the operator installed by hand is never marked connected by the NMS (it sets that only when it
+    # installs the key with the password): the agents reaching it is that proof, as for the master's own first contact
+    # (live 12-11: 192.168.1.115 "Up" on the Servers page, "Not reached yet" on the RAN Deploy page)
+    seen = {t.get("name"): t for t in master if not t.get("host")}
+    for t in nms or []:
+        m = seen.get(t["name"]) or {}
+        t["reachable"] = m.get("reachable", t.get("reachable"))
+        if not t["connected"] and (m.get("connected") or m.get("reachable")):
+            t["connected"] = True
     out = [host] + [t for t in nms or [] if t["name"] not in mine]
     seen = {t.get("name") for t in out}
     out += [t for t in master if not t.get("host") and t.get("name") not in seen]
