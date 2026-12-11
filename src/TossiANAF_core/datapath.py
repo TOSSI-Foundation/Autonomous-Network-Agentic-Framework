@@ -127,6 +127,26 @@ def _neigh(ip: str) -> list[dict]:
     return _jload(_node(f"ip -j neigh show to {ip}"), [])
 
 
+def nic_link_fact(dev: str, role: str, ip: str, carrier: str) -> dict | None:
+    """The host NIC the UPF's N3/N6 traffic crosses, by its carrier: no link = nothing reaches the UPF there, whatever
+    the routes and neighbour entries say (live 12-11, three: after a power cut enp175s0f0 had NO-CARRIER, its VFs (the
+    UPF's ports, link-state auto) went down with it; every route and pinned neighbour read 'ok', the UE had no data and
+    no fact named the dead port — the NIC watch skipped it as 'never used', it was rediscovered after the cut).
+    None = the carrier cannot be read."""
+    c = (carrier or "").strip()
+    if c not in ("0", "1"):
+        return None
+    if c == "1":
+        return fact(f"host:nic-link:{dev}", True, "infra", f"host NIC {dev} (UPF {role} {ip}) has a link (carrier up)",
+                    source=f"/sys/class/net/{dev}/carrier", scope=f"host NIC {dev}", confidence="high")
+    return fact(f"host:nic-link:{dev}", False, "infra",
+                f"host NIC {dev}, the path to the UPF's {role} {ip}, has NO CARRIER (no physical link): nothing reaches "
+                f"the UPF there and the UPF's ports on it (VFs that follow the port's link) are down too — a cable, the "
+                f"switch port or the device at the other end is down; no software change on this host brings the link "
+                f"back", source=f"/sys/class/net/{dev}/carrier", scope=f"host NIC {dev}", confidence="high",
+                cause_measured=True, physical=True, nic=dev)
+
+
 # --------------------------------------------------------------------------- invariants
 _inv_cache: dict = {"ts": 0.0, "val": None}
 
@@ -311,6 +331,7 @@ def _check_invariants(f: dict) -> list[dict]:
                             cause_measured=True))
     # the host must reach the UPF's N3 and N6 addresses at the UPF's REAL MAC. BESS does not answer ARP,
     # so these are pinned — and a pin goes stale every time the UPF pod gets a new MAC.
+    linked: set[str] = set()
     for role in ("n3", "n6"):
         ip, mac = f.get(f"{role}_ip"), f.get(f"{role}_mac")
         if not ip or not mac:
@@ -318,6 +339,11 @@ def _check_invariants(f: dict) -> list[dict]:
                             f"UPF {role} interface has no IP/MAC ({ip}/{mac})", source="pod ip -d addr"))
             continue
         dev = owner[role][0] or _route_get(ip).get("dev")
+        if dev and dev not in linked:
+            linked.add(dev)
+            link = nic_link_fact(dev, role, ip, _node(f"cat /sys/class/net/{dev}/carrier"))
+            if link:
+                out.append(link)
         neigh = _neigh(ip)
         stray = [n for n in neigh if n.get("dev") != dev]
         good = [n for n in neigh if n.get("dev") == dev and (n.get("lladdr") or "").lower() == mac

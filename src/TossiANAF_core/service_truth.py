@@ -189,6 +189,14 @@ def _imsi(x) -> str:
     return m.group(1) if m else ""
 
 
+def _pdu_key(v) -> str:
+    """A PDU session id as the AMF writes it ("1"), from the SMF store's 1.0 / 1 / "1"."""
+    try:
+        return str(int(float(v)))
+    except (TypeError, ValueError):
+        return str(v)
+
+
 def annotate_sessions(sessions: list[dict], by_id: dict) -> list[dict]:
     """The SMF's sessions, each with `ue_state` (attach_state of its phone) and `superseded` (a NEWER session of the
     same phone with the same PDU session ID exists — one PDU session ID is one session, so the older record is stale;
@@ -206,7 +214,7 @@ def annotate_sessions(sessions: list[dict], by_id: dict) -> list[dict]:
         reused = [x for x in others if s.get("ip") and x.get("ip") == s.get("ip") and _imsi(x.get("imsi")) != im
                   and str(x.get("since") or "") > str(s.get("since") or "")]
         amf = (by_id.get(f"ue:{im}") or {}).get("amf_pdus") or {} if im else {}
-        cur = amf.get(str(s.get("pdu")))
+        cur = amf.get(_pdu_key(s.get("pdu")))
         replaced = cur if cur and s.get("ref") and cur != str(s.get("ref")) else ""
         out.append({**s, "ue_state": attach_state(by_id.get(f"ue:{im}")) if im else "unknown",
                     **({"replaced_in_amf": replaced} if replaced else {}),

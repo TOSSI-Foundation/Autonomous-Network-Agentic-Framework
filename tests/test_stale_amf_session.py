@@ -24,6 +24,10 @@ class StaleAmfSession(unittest.TestCase):
         self.assertEqual(s["replaced_in_amf"], "urn:uuid:db52eddf")
         self.assertIn("left over", service_truth.stale_reason(s))
 
+    def test_the_store_writes_the_pdu_id_as_a_decimal(self):
+        s = service_truth.annotate_sessions([{**OLD, "pdu": 1.0}], ue({"1": "urn:uuid:db52eddf"}))[0]
+        self.assertEqual(s.get("replaced_in_amf"), "urn:uuid:db52eddf")
+
     def test_the_session_the_amf_holds_is_live(self):
         s = service_truth.annotate_sessions([OLD], ue({"1": "urn:uuid:ac6f2910"}))[0]
         self.assertNotIn("replaced_in_amf", s)
