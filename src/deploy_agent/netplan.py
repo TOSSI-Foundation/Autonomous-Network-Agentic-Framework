@@ -257,11 +257,11 @@ def _vf_plan(n: dict, prep: list, up) -> dict:
                      "cmds": [STOP_UPF, f"echo 0 > /sys/class/net/{pf}/device/sriov_numvfs"]})
     if not ours(n):
         prep.append({"auto": True, "does": f"create 2 VFs on {pf} for the UPF (access, core) with fixed MACs, spoof check off, trust on, "
-                             "bound to vfio-pci",
+                             "kept up without a cable (link-state enable), bound to vfio-pci",
                      "cmds": [f"[ \"$(ls -d /sys/class/net/{pf}/device/virtfn* 2>/dev/null | wc -l)\" -ge 2 ] || "
                               f"echo 2 > /sys/class/net/{pf}/device/sriov_numvfs",
-                              f"ip link set {pf} vf 0 mac {vf_mac(pf, 0)} spoofchk off trust on",
-                              f"ip link set {pf} vf 1 mac {vf_mac(pf, 1)} spoofchk off trust on",
+                              f"ip link set {pf} vf 0 mac {vf_mac(pf, 0)} spoofchk off trust on state enable",
+                              f"ip link set {pf} vf 1 mac {vf_mac(pf, 1)} spoofchk off trust on state enable",
                               *[f"p=$(basename $(readlink /sys/class/net/{pf}/device/virtfn{i})); "
                                 f"echo vfio-pci > /sys/bus/pci/devices/$p/driver_override; "
                                 f"echo $p > /sys/bus/pci/devices/$p/driver/unbind 2>/dev/null; "
@@ -485,8 +485,12 @@ def script(p: dict) -> str:
         for i in (0, 1):
             # set only when not so already: a VF the running UPF holds is never touched again (a driver may reset a VF
             # whose MAC is set, even to the same value, and the UPF's port with it) — a redeploy is safe on a live UPF
+            # link-state enable: the UPF's gateways are this host's addresses on the same port, so host <-> UPF goes
+            # through the NIC's internal switch; a VF that follows the port's link (auto) is down without a cable and
+            # the NIC drops its traffic (live 12-11, three: after a power cut the UE had no data until it was set)
             lines += [f"ip link show {pf} | grep -Eq 'vf {i} +link/ether {vf_mac(pf, i)} .*spoof checking off.*trust on' || "
                       f"ip link set {pf} vf {i} mac {vf_mac(pf, i)} spoofchk off trust on",
+                      f"ip link show {pf} | grep -Eq 'vf {i} .*link-state enable' || ip link set {pf} vf {i} state enable",
                       f"p=$(basename $(readlink /sys/class/net/{pf}/device/virtfn{i}))",
                       f"[ \"$(basename $(readlink /sys/bus/pci/devices/$p/driver 2>/dev/null) 2>/dev/null)\" = vfio-pci ] || "
                       f"{{ echo vfio-pci > /sys/bus/pci/devices/$p/driver_override; "

@@ -258,6 +258,10 @@ CATALOG: dict[str, dict] = {
                            "schema": {"required": [], "optional": ["reason"]}},
     "fix-ue-pool-route": {"tier": "host-privileged", "destructive": True, "desc": "UE-pool route via UPF N6"},
     "fix-ue-pool-nat": {"tier": "host-privileged", "destructive": True, "desc": "UE-pool MASQUERADE"},
+    "fix-upf-vf-link": {"tier": "host-privileged", "destructive": True,
+                        "desc": "keep the UPF's own SR-IOV VFs up (link-state enable) when their port has no carrier, so "
+                                "the host and the UPF talk through the NIC's internal switch — the VFs found live by "
+                                "the UPF's port MACs, takes no values"},
     "set-tcp-mss-clamp": {"tier": "host-privileged", "destructive": True, "needs_approval": True, "reversible": True,
                           "desc": "HOST: clamp TCP MSS for one configured UE pool, both directions (mangle FORWARD, "
                                   f"rules tagged {TAG}-mss) so GTP-U-encapsulated TCP fits the N3 MTU; mss <= N3 MTU - 84",

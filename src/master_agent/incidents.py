@@ -56,7 +56,7 @@ PREVENTS_OUTAGE = ("amf-ue-context-unreadable", "ue-ip-pool", "nrf-register:")
 
 # the host's side of the user plane: every UE packet crosses it, so a fault here is a live UE fault, not housekeeping
 # (live 2026-10-29: the UPF's neighbour and L2 repairs waited as "priority 1" behind the slot kept for live faults)
-DATA_PATH = ("host-neighbor-", "l2-adjacency-", "host-upf-route-", "host-subnet-shared-", "host-ue-pool-", "n3-route:",
+DATA_PATH = ("host-neighbor-", "l2-adjacency-", "host-upf-route-", "host-upf-vf-link-", "host-subnet-shared-", "host-ue-pool-", "n3-route:",
              "n3-return-route:", "n3-pod-route:", "upf-gateway-neighbors", "upf-xdp-queues", "upf-ports-receiving",
              "upf-next-hops",
              "hop:")

@@ -2185,7 +2185,7 @@ _ACTION_HINT = (
     "destination of the UPF pod at its access/core interface so routectl programs it into BESS accessRoutes/"
     "coreRoutes (old route backed up; done when routectl logged the add)\n"
     "  deregister-stale-nf{} — remove NRF registrations whose address no pod/service has (re-checked, backed up)\n"
-    "  fix-upf-subnet-route{} fix-upf-l2-adjacency{} fix-upf-neighbor{} fix-n3-route{} fix-ue-pool-route{} fix-ue-pool-nat{} "
+    "  fix-upf-subnet-route{} fix-upf-l2-adjacency{} fix-upf-neighbor{} fix-n3-route{} fix-ue-pool-route{} fix-ue-pool-nat{} fix-upf-vf-link{} "
     "set-tcp-mss-clamp{pool,mss} ensure-ttl-index{} "
     "fix-ip-forward{} — host datapath invariants, each re-derives the correct value and verifies it. They change the "
     "HOST's (the node's) own tables and links only; the UPF pod's own routes, which BESS accessRoutes/coreRoutes "

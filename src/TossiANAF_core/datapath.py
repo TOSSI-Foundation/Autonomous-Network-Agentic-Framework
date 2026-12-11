@@ -127,6 +127,42 @@ def _neigh(ip: str) -> list[dict]:
     return _jload(_node(f"ip -j neigh show to {ip}"), [])
 
 
+def vfs_by_mac(ip_link_json: str) -> dict[str, dict]:
+    """Every SR-IOV VF on this host by its MAC: {mac: {pf, vf, link_state, pf_carrier}} (`ip -j link show`)."""
+    out: dict[str, dict] = {}
+    for link in _jload(ip_link_json, []) or []:
+        if not isinstance(link, dict):
+            continue
+        carrier = "NO-CARRIER" not in (link.get("flags") or []) and link.get("operstate") != "DOWN"
+        for v in link.get("vfinfo_list") or []:
+            mac = str(v.get("address") or v.get("mac") or "").lower()
+            if mac and mac != "00:00:00:00:00:00":
+                out[mac] = {"pf": link.get("ifname"), "vf": v.get("vf"), "link_state": v.get("link_state") or "auto",
+                            "pf_carrier": carrier}
+    return out
+
+
+def vf_link_fact(role: str, ip: str, vf: dict) -> dict:
+    """A UPF port that is a VF, by its link: a VF that follows its port's link (link-state auto) is down while the port
+    has no carrier, and the NIC drops its traffic — also to and from this host's own addresses on the port (live 12-11,
+    three: after a power cut the UPF's VFs on enp175s0f0, a port with no cable, reported Link DOWN in BESS; routes and
+    neighbours read ok, the UE had no data). link-state enable keeps the VF up: the host and the UPF talk through the
+    NIC's internal switch whatever the cable does."""
+    pf, n, state = vf["pf"], vf["vf"], vf["link_state"]
+    scope = f"UPF {role} port: VF {n} of {pf}"
+    if vf["pf_carrier"] or state == "enable":
+        return fact(f"host-upf-vf-link-{role}", True, "infra",
+                    f"UPF {role} {ip} is VF {n} of {pf} (link-state {state}); "
+                    + ("the port has a link" if vf["pf_carrier"] else "the VF is kept up without a cable"),
+                    source=f"ip -j link show {pf} (vfinfo)", scope=scope, confidence="high")
+    return fact(f"host-upf-vf-link-{role}", False, "infra",
+                f"UPF {role} {ip} is VF {n} of {pf}, set to follow the port's link (link-state {state}); {pf} has NO "
+                f"CARRIER, so the VF is down and the NIC drops its traffic — to and from this host's own addresses on "
+                f"{pf} too. Keeping the VF up (link-state enable) lets the host and the UPF talk through the NIC's "
+                f"internal switch without a cable", source=f"ip -j link show {pf} (vfinfo, flags)", scope=scope,
+                confidence="high", cause_measured=True, datapath=True, fix="fix-upf-vf-link", pf=pf, vf=n)
+
+
 def nic_link_fact(dev: str, role: str, ip: str, carrier: str) -> dict | None:
     """The host NIC the UPF's N3/N6 traffic crosses, by its carrier: no link = nothing reaches the UPF there, whatever
     the routes and neighbour entries say (live 12-11, three: after a power cut enp175s0f0 had NO-CARRIER, its VFs (the
@@ -339,7 +375,10 @@ def _check_invariants(f: dict) -> list[dict]:
                             f"UPF {role} interface has no IP/MAC ({ip}/{mac})", source="pod ip -d addr"))
             continue
         dev = owner[role][0] or _route_get(ip).get("dev")
-        if dev and dev not in linked:
+        vf = vfs_by_mac(_node("ip -j link show")).get(mac.lower())
+        if vf:
+            out.append(vf_link_fact(role, ip, vf))
+        elif dev and dev not in linked:
             linked.add(dev)
             link = nic_link_fact(dev, role, ip, _node(f"cat /sys/class/net/{dev}/carrier"))
             if link:
@@ -1445,6 +1484,22 @@ def fix_ue_pool_nat(dry: bool = False) -> tuple[bool, str]:
     return ok, "; ".join(done) + f" | re-check: {re_}"
 
 
+def fix_upf_vf_link(dry: bool = False) -> tuple[bool, str]:
+    """Keep the UPF's own VFs up (link-state enable) where their port has no carrier — the VFs found live by the UPF's
+    port MACs, nothing else on the NIC is touched; re-checked after."""
+    f = upf_facts()
+    vfs = vfs_by_mac(_node("ip -j link show"))
+    mine = [vfs[m] for m in {str(f.get("n3_mac") or "").lower(), str(f.get("n6_mac") or "").lower()} if m in vfs]
+    if not mine:
+        return False, "the UPF's ports are not VFs on this host (or the UPF's MACs cannot be read)"
+    todo = [v for v in mine if not v["pf_carrier"] and v["link_state"] != "enable"]
+    if not todo:
+        return True, "the UPF's VFs are up already (no-op)"
+    done = _apply([f"ip link set {v['pf']} vf {int(v['vf'])} state enable" for v in todo], dry)
+    ok, re_ = (True, "dry-run") if dry else _recheck("host-upf-vf-link-")
+    return ok, "; ".join(done) + f" | re-check: {re_}"
+
+
 def fix_ip_forward(dry: bool = False) -> tuple[bool, str]:
     done = _apply(["sysctl -w net.ipv4.ip_forward=1"], dry)
     ok, re_ = (True, "dry-run") if dry else _recheck("host-ip-forward")
@@ -1591,7 +1646,7 @@ FIXERS = {"fix-upf-subnet-route": fix_upf_subnet_route, "fix-upf-l2-adjacency": 
           "fix-upf-gateway-neighbor": fix_upf_gateway_neighbors,
           "fix-upf-xdp-queues": fix_upf_xdp_queues,
           "fix-ue-pool-route": fix_ue_pool_route, "fix-ue-pool-nat": fix_ue_pool_nat,
-          "fix-ip-forward": fix_ip_forward}
+          "fix-ip-forward": fix_ip_forward, "fix-upf-vf-link": fix_upf_vf_link}
 
 
 # --------------------------------------------------------------------------- sharing

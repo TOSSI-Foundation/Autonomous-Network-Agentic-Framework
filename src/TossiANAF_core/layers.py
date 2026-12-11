@@ -26,7 +26,7 @@ LAYERS = (
     ("n4", ("n4-relay", "n4-accept", "pfcp-association", "n4-association-stable", "pfcp-peer", "pfcp-session-rejects")),
     ("ue", ("ue:", "ue-dnns:", "ue-journey:", "ue-service:", "pdu:")),
     ("session", ("smf-sessions", "upf-has-smf-sessions")),
-    ("host-datapath", ("host-upf-route-", "l2-adjacency-", "host-neighbor-", "host-ue-pool-", "host-ue-return:",
+    ("host-datapath", ("host-upf-route-", "host-upf-vf-link-", "l2-adjacency-", "host-neighbor-", "host-ue-pool-", "host-ue-return:",
                        "host-ip-forward",
                        "upf-next-hops", "upf-route-to-gnb")),
     ("upf-bess", ("upf-pipeline-config", "routectl-connected", "bess-core-routes", "bess-session:", "bess-uplink:", "bess-downlink:",
