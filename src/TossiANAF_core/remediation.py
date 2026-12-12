@@ -3948,6 +3948,25 @@ def _operator_rule_on(diag: Diagnosis, domain: Domain) -> Runbook | None:
     return None
 
 
+# a repair that changed nothing (the master gave no repair slot, a gate held it, every step was cooling) is not a failed
+# fix: it is tried again soon. Only a fix that ran and did not clear the fault waits the long back-off (live 12-12,
+# three: the host's pinned neighbour went stale after a UPF restart; no slot was free, nothing ran, and the fault was
+# told "waiting 29 min: its last fix did not clear it" — the measured, one-command repair waited half an hour)
+NOT_RUN_RETRY_S = int(os.getenv("TOSSIANAF_NOT_RUN_RETRY_S", "60"))
+NOT_RUN: set[str] = set()
+
+
+def _set_backoff(dg, fault_id: str | None, ran: bool) -> None:
+    if not fault_id:
+        return
+    if ran:
+        dg.BACKOFF[fault_id] = time.time() + dg.BACKOFF_S
+        NOT_RUN.discard(fault_id)
+    else:
+        dg.BACKOFF[fault_id] = time.time() + NOT_RUN_RETRY_S
+        NOT_RUN.add(fault_id)
+
+
 def _remediate(diag: Diagnosis, domain: Domain, dry_run: bool, runbook_only: bool) -> RemediationResult:
     prims = {**PRIMITIVES, **domain.extra_primitives}
     sig = memory.signature_key(diag.fault_id or "unknown", diag.evidence)
@@ -3963,6 +3982,9 @@ def _remediate(diag: Diagnosis, domain: Domain, dry_run: bool, runbook_only: boo
         # its last fix did not clear it: nothing is replayed or tried until the back-off ends (live 2026-10-28: "backed
         # off 30 min" logged every 4 min — the learned fix was replayed again each cycle)
         left = int(_dgb.BACKOFF[diag.fault_id] - time.time())
+        if diag.fault_id in NOT_RUN:
+            return RemediationResult(False, reason=f"waiting {left} s: its repair could not run yet (no repair slot, or "
+                                                   "a gate held it) — tried again then; nothing was changed")
         return RemediationResult(False, reason=f"waiting {left // 60} min: its last fix did not clear it — the cause is "
                                                "diagnosed again before anything else is changed")
     if rb is None and diag.fault_id:
@@ -4232,7 +4254,7 @@ def _remediate(diag: Diagnosis, domain: Domain, dry_run: bool, runbook_only: boo
     # get_learned_runbook() self-prunes it next time. NOW fall back to full LLM reasoning (autonomous
     # heal re-diagnoses from live state) instead of escalating to a human on a stale fast-path.
     from TossiANAF_core import diagnosis as _dg
-    _dg.BACKOFF[diag.fault_id] = time.time() + _dg.BACKOFF_S     # let the next root get a turn
+    _set_backoff(_dg, diag.fault_id, ran)                         # let the next root get a turn
     if rb.source.startswith(("learned", "operator")):
         # the EXACT fix that cleared this fault before did NOT clear it now (the operator, 2026-10-01: take it to the
         # LLM WITH the memory — "I tried this, it fixed before, now it is not"). The LLM then diagnoses WHY and finds

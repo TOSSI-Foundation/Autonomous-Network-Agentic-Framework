@@ -953,6 +953,21 @@ def _amf_context(imsi: str) -> str:
 _AMF_PDUS: dict[str, dict[str, str]] = {}
 
 
+def amf_pdus(imsi: str) -> dict[str, str]:
+    """The SM contexts the AMF holds for this phone now (PDU session id -> ref), asked of the AMF (cached AMF_ASK_TTL_S);
+    {} when it holds none or cannot be asked. Every session record is compared with it, whether the phone's state came
+    from the AMF log or from asking (live 12-12, three: once the phone registered again its state came from the log,
+    which has no sessions, and a power-cut leftover read as a live session again — its repair held a slot for hours)."""
+    if not re.fullmatch(r"\d{14,15}", str(imsi or "")):
+        return {}
+    now = time.time()
+    t, st = _AMF_ASKED.get(imsi, (0.0, ""))
+    if now - t > AMF_ASK_TTL_S:
+        st = _amf_context(imsi)
+        _AMF_ASKED[imsi] = (now, st)
+    return dict(_AMF_PDUS.get(imsi) or {}) if st == "attached" else {}
+
+
 def _amf_asked(imsis: list[str], have: set[str], no_ran: str) -> list[dict]:
     """ue:<imsi> for phones the SMF holds a session of but whose registration the AMF log does not show (it rotated,
     the AMF restarted): asked of the AMF itself, cached AMF_ASK_TTL_S, at most AMF_ASK_MAX a cycle (latency). Live

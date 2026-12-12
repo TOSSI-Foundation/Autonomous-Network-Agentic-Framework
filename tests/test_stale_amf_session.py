@@ -28,6 +28,12 @@ class StaleAmfSession(unittest.TestCase):
         s = service_truth.annotate_sessions([{**OLD, "pdu": 1.0}], ue({"1": "urn:uuid:db52eddf"}))[0]
         self.assertEqual(s.get("replaced_in_amf"), "urn:uuid:db52eddf")
 
+    def test_the_amf_ref_on_the_record_works_without_the_ue_fact(self):
+        s = service_truth.annotate_sessions([{**OLD, "pdu": 1.0, "amf_ref": "urn:uuid:db52eddf"}], {})[0]
+        self.assertEqual(s.get("replaced_in_amf"), "urn:uuid:db52eddf")
+        live = service_truth.annotate_sessions([{**OLD, "amf_ref": OLD["ref"]}], {})[0]
+        self.assertEqual(service_truth.stale_reason(live), "")
+
     def test_the_session_the_amf_holds_is_live(self):
         s = service_truth.annotate_sessions([OLD], ue({"1": "urn:uuid:ac6f2910"}))[0]
         self.assertNotIn("replaced_in_amf", s)

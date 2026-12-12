@@ -214,7 +214,7 @@ def annotate_sessions(sessions: list[dict], by_id: dict) -> list[dict]:
         reused = [x for x in others if s.get("ip") and x.get("ip") == s.get("ip") and _imsi(x.get("imsi")) != im
                   and str(x.get("since") or "") > str(s.get("since") or "")]
         amf = (by_id.get(f"ue:{im}") or {}).get("amf_pdus") or {} if im else {}
-        cur = amf.get(_pdu_key(s.get("pdu")))
+        cur = s.get("amf_ref") or amf.get(_pdu_key(s.get("pdu")))
         replaced = cur if cur and s.get("ref") and cur != str(s.get("ref")) else ""
         out.append({**s, "ue_state": attach_state(by_id.get(f"ue:{im}")) if im else "unknown",
                     **({"replaced_in_amf": replaced} if replaced else {}),
