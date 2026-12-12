@@ -1145,6 +1145,19 @@ def gateway_mac_problems(gws: list[dict], truth: dict[str, str], bess: dict[str,
     return out
 
 
+def stale_next_hop_modules(gws: list[dict], truth: dict[str, str], bess: dict[str, list[str]]) -> list[str]:
+    """BESS's next-hop modules on a side whose gateway this server holds that send to another MAC: <side>DstMAC<MAC>."""
+    out = []
+    for g in gws:
+        real = truth.get(g["gw"], "")
+        for m in bess.get(g["dev"]) or []:
+            if real and m != real:
+                name = f"{g['dev']}DstMAC{m.replace(':', '').upper()}"
+                if name not in out:
+                    out.append(name)
+    return out
+
+
 def _bess_macs(pod: str) -> dict[str, list[str]]:
     return {dev: bess_next_hop_macs(_pod(pod, "bessd", ["bessctl", "show", "module", tab]))
             for dev, tab in (("access", "accessRoutes"), ("core", "coreRoutes"))}
@@ -1193,8 +1206,16 @@ def _bess_follow(pod: str, gws: list[dict], mac_of: dict, dry: bool, done: list[
             if not probs:
                 break
     if probs and any("BESS sends to" in p for p in probs):
+        stale = stale_next_hop_modules(upf_gateways(pod), mac_of, _bess_macs(pod))
         if dry:
-            return True, "; ".join(done + ["[dry-run] restart routectl in the UPF pod"])
+            return True, "; ".join(done + [f"[dry-run] remove BESS modules {stale}; restart routectl in the UPF pod"])
+        # routectl finds the right MAC on start but cannot wire the route to it while the route's gate still feeds the
+        # old next hop's module (live 12-12, three: "Connection coreRoutes:0->0:coreDstMACC2DB561E197A failed, EBUSY" —
+        # BESS kept sending to five's MAC after every routectl restart): the stale module goes first, then routectl
+        for m in stale:
+            out = _pod(pod, "bessd", ["bessctl", "delete", "module", m])
+            done.append(f"BESS module {m} (a next hop that is not the gateway) removed"
+                        + ("" if not _failed(out) else f" -> failed: {out.strip()[:120]}"))
         find = f"ps --name '^routectl$' --label io.kubernetes.pod.name={pod} --state Running -q"
         cid = (node_tools.crictl(find).strip().splitlines() or [""])[0]
         if cid and "[" not in cid:

@@ -45,5 +45,18 @@ class GatewayMac(unittest.TestCase):
         self.assertIn("unresolved", datapath.gateway_mac_problems([gw("10.0.0.1", "core", "")], REAL, {})[0])
 
 
+class StaleModules(unittest.TestCase):
+    def test_the_module_of_a_wrong_next_hop_is_named(self):
+        gws = [gw("192.168.250.1", "core", REAL["192.168.250.1"]), gw("192.168.252.1", "access", REAL["192.168.252.1"])]
+        bess = {"core": ["26:0a:57:69:eb:f6"], "access": [REAL["192.168.252.1"]]}
+        self.assertEqual(datapath.stale_next_hop_modules(gws, REAL, bess), ["coreDstMAC260A5769EBF6"])
+
+    def test_nothing_stale_when_bess_is_right_or_the_gateway_is_elsewhere(self):
+        self.assertEqual(datapath.stale_next_hop_modules([gw("192.168.250.1", "core", "x")], REAL,
+                                                         {"core": [REAL["192.168.250.1"]]}), [])
+        self.assertEqual(datapath.stale_next_hop_modules([gw("10.0.0.1", "core", "x")], REAL,
+                                                         {"core": ["aa:aa:aa:aa:aa:aa"]}), [])
+
+
 if __name__ == "__main__":
     unittest.main()
