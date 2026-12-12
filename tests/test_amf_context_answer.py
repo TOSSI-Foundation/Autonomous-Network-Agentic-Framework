@@ -29,6 +29,10 @@ class AmfContextAnswer(unittest.TestCase):
         with mock.patch("urllib.request.urlopen", answer([])):
             self.assertEqual(live._amf_context("001010100007487"), "detached")
 
+    def test_null_is_not_attached(self):            # what the TossiCore AMF answers for a SIM it does not hold
+        with mock.patch("urllib.request.urlopen", answer(None)):
+            self.assertEqual(live._amf_context("001010100007487"), "detached")
+
     def test_the_phone_in_the_list_is_attached_with_its_sessions(self):
         rows = [{"Supi": "imsi-001019000000001", "PduSessions": [{"PduSessionId": "1", "SmContextRef": "urn:uuid:e6"}]}]
         with mock.patch("urllib.request.urlopen", answer(rows)):
