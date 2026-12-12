@@ -476,8 +476,10 @@ class Service:
         with self.lock:
             if self.running and self.running.is_alive():
                 return 409, {"ok": False, "why": "a deploy is already running"}
-            if self._linker and (self._linker.job or {}).get("state") == "running":
-                return 409, {"ok": False, "why": "a RAN is being connected to TossiCore: deploy when it has finished"}
+            if self._linker and self._linker.running():
+                return 409, {"ok": False, "link_running": True,
+                             "why": f"a RAN is being connected to TossiCore ({self._linker.busy_note()}): deploy when "
+                                    f"it has finished, or stop it"}
             sims = subscribers.expand(a.get("subscribers") or {})
             d = self._deployer(self._bp(a, t), prepare, t, answers=a)
             self.lines.clear()
@@ -519,8 +521,10 @@ class Service:
         with self.lock:
             if self.running and self.running.is_alive():
                 return 409, {"ok": False, "why": "a deploy is already running"}
-            if self._linker and (self._linker.job or {}).get("state") == "running":
-                return 409, {"ok": False, "why": "a RAN is being connected to TossiCore: try again when it has finished"}
+            if self._linker and self._linker.running():
+                return 409, {"ok": False, "link_running": True,
+                             "why": f"a RAN is being connected to TossiCore ({self._linker.busy_note()}): try again "
+                                    f"when it has finished, or stop it"}
             bp = self._bp(None, t)
             bp["steps"] = [s for s in bp.get("steps") or [] if s["name"] in engine.KUBERNETES_STEPS]
             d = self._deployer(bp, prepare, t)
@@ -642,6 +646,12 @@ class Service:
         code, body = self.linker().start(offer_id)
         self._links_seen = None                        # the next read shows what changed
         return code, body
+
+    def link_cancel(self, confirm: str) -> tuple[int, dict]:
+        """Stop the running RAN link job (Connect / Set up on the Deploy page)."""
+        if self._linker is None:
+            return 409, {"ok": False, "why": "no RAN link job is running"}
+        return self._linker.cancel(confirm)
 
     def prepare_view(self, stack: str, server: str) -> dict:
         return self.linker().prepare_view(stack, server)
@@ -1010,8 +1020,10 @@ class Service:
         with self.lock:
             if self.running and self.running.is_alive():
                 return 409, {"ok": False, "why": "a deploy is running"}
-            if self._linker and (self._linker.job or {}).get("state") == "running":
-                return 409, {"ok": False, "why": "a RAN is being connected to TossiCore: destroy when it has finished"}
+            if self._linker and self._linker.running():
+                return 409, {"ok": False, "link_running": True,
+                             "why": f"a RAN is being connected to TossiCore ({self._linker.busy_note()}): destroy "
+                                    f"when it has finished, or stop it"}
             self.lines.clear()
             self.last, self.last_target, self.action = {}, t["name"], "destroy"
             self.last_host = bool(t.get("host"))
@@ -1186,6 +1198,8 @@ def handler(svc: Service, token: str):
                     return self._send(200, {"ok": ok, **({} if ok else {"error": why})})
                 if self.path == "/api/deploy/links/connect":
                     return self._send(*svc.connect(str(body.get("id") or "")))
+                if self.path == "/api/deploy/links/cancel":         # stop the running link job (confirm: stop)
+                    return self._send(*svc.link_cancel(str(body.get("confirm") or "")))
                 if self.path == "/api/deploy/links/prepare":
                     return self._send(*svc.prepare(str(body.get("core") or ""), str(body.get("server") or ""),
                                                    str(body.get("stack") or "")))

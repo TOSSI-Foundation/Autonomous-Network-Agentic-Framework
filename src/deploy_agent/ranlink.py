@@ -29,6 +29,10 @@ import urllib.request
 
 import yaml
 
+
+class Cancelled(RuntimeError):
+    """The operator stopped the running link job (Stop on the Deploy page): raised at the job's next pause."""
+
 CORE_NS = "tossi-core"
 N2_PORT = 38412
 RAN_ENV = "/etc/tossi/ran-deploy.env"                 # the RAN deploy agent's address and token (root only)
@@ -639,7 +643,10 @@ class Linker:
                  state_dir: str = "", sleep=time.sleep, clock=time.time, facts_fn=None, contexts_refresh=None):
         self.targets_fn, self.bp_for, self.run_for, self.run_local = targets_fn, bp_for, run_for, run_local
         self.agent_fn = agent_fn or RanAgent.here
-        self.gnb_fn, self.nms_for, self.dir, self.sleep, self.clock = gnb_fn, nms_for, state_dir, sleep, clock
+        self.gnb_fn, self.nms_for, self.dir, self._raw_sleep, self.clock = gnb_fn, nms_for, state_dir, sleep, clock
+        # every pause of a link job goes through _nap: a Stop is noticed there (live 12-12, three: "Connect UE sim"
+        # waited on a UE that could get no data, every core deploy was refused meanwhile, and there was no way out)
+        self.sleep, self._stop = self._nap, False
         self.facts_fn = facts_fn
         # adds missing servers to the RAN deploy agent's kubeconfig (ran_contexts.refresh): tried again at most every
         # two minutes per server, so a server added on the Servers page shows its access here soon
@@ -759,11 +766,56 @@ class Linker:
                 "summary": summary(cores, rans, host.get("name") or "host"), "errors": errors, "job": self.job,
                 "links": self._links()}
 
+    # -- stopping a running job --
+    def _nap(self, seconds: float) -> None:
+        if self._stop:
+            raise Cancelled("stopped by the operator")
+        self._raw_sleep(seconds)
+        if self._stop:
+            raise Cancelled("stopped by the operator")
+
+    def running(self) -> bool:
+        return bool(self.job and self.job.get("state") == "running")
+
+    def busy_note(self) -> str:
+        """What the running link job is doing, for the message that holds a deploy back ('' when none runs)."""
+        if not self.running():
+            return ""
+        j = self.job
+        since = time.strftime("%H:%M:%S", time.localtime(float(j.get("started") or self.clock())))
+        last = (j.get("lines") or ["starting"])[-1]
+        last = last.split(" ", 1)[1] if re.match(r"\d\d:\d\d:\d\d ", last) else last
+        return f"{j.get('id')}, since {since}, now: {last[:160]}"
+
+    def cancel(self, confirm: str) -> tuple[int, dict]:
+        """Stop the running link job at its next pause (confirm: stop). What it already changed stays; a RAN redeploy
+        it started in the RAN deploy agent finishes there."""
+        if not self.running():
+            return 409, {"ok": False, "why": "no RAN link job is running"}
+        if confirm != "stop":
+            return 400, {"ok": False, "why": "confirm with \"stop\""}
+        self._stop = True
+        self._say("stop asked by the operator: the job ends at its next pause")
+        return 200, {"ok": True, "job": self.job}
+
+    def _ended(self, e: Exception | None) -> None:
+        if isinstance(e, Cancelled):
+            self._say("stopped by the operator: the steps above stay done, nothing after them was done; a RAN redeploy "
+                      "already started finishes in the RAN deploy agent")
+            self.job["state"] = "cancelled"
+        elif e is not None:
+            self._say(f"stopped: {e}")
+            self.job["state"] = "failed"
+        else:
+            self.job["state"] = "ok"
+        self.job["ended"] = self.clock()
+
     # -- connecting one pair --
     def start(self, offer_id: str, threads=None) -> tuple[int, dict]:
         import threading
         if self.job and self.job.get("state") == "running":
             return 409, {"ok": False, "why": "a connection is being made now", "job": self.job}
+        self._stop = False
         self.job = {"id": offer_id, "state": "running", "lines": [], "started": self.clock()}
         (threads or threading.Thread)(target=self._run, args=(offer_id,), daemon=True).start()
         return 200, {"ok": True, "job": self.job}
@@ -774,11 +826,10 @@ class Linker:
     def _run(self, offer_id: str) -> None:
         try:
             self.apply(offer_id, self._say)
-            self.job["state"] = "ok"
         except Exception as e:  # noqa: BLE001 — said on the page; nothing after the failed step was done
-            self._say(f"stopped: {e}")
-            self.job["state"] = "failed"
-        self.job["ended"] = self.clock()
+            self._ended(e)
+            return
+        self._ended(None)
 
     def apply(self, offer_id: str, say=print) -> None:
         v = self.view()
@@ -881,17 +932,17 @@ class Linker:
         import threading
         if self.job and self.job.get("state") == "running":
             return 409, {"ok": False, "why": "a connection is being made now", "job": self.job}
+        self._stop = False
         self.job = {"id": f"prepare:{core_server}:{server}:{stack}", "state": "running", "lines": [],
                     "started": self.clock()}
 
         def run():
             try:
                 self.prepare(core_server, server, stack, self._say)
-                self.job["state"] = "ok"
             except Exception as e:  # noqa: BLE001 — said on the page; nothing after the failed step was done
-                self._say(f"stopped: {e}")
-                self.job["state"] = "failed"
-            self.job["ended"] = self.clock()
+                self._ended(e)
+                return
+            self._ended(None)
         (threads or threading.Thread)(target=run, daemon=True).start()
         return 200, {"ok": True, "job": self.job}
 
