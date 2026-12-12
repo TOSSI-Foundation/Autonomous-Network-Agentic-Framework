@@ -817,6 +817,8 @@ def _timeline(inc: dict) -> list[dict]:
     seen_detected, last_refs = False, None
     for e in inc.get("events") or []:
         k, who = e.get("kind"), _AGENT.get(str(e.get("agent")), str(e.get("agent") or ""))
+        if k == "reopened":
+            seen_detected = False         # a new occurrence: its own Detected / Diagnosed are shown (live 12-12)
         if k == "detected":
             if seen_detected:
                 continue

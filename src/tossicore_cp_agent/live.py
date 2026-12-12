@@ -1376,6 +1376,8 @@ def facts() -> list[dict]:
     # PDU-session outcome per UE (SMF): the latest establishment result, with the SMF's own reason
     ips = smf.state.get("attempt_ip") or {}
     for imsi, o in sorted((smf.state.get("pdu") or {}).items(), key=lambda kv: kv[1]["t"], reverse=True)[:10]:
+        if not re.fullmatch(r"\d{5,15}", str(imsi)):
+            continue                  # the log hid the SIM (supi=<redacted>): a fact for it matches no phone
         recent = now - o["t"] <= REJECT_WINDOW_S
         tries = {u: t for u, t in ((smf.state.get("attempts") or {}).get(imsi) or {}).items() if now - t <= 300}
         pools = sorted({".".join(ips[u].split(".")[:3]) + ".x" for u in tries

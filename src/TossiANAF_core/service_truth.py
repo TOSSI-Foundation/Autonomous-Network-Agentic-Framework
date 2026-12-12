@@ -68,7 +68,12 @@ def serving(facts: list[dict], now: float | None = None) -> tuple[bool, str]:
     by = {f["id"]: f for f in facts if isinstance(f, dict) and f.get("id")}
     st = lambda i: (by.get(i) or {}).get("status")                    # noqa: E731
     ues = sorted(i.split(":", 1)[1] for i in by if i.startswith("ue:") and st(i) == "ok")
-    with_pdu = [u for u in ues if st(f"pdu:{u}") == "ok"]
+    # the SMF's session store holds the phone's session (real SIM numbers), or its log's outcome says so: the log hides
+    # the SIM (supi=<redacted>), so its outcome alone matched no phone and every service read "no PDU session" (live
+    # 12-12, three: the UE browsing, every verified fix refused learning)
+    stored = {_imsi(x.get("imsi")) for f in facts if isinstance(f, dict) and f.get("id") == "smf-sessions"
+              for x in f.get("list") or [] if isinstance(x, dict) and x.get("ip")}
+    with_pdu = [u for u in ues if st(f"pdu:{u}") == "ok" or u in stored]
     fresh = lambda i: now - float((by.get(i) or {}).get("collected_at") or now) <= HOP_FRESH_S   # noqa: E731
     # the trace's hops, or the UPF's own per-UE counters (every cycle; the trace samples 12 s windows and missed a
     # browsing phone for minutes, live 2026-10-22)
