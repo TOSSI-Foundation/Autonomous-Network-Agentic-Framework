@@ -47,6 +47,15 @@ _STATE: dict = {"incidents": {}, "leases": {}, "settle": {}, "lease": None, "las
 _LOADED = {"done": False}
 
 
+def repair_in_flight(fid: str) -> dict | None:
+    """The repair lease held now for this root (by its id or its fact:<id>), None when none runs or it expired."""
+    leases = _STATE.get("leases") or {}
+    held = leases.get(fid) or leases.get(f"fact:{fid}")
+    if held and time.time() - float(held.get("since") or 0) < LEASE_TTL_S:
+        return held
+    return None
+
+
 # a fault whose repair PREVENTS the next outage of the whole RAN/core gets a live-service slot (live 2026-10-21: the
 # operator's AMF rule waited behind "the last slot is reserved for live UE/gNB faults" — the AMF crashed 9 min later)
 # a function out of NRF service discovery fails every new registration and session (live 12-11: a UDR that could not
@@ -250,6 +259,17 @@ def update(diagnoses: dict, merged: dict, verdict: dict) -> None:
             if f is not None and f.get("status") in ("ok", "n/a"):
                 if fid.startswith(PHYSICAL) and not _after_physical(inc, fid, merged):
                     continue                              # the link is back; what it took down is not yet
+                held = repair_in_flight(fid)
+                if held and inc.get("status") != "resolved":
+                    # it cleared while its repair runs: the repair cleared it, and its result (fix applied, verified,
+                    # learned) closes it — never "cleared, no fix" (live 12-12, three: the agent restored the route
+                    # in 9 s, verified it for 40 s, and the incident had already closed as cleared on its own)
+                    if not inc.get("verifying"):
+                        inc["verifying"] = time.time()
+                        _event(inc, "verifying", "master", f"{fid} reads {f.get('status')} while {held.get('holder')}'s "
+                                                           f"repair of it runs: its result decides how it closed")
+                    continue
+                inc.pop("verifying", None)
                 if inc.get("status") != "resolved":
                     inc["status"], inc["closed"] = "resolved", time.time()
                     _event(inc, "resolved", "master", f"root {fid} no longer failing ({f.get('status')})")
