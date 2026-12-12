@@ -65,3 +65,17 @@ def test_core_release_vars_follow_the_chosen_subnets():
     u = blueprint.release_vars(bp)["core"]["upf"]
     assert u["access_subnet"] == "192.168.242.1/24" and u["core_subnet"] == "192.168.240.1/24"
     assert u["default_upf"]["ip"] == {"access": "192.168.242.3", "core": "192.168.240.3"}
+
+
+def test_a_lan_full_of_tossi_servers_still_gets_free_subnets():
+    """live 12-12, three: the first three gateway addresses a side were all other machines' on its LAN"""
+    taken = ["192.168.252.1", "192.168.250.1", "192.168.242.1", "192.168.240.1", "192.168.232.1", "192.168.230.1"]
+    v = {"claims": {ip: [OTHER] for ip in taken}, "my_macs": [MINE]}
+    a, said = netplan.choose_addressing(v, {})
+    assert a["access"]["subnet"] == "192.168.228.0/24" and a["core"]["subnet"] == "192.168.226.0/24"
+    assert "another machine" in said
+
+
+def test_access_and_core_never_share_a_subnet():
+    assert not set(netplan.CANDIDATES["access"]) & set(netplan.CANDIDATES["core"])
+    assert len(netplan.CANDIDATES["access"]) >= 10 and len(netplan.CANDIDATES["core"]) >= 10

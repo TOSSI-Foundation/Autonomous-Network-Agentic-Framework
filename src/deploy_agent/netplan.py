@@ -31,8 +31,13 @@ DEFAULT_ADDR = {"access": {"subnet": "192.168.252.0/24", "upf": 3, "gw": 1},
 # the subnets the UPF's sides may use, in order (Q194, live 2026-11-30: every server took 192.168.250.0/24 and
 # 192.168.252.0/24; on one LAN, another server's gateway answered for 192.168.250.1 and the UEs' internet went there).
 # The first subnet whose gateway address no OTHER machine on this server's network answers for is taken.
-CANDIDATES = {"access": ["192.168.252.0/24", "192.168.242.0/24", "192.168.232.0/24"],
-              "core": ["192.168.250.0/24", "192.168.240.0/24", "192.168.230.0/24"]}
+# Three candidates a side ran out on a LAN of several TOSSI servers (live 12-12, three: all six gateway addresses were
+# other machines', the defaults were kept, and five answered for three's N6 gateway: BESS sent the UEs' internet to five
+# and the agents' repair could never verify). The list goes on with pairs that are rarely used; the probe asks for all.
+CANDIDATES = {"access": ["192.168.252.0/24", "192.168.242.0/24", "192.168.232.0/24"]
+              + [f"192.168.{n}.0/24" for n in range(228, 199, -4)],
+              "core": ["192.168.250.0/24", "192.168.240.0/24", "192.168.230.0/24"]
+              + [f"192.168.{n}.0/24" for n in range(226, 199, -4)]}
 
 
 def candidate_ips() -> list[str]:
