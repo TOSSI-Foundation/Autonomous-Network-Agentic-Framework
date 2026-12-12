@@ -34,6 +34,14 @@ class StaleAmfSession(unittest.TestCase):
         live = service_truth.annotate_sessions([{**OLD, "amf_ref": OLD["ref"]}], {})[0]
         self.assertEqual(service_truth.stale_reason(live), "")
 
+    def test_attached_without_this_session_is_left_over(self):
+        s = service_truth.annotate_sessions([{**OLD, "amf_refs": []}], {})[0]
+        self.assertIn("does not hold this session", service_truth.stale_reason(s))
+        live = service_truth.annotate_sessions([{**OLD, "amf_refs": [OLD["ref"]]}], {})[0]
+        self.assertEqual(service_truth.stale_reason(live), "")
+        unknown = service_truth.annotate_sessions([dict(OLD)], {})[0]        # the AMF not asked: judged as before
+        self.assertEqual(service_truth.stale_reason(unknown), "")
+
     def test_the_session_the_amf_holds_is_live(self):
         s = service_truth.annotate_sessions([OLD], ue({"1": "urn:uuid:ac6f2910"}))[0]
         self.assertNotIn("replaced_in_amf", s)

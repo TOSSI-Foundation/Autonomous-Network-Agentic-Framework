@@ -953,6 +953,11 @@ def _amf_context(imsi: str) -> str:
 _AMF_PDUS: dict[str, dict[str, str]] = {}
 
 
+def amf_attached(imsi: str) -> bool:
+    """The AMF holds a context for this phone (asked, cached AMF_ASK_TTL_S)."""
+    return re.fullmatch(r"\d{14,15}", str(imsi or "")) is not None and _AMF_ASKED.get(imsi, (0.0, ""))[1] == "attached"
+
+
 def amf_pdus(imsi: str) -> dict[str, str]:
     """The SM contexts the AMF holds for this phone now (PDU session id -> ref), asked of the AMF (cached AMF_ASK_TTL_S);
     {} when it holds none or cannot be asked. Every session record is compared with it, whether the phone's state came

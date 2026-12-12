@@ -344,9 +344,15 @@ def _store_sessions(s: Signals, facts: list[dict]) -> list[dict]:
     # each record with the AMF's own session of that phone for the same PDU id: a record the AMF replaced is left over
     from TossiANAF_core import service_truth
     for x in lst:
-        cur = live.amf_pdus(x["imsi"]).get(service_truth._pdu_key(x.get("pdu")))
+        pdus = live.amf_pdus(x["imsi"])
+        cur = pdus.get(service_truth._pdu_key(x.get("pdu")))
         if cur:
             x["amf_ref"] = cur
+        if live.amf_attached(x["imsi"]):
+            # every session the phone has is in its AMF context: one the AMF does not hold is no session of the phone
+            # (live 12-12, three: after the agents' own SMF restart the phone had no session at all, nothing to compare
+            # with, and a power-cut leftover read as live again — the repairs of it restarted the SMF once more)
+            x["amf_refs"] = sorted(pdus.values())
     pend = sum(1 for x in store if x.get("state") != SM_ACTIVE)
     new = fact("smf-sessions", True, "cp",
                f"{len(lst)} active PDU session(s) in the SMF's session store: "

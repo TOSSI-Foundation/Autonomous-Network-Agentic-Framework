@@ -216,6 +216,8 @@ def annotate_sessions(sessions: list[dict], by_id: dict) -> list[dict]:
         amf = (by_id.get(f"ue:{im}") or {}).get("amf_pdus") or {} if im else {}
         cur = s.get("amf_ref") or amf.get(_pdu_key(s.get("pdu")))
         replaced = cur if cur and s.get("ref") and cur != str(s.get("ref")) else ""
+        if not replaced and s.get("ref") and isinstance(s.get("amf_refs"), list) and str(s["ref"]) not in s["amf_refs"]:
+            replaced = "no session of the phone in the AMF"   # attached, and this session is not among its sessions
         out.append({**s, "ue_state": attach_state(by_id.get(f"ue:{im}")) if im else "unknown",
                     **({"replaced_in_amf": replaced} if replaced else {}),
                     **({"superseded_by": newer[0].get("ip")} if newer else {}),
@@ -234,9 +236,11 @@ def stale_reason(sess: dict | None) -> str:
         return (f"its address {sess.get('ip')} now belongs to a newer session of imsi-{sess['address_reused_by']} — this "
                 f"record from {sess.get('since') or '?'} is left over")
     if sess.get("replaced_in_amf"):
-        return (f"the phone's live context in the AMF holds another session for PDU {sess.get('pdu')} "
-                f"({sess['replaced_in_amf']}); this SMF record ({sess.get('ref')}, address {sess.get('ip')}) is no session "
-                f"the phone uses — left over")
+        what = ("does not hold this session" if str(sess["replaced_in_amf"]).startswith("no session") else
+                f"holds another session for PDU {sess.get('pdu')} ({sess['replaced_in_amf']})")
+        return (f"the phone's live context in the AMF {what}; this SMF record ({sess.get('ref')}, address "
+                f"{sess.get('ip')}) is no session the phone uses — left over: nothing is restarted or re-registered "
+                f"for it")
     if sess.get("ue_state") == "detached":
         return "its phone is not attached to the core — no user is on this session (its next registration replaces it)"
     return ""
