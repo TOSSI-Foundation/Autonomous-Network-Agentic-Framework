@@ -17,7 +17,11 @@ import urllib.request
 from TossiANAF_core import config, servers
 from master_agent import servers_api
 
-NMS_URL = os.getenv("TOSSI_NMS_URL", "").rstrip("/")
+# where the NMS answers: TOSSI_NMS_URL, else the NMS of a standard install in this cluster (the install sets the variable;
+# agents installed before it did had none, so a server removed in the NMS stayed watched for ever — live 12-11, one).
+# No NMS there: fetch() returns None and nothing changes here
+NMS_URL = (os.getenv("TOSSI_NMS_URL") or
+           f"http://nms.{os.getenv('TOSSI_NMS_NAMESPACE', 'tossi-nms')}.svc.cluster.local:5000").rstrip("/")
 INTERVAL_S = int(os.getenv("TOSSIANAF_SERVERS_SYNC_S", "30"))
 
 
