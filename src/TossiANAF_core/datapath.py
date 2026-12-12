@@ -482,14 +482,15 @@ def _check_invariants(f: dict) -> list[dict]:
     # ARP reply (BESS takes every packet), so a gateway stays unresolved and routectl adds no route (live 2026-10-29)
     if f.get("pod") and f.get("upf_type") != "eupf":
         gws = upf_gateways(f["pod"])
-        bad = [g for g in gws if not g["resolved"]]
+        bad = gateway_mac_problems(gws, host_macs(), _bess_macs(f["pod"])) if gws else []
         if gws:
             out.append(fact("upf-gateway-neighbors", not bad, "infra",
-                            (f"the UPF cannot resolve its next hop(s) {[g['gw'] + ' on ' + g['dev'] for g in bad]}: BESS "
-                             f"gets no route on that side and no UE packet passes") if bad else
-                            f"the UPF's next hops are resolved: {[g['gw'] for g in gws]}",
-                            source="UPF pod routes + neighbour table", scope=f"UPF {f['pod']} next hops",
-                            fix="fix-upf-gateway-neighbor", datapath=True))
+                            (f"the UPF's next hop(s) are wrong: {'; '.join(bad)} — the UE's packets leave to a MAC that "
+                             f"is not the gateway, or not at all") if bad else
+                            f"the UPF's next hops are resolved to the gateways' MACs: {[g['gw'] for g in gws]}",
+                            source="UPF pod routes + neighbour table + BESS route table + this server's interfaces",
+                            scope=f"UPF {f['pod']} next hops", fix="fix-upf-gateway-neighbor", datapath=True,
+                            **({"cause_measured": True} if bad else {})))
         out += _xdp_queue_facts(f["pod"])
         out += _upf_ports_receiving(f["pod"])
     # a host invariant reads the ONE setting it reports (a route, a NAT rule, a sysctl, a MAC, a macvlan's parent):
@@ -1095,16 +1096,58 @@ def _upf_ports_receiving(pod: str) -> list[dict]:
 
 
 def upf_gateways(pod: str) -> list[dict]:
-    """The UPF's next hops, from its own routes: [{gw, dev, resolved}] — resolved = its kernel holds the MAC."""
+    """The UPF's next hops, from its own routes: [{gw, dev, resolved, mac}] — resolved = its kernel holds a MAC, mac =
+    that MAC."""
     routes = _jload(_pod(pod, "bessd", ["ip", "-j", "-4", "route", "show"]), [])
     neigh = _jload(_pod(pod, "bessd", ["ip", "-j", "-4", "neigh", "show"]), [])
-    have = {(n.get("dst"), n.get("dev")) for n in neigh if n.get("lladdr") and "FAILED" not in (n.get("state") or [])}
+    have = {(n.get("dst"), n.get("dev")): str(n.get("lladdr")).lower() for n in neigh
+            if n.get("lladdr") and "FAILED" not in (n.get("state") or [])}
     out: list[dict] = []
     for r in routes:
         gw, dev = r.get("gateway"), r.get("dev")
         if gw and dev and dev != "eth0" and not any(o["gw"] == gw and o["dev"] == dev for o in out):
-            out.append({"gw": gw, "dev": dev, "resolved": (gw, dev) in have})
+            out.append({"gw": gw, "dev": dev, "resolved": (gw, dev) in have, "mac": have.get((gw, dev), "")})
     return out
+
+
+def host_macs() -> dict[str, str]:
+    """Every IPv4 address this server holds -> the MAC of the interface that holds it."""
+    link_mac = {l.get("ifname"): str(l.get("address") or "").lower() for l in _jload(_node("ip -j link show"), [])}
+    return {ai["local"]: link_mac.get(a.get("ifname"), "") for a in _jload(_node("ip -j -4 addr show"), [])
+            for ai in a.get("addr_info") or [] if ai.get("local")}
+
+
+_DSTMAC = re.compile(r"->\s*\d+:(access|core)DstMAC([0-9A-Fa-f]{12})\b")
+
+
+def bess_next_hop_macs(show: str) -> list[str]:
+    """`bessctl show module accessRoutes|coreRoutes` -> the MACs its routes send to (each next hop is a DstMAC module
+    named by its MAC)."""
+    return [":".join(m.group(2).lower()[i:i + 2] for i in range(0, 12, 2)) for m in _DSTMAC.finditer(show or "")]
+
+
+def gateway_mac_problems(gws: list[dict], truth: dict[str, str], bess: dict[str, list[str]]) -> list[str]:
+    """What is wrong with the UPF's next hops: unresolved, or — for a gateway this server holds, whose real MAC is
+    known — a different MAC in the UPF's neighbour table or in BESS's route table (live 12-12, three: BESS sent the
+    UE's packets to a duplicate-address device's MAC while the gateway was this server's own interface)."""
+    out = []
+    for g in gws:
+        real = truth.get(g["gw"], "")
+        if not g.get("resolved"):
+            out.append(f"{g['gw']} on {g['dev']}: unresolved")
+            continue
+        if real and g.get("mac") and g["mac"] != real:
+            out.append(f"{g['gw']} on {g['dev']}: the UPF holds MAC {g['mac']}, the gateway (this server's interface) "
+                       f"is {real}")
+        side = bess.get(g["dev"]) or []
+        if real and side and real not in side:
+            out.append(f"{g['gw']} on {g['dev']}: BESS sends to {', '.join(side)}, the gateway is {real}")
+    return out
+
+
+def _bess_macs(pod: str) -> dict[str, list[str]]:
+    return {dev: bess_next_hop_macs(_pod(pod, "bessd", ["bessctl", "show", "module", tab]))
+            for dev, tab in (("access", "accessRoutes"), ("core", "coreRoutes"))}
 
 
 def fix_upf_gateway_neighbors(dry: bool = False) -> tuple[bool, str]:
@@ -1115,14 +1158,11 @@ def fix_upf_gateway_neighbors(dry: bool = False) -> tuple[bool, str]:
     pod = _upf_pod()
     if not pod:
         return False, "no UPF datapath pod"
-    todo = [g for g in upf_gateways(pod) if not g["resolved"]]
+    mac_of = host_macs()      # each address this server holds -> its interface's MAC (ip link: an IPv4 `ip addr` has none)
+    gws = upf_gateways(pod)
+    todo = [g for g in gws if not g["resolved"] or (mac_of.get(g["gw"]) and g["mac"] != mac_of[g["gw"]])]
     if not todo:
-        return True, "every UPF next hop is resolved (no-op)"
-    # which interface holds each address (ip -4 addr), and that interface's MAC (ip link: an IPv4-filtered
-    # `ip addr` carries no MAC — live 2026-10-29 the first version read none and called every gateway "elsewhere")
-    link_mac = {l.get("ifname"): l.get("address") for l in _jload(_node("ip -j link show"), [])}
-    mac_of = {ai["local"]: link_mac.get(a.get("ifname")) for a in _jload(_node("ip -j -4 addr show"), [])
-              for ai in a.get("addr_info") or [] if ai.get("local")}
+        return _bess_follow(pod, gws, mac_of, dry, [])
     cmds, elsewhere = [], []
     for g in todo:
         mac = mac_of.get(g["gw"])
@@ -1135,9 +1175,40 @@ def fix_upf_gateway_neighbors(dry: bool = False) -> tuple[bool, str]:
     if dry:
         return True, "[dry-run] in the UPF pod: " + "; ".join(" ".join(c) for c in cmds)
     done = [" ".join(c) + (" -> ok" if not _failed(_pod(pod, "bessd", c)) else " -> failed") for c in cmds]
-    left = [g["gw"] for g in upf_gateways(pod) if not g["resolved"]]
-    ok = not [g for g in left if g not in elsewhere]
-    return ok, "; ".join(done) + f" | re-check: unresolved {left or 'none'}"
+    return _bess_follow(pod, upf_gateways(pod), mac_of, dry, done, elsewhere)
+
+
+def _bess_follow(pod: str, gws: list[dict], mac_of: dict, dry: bool, done: list[str],
+                 elsewhere: list[str] | None = None) -> tuple[bool, str]:
+    """After the UPF's neighbour table is right: BESS's route table must send to the same MACs. routectl programs BESS
+    from netlink events and can keep an old next hop; when it still does after 20 s, only routectl is restarted (it reads
+    the tables again on start; bessd and its sessions are untouched). Re-checked."""
+    def wrong():
+        return gateway_mac_problems(upf_gateways(pod), mac_of, _bess_macs(pod))
+    probs = wrong()
+    if probs and not dry and done:
+        for _ in range(4):
+            time.sleep(5)
+            probs = wrong()
+            if not probs:
+                break
+    if probs and any("BESS sends to" in p for p in probs):
+        if dry:
+            return True, "; ".join(done + ["[dry-run] restart routectl in the UPF pod"])
+        find = f"ps --name '^routectl$' --label io.kubernetes.pod.name={pod} --state Running -q"
+        cid = (node_tools.crictl(find).strip().splitlines() or [""])[0]
+        if cid and "[" not in cid:
+            node_tools.crictl(f"stop {cid}")
+            done.append(f"routectl restarted to re-program BESS ({cid[:12]})")
+            for _ in range(12):
+                time.sleep(5)
+                probs = wrong()
+                if not probs:
+                    break
+    left = [p for p in probs if not any(p.startswith(e + " ") for e in elsewhere or [])]
+    if not done:
+        return (not left), "every UPF next hop is resolved to its gateway's MAC (no-op)" if not left else "; ".join(left)
+    return (not left), "; ".join(done) + f" | re-check: {'; '.join(left) or 'every next hop at its gateway MAC'}"
 
 
 # AF_XDP-family modes: BESS reads each port through AF_XDP sockets bound to its first `workers` NIC queues; a flow the

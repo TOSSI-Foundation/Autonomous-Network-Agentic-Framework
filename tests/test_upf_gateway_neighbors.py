@@ -45,7 +45,7 @@ def test_unresolved_gateways_are_pinned_in_the_upf_pod_from_the_server_that_hold
     assert ok, why
     assert ["ip", "neigh", "replace", "192.168.250.1", "lladdr", "3c:ec:ef:00:00:01", "dev", "core", "nud",
             "permanent"] in ran
-    assert "unresolved none" in why
+    assert "every next hop at its gateway MAC" in why
     assert datapath.fix_upf_gateway_neighbors()[1].endswith("(no-op)")
 
 
