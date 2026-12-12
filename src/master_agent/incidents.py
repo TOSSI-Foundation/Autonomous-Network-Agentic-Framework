@@ -47,6 +47,16 @@ _STATE: dict = {"incidents": {}, "leases": {}, "settle": {}, "lease": None, "las
 _LOADED = {"done": False}
 
 
+def diagnosed_text(method: str | None, detail: str) -> str:
+    """The Diagnosed step of a fault whose cause was measured (or matched an operator rule): what was measured, in the
+    agent's words — not only "no LLM needed" (live 12-12: the step said nothing about the cause)."""
+    cause = detail.split(" — ", 1)[1] if " — " in detail else ""
+    cause = cause.strip()[:300]
+    if method == "causal-measured":
+        return f"Cause measured directly (no model needed): {cause}" if cause else "Cause measured directly; no LLM needed."
+    return f"Matched an operator rule (no model needed): {cause}" if cause else "Matched an operator rule; no LLM needed."
+
+
 def repair_in_flight(fid: str) -> dict | None:
     """The repair lease held now for this root (by its id or its fact:<id>), None when none runs or it expired."""
     leases = _STATE.get("leases") or {}
@@ -823,9 +833,7 @@ def _timeline(inc: dict) -> list[dict]:
             if e.get("method") in ("causal-measured", "operator-rule"):
                 out.append(row)
                 row = {"at": e.get("ts"), "kind": "diagnosed", "agent": who,
-                       "title": "Diagnosed", "text": ("Cause measured directly; no LLM needed."
-                                                      if e.get("method") == "causal-measured" else
-                                                      "Matched an operator rule; no LLM needed.")}
+                       "title": "Diagnosed", "text": diagnosed_text(e.get("method"), d)}
         elif k == "opened" and not any(x.get("kind") == "detected" for x in inc.get("events") or []):
             row.update(title="Detected", text="Reported failing.")
         elif k == "reopened":

@@ -30,5 +30,16 @@ class CloseWhileRepairing(unittest.TestCase):
         self.assertIsNone(incidents.repair_in_flight("host-ue-pool-route"))
 
 
+class DiagnosedText(unittest.TestCase):
+    def test_the_measured_cause_is_said(self):
+        d = "fact:host-ue-pool-route — route 172.250.0.0/16 -> none (expected via UPF N6 192.168.250.3)"
+        self.assertEqual(incidents.diagnosed_text("causal-measured", d),
+                         "Cause measured directly (no model needed): route 172.250.0.0/16 -> none (expected via UPF N6 "
+                         "192.168.250.3)")
+
+    def test_without_a_cause_it_says_as_before(self):
+        self.assertEqual(incidents.diagnosed_text("causal-measured", "fact:x"), "Cause measured directly; no LLM needed.")
+
+
 if __name__ == "__main__":
     unittest.main()
