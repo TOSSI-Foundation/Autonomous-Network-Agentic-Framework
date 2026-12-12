@@ -933,7 +933,10 @@ def _amf_context(imsi: str) -> str:
                 rows = json.loads(r.read() or b"[]")
             mine = next((x for x in rows or [] if isinstance(x, dict) and x.get("Supi") == supi), None)
             if mine is None:
-                return "unknown"
+                # a valid answer without the phone: the AMF holds no context for it — not attached (live 12-12, three:
+                # the AMF answers [] for a SIM it does not hold; read as unknown, a power-cut leftover of that SIM
+                # stayed a live session and was repaired for hours)
+                return "detached" if isinstance(rows, list) else "unknown"
             _AMF_PDUS[imsi] = {str(p.get("PduSessionId")): str(p.get("SmContextRef"))
                                for p in mine.get("PduSessions") or [] if isinstance(p, dict) and p.get("SmContextRef")}
             return "attached"
