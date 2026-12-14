@@ -13,8 +13,10 @@ RUN pip install --no-cache-dir \
 
 # kubectl (reliable pod exec: mongosh / bessctl) + util-linux (nsenter — the INFRA agent uses it to
 # reach the host node for crictl / kubelet ops; harmless/unused in the namespace-scoped agents).
+# the kubectl of the image's own CPU (amd64 or arm64: Docker sets TARGETARCH; the DGX Spark is arm64, 12-14)
+ARG TARGETARCH=amd64
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates util-linux \
-    && curl -sSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/v1.24.17/bin/linux/amd64/kubectl" \
+    && curl -sSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/v1.24.17/bin/linux/${TARGETARCH}/kubectl" \
     && chmod +x /usr/local/bin/kubectl \
     && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
 
