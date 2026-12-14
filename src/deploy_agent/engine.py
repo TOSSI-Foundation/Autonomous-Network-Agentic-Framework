@@ -70,6 +70,100 @@ _UPF_TASK = re.compile(r"upf|bess|xdp|dpdk|cndp|sriov|sr-iov|\bvfs?\b|hugepage|m
 
 # the tasks that put the network functions (the UPF among them) in and wait for them: a stop at or after one of these
 # can be the UPF's even when the task's name does not say so
+# the pod waits ("running and ready", a rollout): Ansible prints a workload only when it is up, so a long image download
+# looked like a hang (operator 2026-12-14: "say this image is pulling, this one is running"). While such a task runs, the
+# namespace's pods are read every POD_WATCH_S and each pod's state is said when it changes.
+_POD_WAIT = re.compile(r"running and ready|rollout|wait for", re.I)
+POD_WATCH_S = 8
+_POD_SUFFIX = re.compile(r"-[a-z0-9]{8,10}-[a-z0-9]{5}$|-[a-z0-9]{5}$|-\d+$")
+
+
+def pod_states(pods: dict, events: dict) -> dict[str, str]:
+    """{workload: what it is doing} from `kubectl get pods -o json` and `get events -o json`: pulling <image>, image
+    pulled (time), cannot pull <image>, restarting, waiting for <reason>, running. Pure: no cluster needed."""
+    last: dict[str, tuple[str, str, str]] = {}             # pod -> (time, reason, message) of its newest pull event
+    for e in (events or {}).get("items") or []:
+        obj = e.get("involvedObject") or {}
+        if obj.get("kind") != "Pod" or e.get("reason") not in ("Pulling", "Pulled", "Failed", "BackOff"):
+            continue
+        t = e.get("lastTimestamp") or e.get("eventTime") or (e.get("metadata") or {}).get("creationTimestamp") or ""
+        if obj.get("name") and t >= last.get(obj["name"], ("",))[0]:
+            last[obj["name"]] = (t, e.get("reason") or "", e.get("message") or "")
+    out: dict[str, str] = {}
+    for pod in (pods or {}).get("items") or []:
+        name = (pod.get("metadata") or {}).get("name") or ""
+        if (pod.get("metadata") or {}).get("deletionTimestamp"):
+            continue                                       # an old pod going away: its replacement is the one said
+        st = pod.get("status") or {}
+        cs = (st.get("initContainerStatuses") or []) + (st.get("containerStatuses") or [])
+        short = _POD_SUFFIX.sub("", name)
+        waits = [(c.get("state") or {}).get("waiting") or {} for c in cs]
+        reasons = [w.get("reason") for w in waits if w.get("reason")]
+        image = next((c.get("image") for c, w in zip(cs, waits) if w.get("reason")), "") or \
+            next((c.get("image") for c in (pod.get("spec") or {}).get("containers") or []), "")
+        ev = last.get(name)
+        if any(r in ("ErrImagePull", "ImagePullBackOff", "InvalidImageName") for r in reasons):
+            why = next((w.get("message") for w in waits if w.get("reason") in ("ErrImagePull", "ImagePullBackOff")), "")
+            text = f"cannot pull {image}" + (f": {why[:120]}" if why else "")
+        elif "CrashLoopBackOff" in reasons:
+            text = "restarting (crash loop)"
+        elif cs and all(c.get("ready") for c in (st.get("containerStatuses") or [])) and st.get("phase") == "Running":
+            text = "running"
+        elif ev and ev[1] == "Pulling":
+            text = "pulling " + (re.search(r'"([^"]+)"', ev[2]) or re.search(r"(\S+)$", ev[2]) or [None, image])[1]
+        elif ev and ev[1] == "Pulled":
+            m = re.search(r" in ([0-9.]+m?s)", ev[2])
+            text = "image pulled" + (f" in {m.group(1)}" if m else "") + ", starting"
+        elif reasons:
+            text = f"waiting ({reasons[0]})"
+        else:
+            text = (st.get("phase") or "pending").lower()
+        if short not in out or text != "running":          # several pods of one workload: the one not running is said
+            out[short] = text
+    return out
+
+
+class _PodWatch:
+    """Says each pod's state change while a pod wait runs (a thread; stop() ends it)."""
+
+    def __init__(self, run, kube: str, ns: str, say, clock=time.monotonic, sleep=time.sleep):
+        import threading
+        self.run, self.kube, self.ns, self.say, self.sleep = run, kube, ns, say, sleep
+        self.seen: dict[str, str] = {}
+        self.stopped = threading.Event()
+        self.t = threading.Thread(target=self._loop, daemon=True)
+
+    def start(self) -> "_PodWatch":
+        self.t.start()
+        return self
+
+    def stop(self) -> None:
+        self.stopped.set()
+
+    def tick(self) -> None:
+        rc, out = self.run(f"{self.kube} -n {self.ns} get pods -o json; echo @@EVENTS@@; "
+                           f"{self.kube} -n {self.ns} get events -o json", timeout=30)
+        if rc != 0 or "@@EVENTS@@" not in out:
+            return
+        a, b = out.split("@@EVENTS@@", 1)
+        try:
+            now = pod_states(json.loads(a), json.loads(b))
+        except ValueError:
+            return
+        for pod, text in sorted(now.items()):
+            if self.seen.get(pod) != text:
+                self.seen[pod] = text
+                self.say(f"{pod}: {text}")
+
+    def _loop(self) -> None:
+        while not self.stopped.is_set():
+            try:
+                self.tick()
+            except Exception:  # noqa: BLE001 - only a progress line is lost; the deploy goes on
+                pass
+            self.stopped.wait(POD_WATCH_S)
+
+
 _NF_TASK = re.compile(r"deploy tossi|running and ready|replace the pods|rollout|wait for", re.I)
 
 
@@ -345,6 +439,7 @@ class Deployer:
             fh.write(f"$ {cmd}\n")
             if task and _takes_lines(run):
                 now = [""]                                 # the task running, for its loop's items
+                watch: list = [None]                       # the pod watch of a pod-wait task
 
                 def line(text):
                     fh.write(text + "\n")
@@ -352,16 +447,27 @@ class Deployer:
                     m = _TASK.match(text)
                     if m:
                         now[0] = re.sub(r"\s*\(.*\)$", "", m.group(1))
+                        if watch[0]:
+                            watch[0].stop()
+                            watch[0] = None
                         if re.fullmatch(r"[\w.]+", now[0]):  # an unnamed task: Ansible shows its module (set_fact)
                             now[0] = ""
                         else:
                             task(now[0])
+                            if _POD_WAIT.search(now[0]):
+                                watch[0] = _PodWatch(run, self.bp.get("kube") or "kubectl",
+                                                     self.bp.get("namespace") or "tossi-core",
+                                                     lambda t, w=now[0]: task(f"{w}: {t}")).start()
                     elif now[0] and _SKIPPED.match(text):
                         task("")                           # it did not run: taken back off what is shown
                         now[0] = ""
                     elif now[0] and (m := _ITEM.match(text)):
                         task(f"{now[0]}: {m.group(1)}")
-                rc, out = run(cmd, timeout=timeout, on_line=line)
+                try:
+                    rc, out = run(cmd, timeout=timeout, on_line=line)
+                finally:
+                    if watch[0]:
+                        watch[0].stop()
             else:
                 rc, out = run(cmd, timeout=timeout)
                 fh.write(f"{out}\n")
